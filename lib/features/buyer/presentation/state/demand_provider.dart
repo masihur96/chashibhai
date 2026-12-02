@@ -318,12 +318,12 @@ class DemandProvider extends ChangeNotifier {
     }
   }
 
-  /// Fetches public buyer demands using GET /api/v1/demands?page=1&limit=10&tradeType=both&trade_type=both&status=active
+  /// Fetches public buyer demands using GET /api/v1/demands
   Future<List<DemandPost>> fetchDemands({
-    int page = 1,
-    int limit = 10,
-    String? tradeType = 'both',
-    String? status = 'active',
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
     String? search,
     String? token,
   }) async {

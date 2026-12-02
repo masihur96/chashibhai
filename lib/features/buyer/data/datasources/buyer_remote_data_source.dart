@@ -35,10 +35,10 @@ abstract class BuyerRemoteDataSource {
   });
 
   Future<List<DemandPost>> getDemands({
-    int page = 1,
-    int limit = 10,
-    String? tradeType = 'both',
-    String? status = 'active',
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
     String? search,
     String? token,
   });
@@ -511,10 +511,10 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
 
   @override
   Future<List<DemandPost>> getDemands({
-    int page = 1,
-    int limit = 10,
-    String? tradeType = 'both',
-    String? status = 'active',
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
     String? search,
     String? token,
   }) async {
@@ -522,11 +522,14 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
     final baseUri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    final queryParameters = <String, String>{
-      'page': page.toString(),
-      'limit': limit.toString(),
-    };
+    final queryParameters = <String, String>{};
 
+    if (page != null) {
+      queryParameters['page'] = page.toString();
+    }
+    if (limit != null) {
+      queryParameters['limit'] = limit.toString();
+    }
     if (tradeType != null && tradeType.isNotEmpty) {
       queryParameters['tradeType'] = tradeType;
       queryParameters['trade_type'] = tradeType;
@@ -538,7 +541,9 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
       queryParameters['search'] = search;
     }
 
-    final uri = baseUri.replace(queryParameters: queryParameters);
+    final uri = queryParameters.isEmpty
+        ? baseUri
+        : baseUri.replace(queryParameters: queryParameters);
 
     // Resolve bearer token: explicit parameter -> StorageService -> defaultFarmerDemandsToken
     String? resolvedToken = token;

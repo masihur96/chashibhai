@@ -7,10 +7,10 @@ class GetDemandsUseCase {
   GetDemandsUseCase(this._repository);
 
   Future<List<DemandPost>> call({
-    int page = 1,
-    int limit = 10,
-    String? tradeType = 'both',
-    String? status = 'active',
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
     String? search,
     String? token,
   }) async {

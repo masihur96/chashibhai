@@ -23,10 +23,10 @@ class FakeBuyerRepository implements BuyerRepository {
 
   @override
   Future<List<DemandPost>> getDemands({
-    int page = 1,
-    int limit = 10,
-    String? tradeType = 'both',
-    String? status = 'active',
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
     String? search,
     String? token,
   }) async {
@@ -273,12 +273,12 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Verify Buyer Demands section and cURL parameters
+    // Verify Buyer Demands section is fetched without query parameters
     expect(fakeBuyerRepo.lastGetDemandsParams, isNotNull);
-    expect(fakeBuyerRepo.lastGetDemandsParams!['page'], equals(1));
-    expect(fakeBuyerRepo.lastGetDemandsParams!['limit'], equals(10));
-    expect(fakeBuyerRepo.lastGetDemandsParams!['tradeType'], equals('both'));
-    expect(fakeBuyerRepo.lastGetDemandsParams!['status'], equals('active'));
+    expect(fakeBuyerRepo.lastGetDemandsParams!['page'], isNull);
+    expect(fakeBuyerRepo.lastGetDemandsParams!['limit'], isNull);
+    expect(fakeBuyerRepo.lastGetDemandsParams!['tradeType'], isNull);
+    expect(fakeBuyerRepo.lastGetDemandsParams!['status'], isNull);
 
     // Verify UI components rendered
     expect(find.text('Buyer Demands'), findsOneWidget);
@@ -287,6 +287,6 @@ void main() {
     expect(find.text('Karwan Bazar, Dhaka'), findsOneWidget);
     expect(find.text('1000 KG'), findsOneWidget);
     expect(find.text('৳28'), findsOneWidget);
-    expect(find.text('/api/v1/demands?tradeType=both&status=active'), findsOneWidget);
+    expect(find.text('/api/v1/demands'), findsOneWidget);
   });
 }

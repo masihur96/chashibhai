@@ -114,10 +114,6 @@ class _FarmerDashboardState extends State<FarmerDashboard>
   Future<void> _fetchBuyerDemands() async {
     final token = context.read<AuthProvider>().token;
     await context.read<DemandProvider>().fetchDemands(
-      page: 1,
-      limit: 10,
-      tradeType: 'both',
-      status: 'active',
       token: token,
     );
   }
@@ -1203,7 +1199,7 @@ class _FarmerDashboardState extends State<FarmerDashboard>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '/api/v1/demands?tradeType=both&status=active',
+                  '/api/v1/demands',
                   style: GoogleFonts.firaCode(
                     fontSize: 10,
                     color: AppColors.textSecondary,

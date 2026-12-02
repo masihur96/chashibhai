@@ -28,10 +28,10 @@ abstract class BuyerRepository {
   });
 
   Future<List<DemandPost>> getDemands({
-    int page = 1,
-    int limit = 10,
-    String? tradeType = 'both',
-    String? status = 'active',
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
     String? search,
     String? token,
   });
