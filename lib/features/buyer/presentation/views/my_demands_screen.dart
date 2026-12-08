@@ -9,6 +9,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../data/datasources/buyer_remote_data_source.dart';
+import '../../data/models/update_demand_request_model.dart';
 import '../state/demand_provider.dart';
 import './demand_offers_screen.dart';
 import './post_demand_screen.dart';
@@ -117,23 +119,26 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     String? tradeType,
     String? status,
   }) async {
-    final effectiveProductName = productName ?? (_searchQuery.isNotEmpty ? _searchQuery : 'Potato');
+    final effectiveProductName =
+        productName ?? (_searchQuery.isNotEmpty ? _searchQuery : 'Potato');
     final effectiveMinPrice = minPrice ?? (_minPrice ?? 20.0);
     final effectiveMaxPrice = maxPrice ?? (_maxPrice ?? 50.0);
-    final effectiveTradeType = tradeType ??
+    final effectiveTradeType =
+        tradeType ??
         (_selectedTradeType == DemandTradeTypeFilter.auction
             ? 'auction'
             : (_selectedTradeType == DemandTradeTypeFilter.negotiation
-                ? 'negotiation'
-                : 'both'));
-    final effectiveStatus = status ??
+                  ? 'negotiation'
+                  : 'both'));
+    final effectiveStatus =
+        status ??
         (_selectedStatus == DemandStatusFilter.active
             ? 'active'
             : (_selectedStatus == DemandStatusFilter.fulfilled
-                ? 'fulfilled'
-                : (_selectedStatus == DemandStatusFilter.expired
-                    ? 'expired'
-                    : 'all')));
+                  ? 'fulfilled'
+                  : (_selectedStatus == DemandStatusFilter.expired
+                        ? 'expired'
+                        : 'all')));
 
     final authProvider = context.read<AuthProvider>();
     String? token = authProvider.token;
@@ -195,7 +200,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     return count;
   }
 
-  List<DemandPost> _getFilteredDemands(List<DemandPost> myDemands, DemandProvider demandProvider) {
+  List<DemandPost> _getFilteredDemands(
+    List<DemandPost> myDemands,
+    DemandProvider demandProvider,
+  ) {
     return myDemands.where((d) {
       // 1. Search Query
       final q = _searchQuery.trim().toLowerCase();
@@ -208,33 +216,40 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
       // 2. Status Filter
       if (_selectedStatus != DemandStatusFilter.all) {
-        if (_selectedStatus == DemandStatusFilter.active && d.status != DemandStatus.active) {
+        if (_selectedStatus == DemandStatusFilter.active &&
+            d.status != DemandStatus.active) {
           return false;
         }
-        if (_selectedStatus == DemandStatusFilter.fulfilled && d.status != DemandStatus.fulfilled) {
+        if (_selectedStatus == DemandStatusFilter.fulfilled &&
+            d.status != DemandStatus.fulfilled) {
           return false;
         }
-        if (_selectedStatus == DemandStatusFilter.expired && d.status != DemandStatus.expired) {
+        if (_selectedStatus == DemandStatusFilter.expired &&
+            d.status != DemandStatus.expired) {
           return false;
         }
       }
 
       // 3. Trade Type Filter
       if (_selectedTradeType != DemandTradeTypeFilter.all) {
-        if (_selectedTradeType == DemandTradeTypeFilter.negotiation && d.tradeType != TradeType.negotiation) {
+        if (_selectedTradeType == DemandTradeTypeFilter.negotiation &&
+            d.tradeType != TradeType.negotiation) {
           return false;
         }
-        if (_selectedTradeType == DemandTradeTypeFilter.auction && d.tradeType != TradeType.auction) {
+        if (_selectedTradeType == DemandTradeTypeFilter.auction &&
+            d.tradeType != TradeType.auction) {
           return false;
         }
-        if (_selectedTradeType == DemandTradeTypeFilter.both && d.tradeType != TradeType.both) {
+        if (_selectedTradeType == DemandTradeTypeFilter.both &&
+            d.tradeType != TradeType.both) {
           return false;
         }
       }
 
       // 4. Only with offers filter
       if (_onlyWithOffers) {
-        final offersCount = d.offersCount ?? demandProvider.getOffersForDemand(d.id).length;
+        final offersCount =
+            d.offersCount ?? demandProvider.getOffersForDemand(d.id).length;
         if (offersCount == 0) return false;
       }
 
@@ -250,33 +265,34 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
       // 7. District / Location
       if (_selectedDistrict != 'All') {
-        if (!d.deliveryLocation.toLowerCase().contains(_selectedDistrict.toLowerCase())) {
+        if (!d.deliveryLocation.toLowerCase().contains(
+          _selectedDistrict.toLowerCase(),
+        )) {
           return false;
         }
       }
 
       return true;
-    }).toList()
-      ..sort((a, b) {
-        switch (_selectedSort) {
-          case DemandSortOption.newest:
-            final aDate = a.createdAt ?? a.expiryTime;
-            final bDate = b.createdAt ?? b.expiryTime;
-            return bDate.compareTo(aDate);
-          case DemandSortOption.oldest:
-            final aDate = a.createdAt ?? a.expiryTime;
-            final bDate = b.createdAt ?? b.expiryTime;
-            return aDate.compareTo(bDate);
-          case DemandSortOption.priceLowToHigh:
-            return a.callingPrice.compareTo(b.callingPrice);
-          case DemandSortOption.priceHighToLow:
-            return b.callingPrice.compareTo(a.callingPrice);
-          case DemandSortOption.quantityHighToLow:
-            return b.quantity.compareTo(a.quantity);
-          case DemandSortOption.expiringSoon:
-            return a.expiryTime.compareTo(b.expiryTime);
-        }
-      });
+    }).toList()..sort((a, b) {
+      switch (_selectedSort) {
+        case DemandSortOption.newest:
+          final aDate = a.createdAt ?? a.expiryTime;
+          final bDate = b.createdAt ?? b.expiryTime;
+          return bDate.compareTo(aDate);
+        case DemandSortOption.oldest:
+          final aDate = a.createdAt ?? a.expiryTime;
+          final bDate = b.createdAt ?? b.expiryTime;
+          return aDate.compareTo(bDate);
+        case DemandSortOption.priceLowToHigh:
+          return a.callingPrice.compareTo(b.callingPrice);
+        case DemandSortOption.priceHighToLow:
+          return b.callingPrice.compareTo(a.callingPrice);
+        case DemandSortOption.quantityHighToLow:
+          return b.quantity.compareTo(a.quantity);
+        case DemandSortOption.expiringSoon:
+          return a.expiryTime.compareTo(b.expiryTime);
+      }
+    });
   }
 
   List<String> _extractDistricts(List<DemandPost> demands) {
@@ -303,8 +319,8 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     final myDemands = demandProvider.myDemands.isNotEmpty
         ? demandProvider.myDemands
         : demandProvider.demands
-            .where((d) => currentUser != null && d.buyerId == currentUser.id)
-            .toList();
+              .where((d) => currentUser != null && d.buyerId == currentUser.id)
+              .toList();
 
     final isLoading = demandProvider.isMyDemandsLoading;
     final error = demandProvider.myDemandsError;
@@ -313,18 +329,22 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
     // Compute metrics
     final totalCount = myDemands.length;
-    final activeCount = myDemands.where((d) => d.status == DemandStatus.active).length;
-    final fulfilledCount = myDemands.where((d) => d.status == DemandStatus.fulfilled).length;
+    final activeCount = myDemands
+        .where((d) => d.status == DemandStatus.active)
+        .length;
+    final fulfilledCount = myDemands
+        .where((d) => d.status == DemandStatus.fulfilled)
+        .length;
     final totalOffers = myDemands.fold<int>(0, (sum, d) {
-      final count = d.offersCount ?? demandProvider.getOffersForDemand(d.id).length;
+      final count =
+          d.offersCount ?? demandProvider.getOffersForDemand(d.id).length;
       return sum + count;
     });
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        backgroundColor: Colors.white,
         elevation: 0,
+        foregroundColor: Colors.black,
         scrolledUnderElevation: 1,
         shadowColor: Colors.black.withValues(alpha: 0.1),
         title: Column(
@@ -364,7 +384,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(Icons.tune_rounded, color: AppColors.textPrimary, size: 22),
+                const Icon(
+                  Icons.tune_rounded,
+                  color: AppColors.textPrimary,
+                  size: 22,
+                ),
                 if (_activeFiltersCount > 0)
                   Positioned(
                     right: -4,
@@ -375,7 +399,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                         color: AppColors.primary,
                         shape: BoxShape.circle,
                       ),
-                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
                       child: Text(
                         '$_activeFiltersCount',
                         textAlign: TextAlign.center,
@@ -393,7 +420,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
           // Refresh button
           IconButton(
             tooltip: isBangla ? 'রিফ্রেশ' : 'Refresh',
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.textPrimary, size: 22),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: AppColors.textPrimary,
+              size: 22,
+            ),
             onPressed: _fetchDemands,
           ),
           const SizedBox(width: 4),
@@ -446,15 +477,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
             // ─── Active Filter Pills (if any) ───
             if (_activeFiltersCount > 0 || _searchQuery.isNotEmpty)
-              SliverToBoxAdapter(
-                child: _buildActiveFilterTags(isBangla),
-              ),
+              SliverToBoxAdapter(child: _buildActiveFilterTags(isBangla)),
 
             // ─── Error Banner (if error occurred) ───
             if (error != null && myDemands.isEmpty)
-              SliverToBoxAdapter(
-                child: _buildErrorBanner(error, isBangla),
-              ),
+              SliverToBoxAdapter(child: _buildErrorBanner(error, isBangla)),
 
             // ─── Main Content: Loading, Empty, or List ───
             if (isLoading && myDemands.isEmpty)
@@ -481,20 +508,18 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                 sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final demand = filteredDemands[index];
-                      final offersCount = demand.offersCount ??
-                          demandProvider.getOffersForDemand(demand.id).length;
-                      return _buildDemandCard(
-                        context: context,
-                        demand: demand,
-                        offersCount: offersCount,
-                        isBangla: isBangla,
-                      );
-                    },
-                    childCount: filteredDemands.length,
-                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final demand = filteredDemands[index];
+                    final offersCount =
+                        demand.offersCount ??
+                        demandProvider.getOffersForDemand(demand.id).length;
+                    return _buildDemandCard(
+                      context: context,
+                      demand: demand,
+                      offersCount: offersCount,
+                      isBangla: isBangla,
+                    );
+                  }, childCount: filteredDemands.length),
                 ),
               ),
           ],
@@ -523,7 +548,8 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
               count: '$totalCount',
               icon: Icons.assignment_outlined,
               color: Colors.blueGrey,
-              isSelected: _selectedStatus == DemandStatusFilter.all && !_onlyWithOffers,
+              isSelected:
+                  _selectedStatus == DemandStatusFilter.all && !_onlyWithOffers,
               onTap: () {
                 setState(() {
                   _selectedStatus = DemandStatusFilter.all;
@@ -539,7 +565,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
               count: '$activeCount',
               icon: Icons.check_circle_outline,
               color: AppColors.primary,
-              isSelected: _selectedStatus == DemandStatusFilter.active && !_onlyWithOffers,
+              isSelected:
+                  _selectedStatus == DemandStatusFilter.active &&
+                  !_onlyWithOffers,
               onTap: () {
                 setState(() {
                   _selectedStatus = DemandStatusFilter.active;
@@ -570,7 +598,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
               count: '$fulfilledCount',
               icon: Icons.task_alt_outlined,
               color: Colors.indigo,
-              isSelected: _selectedStatus == DemandStatusFilter.fulfilled && !_onlyWithOffers,
+              isSelected:
+                  _selectedStatus == DemandStatusFilter.fulfilled &&
+                  !_onlyWithOffers,
               onTap: () {
                 setState(() {
                   _selectedStatus = DemandStatusFilter.fulfilled;
@@ -599,7 +629,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
         decoration: BoxDecoration(
-          color: isSelected ? color.withValues(alpha: 0.12) : const Color(0xFFF9FAFB),
+          color: isSelected
+              ? color.withValues(alpha: 0.12)
+              : const Color(0xFFF9FAFB),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? color : Colors.grey.shade200,
@@ -611,7 +643,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 14, color: isSelected ? color : Colors.grey.shade600),
+                Icon(
+                  icon,
+                  size: 14,
+                  color: isSelected ? color : Colors.grey.shade600,
+                ),
                 const SizedBox(width: 4),
                 Text(
                   count,
@@ -670,10 +706,18 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                     ? 'পণ্য, অবস্থান বা চাহিদা আইডি দিয়ে খুঁজুন...'
                     : 'Search by product, location, or ID...',
                 hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 13),
-                prefixIcon: const Icon(Icons.search_rounded, color: Colors.grey, size: 20),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: Colors.grey,
+                  size: 20,
+                ),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.cancel_rounded, size: 18, color: Colors.grey),
+                        icon: const Icon(
+                          Icons.cancel_rounded,
+                          size: 18,
+                          color: Colors.grey,
+                        ),
                         onPressed: () {
                           _searchController.clear();
                         },
@@ -702,14 +746,19 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                   ),
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: _activeFiltersCount > 0
                           ? AppColors.primary.withValues(alpha: 0.1)
                           : Colors.grey.shade100,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: _activeFiltersCount > 0 ? AppColors.primary : Colors.grey.shade300,
+                        color: _activeFiltersCount > 0
+                            ? AppColors.primary
+                            : Colors.grey.shade300,
                       ),
                     ),
                     child: Row(
@@ -718,7 +767,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                         Icon(
                           Icons.tune_rounded,
                           size: 14,
-                          color: _activeFiltersCount > 0 ? AppColors.primary : Colors.grey.shade700,
+                          color: _activeFiltersCount > 0
+                              ? AppColors.primary
+                              : Colors.grey.shade700,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -726,13 +777,18 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: _activeFiltersCount > 0 ? AppColors.primary : Colors.grey.shade800,
+                            color: _activeFiltersCount > 0
+                                ? AppColors.primary
+                                : Colors.grey.shade800,
                           ),
                         ),
                         if (_activeFiltersCount > 0) ...[
                           const SizedBox(width: 4),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
                             decoration: const BoxDecoration(
                               color: AppColors.primary,
                               shape: BoxShape.circle,
@@ -766,12 +822,21 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                       backgroundColor: Colors.grey.shade100,
                       labelStyle: TextStyle(
                         fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? AppColors.primary : Colors.grey.shade800,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        color: isSelected
+                            ? AppColors.primary
+                            : Colors.grey.shade800,
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
                       side: BorderSide(
-                        color: isSelected ? AppColors.primary : Colors.grey.shade300,
+                        color: isSelected
+                            ? AppColors.primary
+                            : Colors.grey.shade300,
                       ),
                       onSelected: (val) {
                         setState(() {
@@ -789,7 +854,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                     avatar: Icon(
                       Icons.local_offer,
                       size: 14,
-                      color: _onlyWithOffers ? const Color(0xFFE65100) : Colors.grey.shade600,
+                      color: _onlyWithOffers
+                          ? const Color(0xFFE65100)
+                          : Colors.grey.shade600,
                     ),
                     label: Text(isBangla ? 'অফার আছে' : 'With Offers'),
                     selected: _onlyWithOffers,
@@ -798,11 +865,17 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                     backgroundColor: Colors.grey.shade100,
                     labelStyle: TextStyle(
                       fontSize: 12,
-                      fontWeight: _onlyWithOffers ? FontWeight.bold : FontWeight.w500,
-                      color: _onlyWithOffers ? const Color(0xFFE65100) : Colors.grey.shade800,
+                      fontWeight: _onlyWithOffers
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                      color: _onlyWithOffers
+                          ? const Color(0xFFE65100)
+                          : Colors.grey.shade800,
                     ),
                     side: BorderSide(
-                      color: _onlyWithOffers ? const Color(0xFFE65100) : Colors.grey.shade300,
+                      color: _onlyWithOffers
+                          ? const Color(0xFFE65100)
+                          : Colors.grey.shade300,
                     ),
                     onSelected: (val) {
                       setState(() {
@@ -823,7 +896,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                       });
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
                       decoration: BoxDecoration(
                         color: _selectedTradeType != DemandTradeTypeFilter.all
                             ? Colors.blue.shade50
@@ -841,7 +917,8 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                           Icon(
                             Icons.category_outlined,
                             size: 13,
-                            color: _selectedTradeType != DemandTradeTypeFilter.all
+                            color:
+                                _selectedTradeType != DemandTradeTypeFilter.all
                                 ? Colors.blue.shade800
                                 : Colors.grey.shade700,
                           ),
@@ -853,13 +930,19 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: _selectedTradeType != DemandTradeTypeFilter.all
+                              color:
+                                  _selectedTradeType !=
+                                      DemandTradeTypeFilter.all
                                   ? Colors.blue.shade800
                                   : Colors.grey.shade800,
                             ),
                           ),
                           const SizedBox(width: 2),
-                          Icon(Icons.arrow_drop_down, size: 16, color: Colors.grey.shade600),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 16,
+                            color: Colors.grey.shade600,
+                          ),
                         ],
                       ),
                     ),
@@ -869,7 +952,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                             value: t,
                             child: Row(
                               children: [
-                                Icon(t.icon, size: 16, color: Colors.grey.shade700),
+                                Icon(
+                                  t.icon,
+                                  size: 16,
+                                  color: Colors.grey.shade700,
+                                ),
                                 const SizedBox(width: 8),
                                 Text(t.label),
                               ],
@@ -889,7 +976,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       color: _selectedSort != DemandSortOption.newest
                           ? Colors.purple.shade50
@@ -923,7 +1013,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                           ),
                         ),
                         const SizedBox(width: 2),
-                        Icon(Icons.arrow_drop_down, size: 16, color: Colors.grey.shade600),
+                        Icon(
+                          Icons.arrow_drop_down,
+                          size: 16,
+                          color: Colors.grey.shade600,
+                        ),
                       ],
                     ),
                   ),
@@ -933,7 +1027,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                           value: s,
                           child: Row(
                             children: [
-                              Icon(s.icon, size: 16, color: Colors.grey.shade700),
+                              Icon(
+                                s.icon,
+                                size: 16,
+                                color: Colors.grey.shade700,
+                              ),
                               const SizedBox(width: 8),
                               Text(s.label),
                             ],
@@ -963,7 +1061,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
         children: [
           Text(
             isBangla ? 'সক্রিয় ফিল্টার:' : 'Active Filters:',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade600),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade600,
+            ),
           ),
           if (_searchQuery.isNotEmpty)
             _buildRemovableTag(
@@ -1002,7 +1104,8 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
             ),
           if (_minPrice != null || _maxPrice != null)
             _buildRemovableTag(
-              label: '৳${_minPrice ?? 0} - ${_maxPrice != null ? "৳$_maxPrice" : "∞"}',
+              label:
+                  '৳${_minPrice ?? 0} - ${_maxPrice != null ? "৳$_maxPrice" : "∞"}',
               onRemove: () {
                 setState(() {
                   _minPrice = null;
@@ -1064,7 +1167,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
           const SizedBox(width: 4),
           InkWell(
             onTap: onRemove,
-            child: const Icon(Icons.close_rounded, size: 13, color: AppColors.primary),
+            child: const Icon(
+              Icons.close_rounded,
+              size: 13,
+              color: AppColors.primary,
+            ),
           ),
         ],
       ),
@@ -1081,7 +1188,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
   }) {
     final isAuction = demand.tradeType == TradeType.auction;
     final isBoth = demand.tradeType == TradeType.both;
-    final tradeLabel = isAuction ? 'Auction' : (isBoth ? 'Both' : 'Negotiation');
+    final tradeLabel = isAuction
+        ? 'Auction'
+        : (isBoth ? 'Both' : 'Negotiation');
     final tradeColor = isAuction
         ? const Color(0xFFE65100)
         : (isBoth ? const Color(0xFF00796B) : const Color(0xFF1565C0));
@@ -1095,7 +1204,8 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     // Expiry calculation
     final now = DateTime.now();
     final difference = demand.expiryTime.difference(now);
-    final isExpired = demand.status == DemandStatus.expired || difference.isNegative;
+    final isExpired =
+        demand.status == DemandStatus.expired || difference.isNegative;
     final isExpiringSoon = !isExpired && difference.inHours < 48;
 
     String expiryText;
@@ -1112,7 +1222,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     } else {
       final days = difference.inDays;
       expiryText = isBangla ? '$days দিন বাকি' : '$days days left';
-      expiryColor = isExpiringSoon ? const Color(0xFFE65100) : Colors.grey.shade700;
+      expiryColor = isExpiringSoon
+          ? const Color(0xFFE65100)
+          : Colors.grey.shade700;
     }
 
     // Status colors
@@ -1162,7 +1274,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
           onTap: () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => DemandOffersScreen(demand: demand)),
+              MaterialPageRoute(
+                builder: (_) => DemandOffersScreen(demand: demand),
+              ),
             ).then((_) {
               if (mounted) _fetchDemands();
             });
@@ -1177,7 +1291,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                   children: [
                     // Status Badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: statusBg,
                         borderRadius: BorderRadius.circular(6),
@@ -1202,7 +1319,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                     // Trade Type Badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: tradeBg,
                         borderRadius: BorderRadius.circular(6),
@@ -1227,21 +1347,28 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                     // Expiry Indicator
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: isExpiringSoon
                             ? AppColors.error.withValues(alpha: 0.08)
                             : Colors.grey.shade100,
                         borderRadius: BorderRadius.circular(6),
                         border: isExpiringSoon
-                            ? Border.all(color: AppColors.error.withValues(alpha: 0.3))
+                            ? Border.all(
+                                color: AppColors.error.withValues(alpha: 0.3),
+                              )
                             : null,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            isExpiringSoon ? Icons.alarm_rounded : Icons.schedule_rounded,
+                            isExpiringSoon
+                                ? Icons.alarm_rounded
+                                : Icons.schedule_rounded,
                             size: 12,
                             color: expiryColor,
                           ),
@@ -1250,12 +1377,84 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                             expiryText,
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: isExpiringSoon ? FontWeight.bold : FontWeight.w500,
+                              fontWeight: isExpiringSoon
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
                               color: expiryColor,
                             ),
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(width: 4),
+
+                    // More options popup (Update / Delete)
+                    PopupMenuButton<String>(
+                      tooltip: isBangla ? 'আরও অপশন' : 'More options',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      icon: Icon(
+                        Icons.more_vert_rounded,
+                        size: 20,
+                        color: Colors.grey.shade700,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      onSelected: (value) {
+                        if (value == 'update') {
+                          _showUpdateDemandDialog(demand, isBangla);
+                        } else if (value == 'delete') {
+                          _confirmDeleteDemand(demand, isBangla);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem<String>(
+                          value: 'update',
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                isBangla ? 'আপডেট' : 'Update',
+                                style: GoogleFonts.outfit(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: AppColors.error,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                isBangla ? 'ডিলিট' : 'Delete',
+                                style: GoogleFonts.outfit(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1307,7 +1506,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                           Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.grey.shade100,
                                   borderRadius: BorderRadius.circular(6),
@@ -1374,7 +1576,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                   children: [
                     // Offers Count Indicator
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         color: offersCount > 0
                             ? const Color(0xFFE8F5E9)
@@ -1394,19 +1599,25 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                                 ? Icons.local_offer_rounded
                                 : Icons.hourglass_top_rounded,
                             size: 13,
-                            color: offersCount > 0 ? AppColors.primary : Colors.grey.shade600,
+                            color: offersCount > 0
+                                ? AppColors.primary
+                                : Colors.grey.shade600,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             offersCount > 0
                                 ? (isBangla
-                                    ? '$offersCount টি অফার জমা হয়েছে'
-                                    : '$offersCount ${offersCount == 1 ? "Offer" : "Offers"} Received')
-                                : (isBangla ? 'অফারের অপেক্ষায়' : 'Awaiting Offers'),
+                                      ? '$offersCount টি অফার জমা হয়েছে'
+                                      : '$offersCount ${offersCount == 1 ? "Offer" : "Offers"} Received')
+                                : (isBangla
+                                      ? 'অফারের অপেক্ষায়'
+                                      : 'Awaiting Offers'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: offersCount > 0 ? AppColors.primary : Colors.grey.shade700,
+                              color: offersCount > 0
+                                  ? AppColors.primary
+                                  : Colors.grey.shade700,
                             ),
                           ),
                         ],
@@ -1419,7 +1630,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -1443,7 +1657,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => DemandOffersScreen(demand: demand)),
+                          MaterialPageRoute(
+                            builder: (_) => DemandOffersScreen(demand: demand),
+                          ),
                         ).then((_) {
                           if (mounted) _fetchDemands();
                         });
@@ -1475,7 +1691,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            final previewCount = _getFilteredDemands(myDemands, demandProvider).length;
+            final previewCount = _getFilteredDemands(
+              myDemands,
+              demandProvider,
+            ).length;
 
             return Container(
               constraints: BoxConstraints(
@@ -1501,12 +1720,17 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                   // Header
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 4,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          isBangla ? 'ফিল্টার এবং সাজান' : 'Filter & Sort Demands',
+                          isBangla
+                              ? 'ফিল্টার এবং সাজান'
+                              : 'Filter & Sort Demands',
                           style: GoogleFonts.outfit(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -1541,7 +1765,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                       children: [
                         // 1. Status Filter Section
                         Text(
-                          isBangla ? 'চাহিদার অবস্থা (Status)' : 'Demand Status',
+                          isBangla
+                              ? 'চাহিদার অবস্থা (Status)'
+                              : 'Demand Status',
                           style: GoogleFonts.outfit(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1558,7 +1784,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                               avatar: Icon(
                                 status.icon,
                                 size: 14,
-                                color: selected ? Colors.white : Colors.grey.shade700,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.grey.shade700,
                               ),
                               label: Text(status.label),
                               selected: selected,
@@ -1566,7 +1794,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: selected ? Colors.white : Colors.grey.shade800,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.grey.shade800,
                               ),
                               onSelected: (val) {
                                 setSheetState(() {
@@ -1581,7 +1811,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                         // 2. Trade Type Filter Section
                         Text(
-                          isBangla ? 'বাণিজ্যের ধরন (Trade Type)' : 'Trade Type',
+                          isBangla
+                              ? 'বাণিজ্যের ধরন (Trade Type)'
+                              : 'Trade Type',
                           style: GoogleFonts.outfit(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1592,13 +1824,17 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
-                          children: DemandTradeTypeFilter.values.map((tradeType) {
+                          children: DemandTradeTypeFilter.values.map((
+                            tradeType,
+                          ) {
                             final selected = _selectedTradeType == tradeType;
                             return ChoiceChip(
                               avatar: Icon(
                                 tradeType.icon,
                                 size: 14,
-                                color: selected ? Colors.white : Colors.grey.shade700,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.grey.shade700,
                               ),
                               label: Text(tradeType.label),
                               selected: selected,
@@ -1606,7 +1842,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: selected ? Colors.white : Colors.grey.shade800,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.grey.shade800,
                               ),
                               onSelected: (val) {
                                 setSheetState(() {
@@ -1621,7 +1859,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                         // 3. Offers Filter Section
                         Text(
-                          isBangla ? 'অফার স্ট্যাটাস (Offers)' : 'Offers Filter',
+                          isBangla
+                              ? 'অফার স্ট্যাটাস (Offers)'
+                              : 'Offers Filter',
                           style: GoogleFonts.outfit(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1632,13 +1872,17 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                         Row(
                           children: [
                             ChoiceChip(
-                              label: Text(isBangla ? 'সব চাহিদা' : 'All Demands'),
+                              label: Text(
+                                isBangla ? 'সব চাহিদা' : 'All Demands',
+                              ),
                               selected: !_onlyWithOffers,
                               selectedColor: AppColors.primary,
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: !_onlyWithOffers ? Colors.white : Colors.grey.shade800,
+                                color: !_onlyWithOffers
+                                    ? Colors.white
+                                    : Colors.grey.shade800,
                               ),
                               onSelected: (val) {
                                 setSheetState(() => _onlyWithOffers = false);
@@ -1650,15 +1894,23 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                               avatar: Icon(
                                 Icons.local_offer,
                                 size: 14,
-                                color: _onlyWithOffers ? Colors.white : const Color(0xFFE65100),
+                                color: _onlyWithOffers
+                                    ? Colors.white
+                                    : const Color(0xFFE65100),
                               ),
-                              label: Text(isBangla ? 'অফার প্রাপ্ত চাহিদা' : 'With Offers Only'),
+                              label: Text(
+                                isBangla
+                                    ? 'অফার প্রাপ্ত চাহিদা'
+                                    : 'With Offers Only',
+                              ),
                               selected: _onlyWithOffers,
                               selectedColor: const Color(0xFFE65100),
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: _onlyWithOffers ? Colors.white : Colors.grey.shade800,
+                                color: _onlyWithOffers
+                                    ? Colors.white
+                                    : Colors.grey.shade800,
                               ),
                               onSelected: (val) {
                                 setSheetState(() => _onlyWithOffers = true);
@@ -1688,7 +1940,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                               avatar: Icon(
                                 sortOption.icon,
                                 size: 14,
-                                color: selected ? Colors.white : Colors.grey.shade700,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.grey.shade700,
                               ),
                               label: Text(sortOption.label),
                               selected: selected,
@@ -1696,7 +1950,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: selected ? Colors.white : Colors.grey.shade800,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.grey.shade800,
                               ),
                               onSelected: (val) {
                                 setSheetState(() {
@@ -1711,7 +1967,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                         // 5. Price Range Filter
                         Text(
-                          isBangla ? 'সর্বোচ্চ/সর্বনিম্ন কলিং মূল্য (৳)' : 'Calling Price Range (৳/KG)',
+                          isBangla
+                              ? 'সর্বোচ্চ/সর্বনিম্ন কলিং মূল্য (৳)'
+                              : 'Calling Price Range (৳/KG)',
                           style: GoogleFonts.outfit(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1728,14 +1986,21 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                                 style: const TextStyle(fontSize: 13),
                                 decoration: InputDecoration(
                                   prefixText: '৳ ',
-                                  hintText: isBangla ? 'সর্বনিম্ন' : 'Min Price',
+                                  hintText: isBangla
+                                      ? 'সর্বনিম্ন'
+                                      : 'Min Price',
                                   filled: true,
                                   fillColor: const Color(0xFFF9FAFB),
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: Colors.grey.shade300),
+                                    borderSide: BorderSide(
+                                      color: Colors.grey.shade300,
+                                    ),
                                   ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
                                 ),
                                 onChanged: (val) {
                                   setSheetState(() {
@@ -1747,7 +2012,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                             ),
                             const Padding(
                               padding: EdgeInsets.symmetric(horizontal: 10),
-                              child: Text('—', style: TextStyle(fontWeight: FontWeight.bold)),
+                              child: Text(
+                                '—',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
                             Expanded(
                               child: TextField(
@@ -1761,9 +2029,14 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                                   fillColor: const Color(0xFFF9FAFB),
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: Colors.grey.shade300),
+                                    borderSide: BorderSide(
+                                      color: Colors.grey.shade300,
+                                    ),
                                   ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
                                 ),
                                 onChanged: (val) {
                                   setSheetState(() {
@@ -1780,7 +2053,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                         // 6. District / Delivery Location
                         if (availableDistricts.length > 1) ...[
                           Text(
-                            isBangla ? 'ডেলিভারি এলাকা (District)' : 'Delivery Location',
+                            isBangla
+                                ? 'ডেলিভারি এলাকা (District)'
+                                : 'Delivery Location',
                             style: GoogleFonts.outfit(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -1800,7 +2075,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                                 labelStyle: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: selected ? Colors.white : Colors.grey.shade800,
+                                  color: selected
+                                      ? Colors.white
+                                      : Colors.grey.shade800,
                                 ),
                                 onSelected: (val) {
                                   setSheetState(() {
@@ -1818,7 +2095,12 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
 
                   // Apply button
                   Container(
-                    padding: EdgeInsets.fromLTRB(20, 10, 20, MediaQuery.of(context).viewInsets.bottom + 16),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      10,
+                      20,
+                      MediaQuery.of(context).viewInsets.bottom + 16,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       boxShadow: [
@@ -1961,7 +2243,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
               children: [
                 Text(
                   isBangla ? 'চাহিদা লোড করা যায়নি' : 'Unable to load demands',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.red),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: Colors.red,
+                  ),
                 ),
                 Text(
                   error,
@@ -1974,7 +2260,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
             onPressed: _fetchDemands,
             child: Text(
               isBangla ? 'পুনরায় চেষ্টা' : 'Retry',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.red,
+              ),
             ),
           ),
         ],
@@ -2031,7 +2320,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 elevation: 1,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 13,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -2082,7 +2374,9 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              isBangla ? 'ফিল্টারের সাথে কোনো চাহিদা মিলেনি' : 'No Demands Match Your Filters',
+              isBangla
+                  ? 'ফিল্টারের সাথে কোনো চাহিদা মিলেনি'
+                  : 'No Demands Match Your Filters',
               style: GoogleFonts.outfit(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -2094,11 +2388,11 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
             Text(
               _searchQuery.isNotEmpty
                   ? (isBangla
-                      ? '"$_searchQuery" সম্পর্কিত কোনো চাহিদা পাওয়া যায়নি। ফিল্টার পরিবর্তন করে পুনরায় চেষ্টা করুন।'
-                      : 'No demands matching "$_searchQuery" with your active filters. Try broadening your criteria.')
+                        ? '"$_searchQuery" সম্পর্কিত কোনো চাহিদা পাওয়া যায়নি। ফিল্টার পরিবর্তন করে পুনরায় চেষ্টা করুন।'
+                        : 'No demands matching "$_searchQuery" with your active filters. Try broadening your criteria.')
                   : (isBangla
-                      ? 'আপনার বর্তমান ফিল্টারের সাথে মিলে এমন কোনো চাহিদা পাওয়া যায়নি। ফিল্টার রিসেট করুন।'
-                      : 'None of your posted demands match the current filters. Reset filters to see all your demands.'),
+                        ? 'আপনার বর্তমান ফিল্টারের সাথে মিলে এমন কোনো চাহিদা পাওয়া যায়নি। ফিল্টার রিসেট করুন।'
+                        : 'None of your posted demands match the current filters. Reset filters to see all your demands.'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -2111,7 +2405,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.primary),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -2129,6 +2426,487 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<String> _resolveUpdateDeleteToken() async {
+    final authProvider = context.read<AuthProvider>();
+    String? token = authProvider.token;
+    if (token == null || token.isEmpty) {
+      try {
+        token = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    if (token == null || token.isEmpty) {
+      token = BuyerRemoteDataSourceImpl.defaultUpdateDeleteDemandToken;
+    }
+    return token;
+  }
+
+  Future<void> _showUpdateDemandDialog(DemandPost demand, bool isBangla) async {
+    final formKey = GlobalKey<FormState>();
+    final productNameCtrl = TextEditingController(text: demand.productName);
+    final quantityCtrl = TextEditingController(
+      text: demand.quantity.toStringAsFixed(
+        demand.quantity.truncateToDouble() == demand.quantity ? 0 : 1,
+      ),
+    );
+    final callingPriceCtrl = TextEditingController(
+      text: demand.callingPrice.toStringAsFixed(
+        demand.callingPrice.truncateToDouble() == demand.callingPrice ? 0 : 1,
+      ),
+    );
+    final locationCtrl = TextEditingController(text: demand.deliveryLocation);
+    final imageUrlCtrl = TextEditingController(
+      text: demand.imageUrl.isNotEmpty
+          ? demand.imageUrl
+          : 'https://cdn.example.com/demands/potato.jpg',
+    );
+
+    DateTime selectedExpiry = demand.expiryTime.toLocal();
+    String selectedStatus = demand.status.name;
+    String selectedTradeType = demand.tradeType.name;
+    bool isSubmitting = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isSubmitting,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> pickExpiryDateTime() async {
+              final now = DateTime.now();
+              final initialDate = selectedExpiry.isBefore(now)
+                  ? now
+                  : selectedExpiry;
+              final date = await showDatePicker(
+                context: ctx,
+                initialDate: initialDate,
+                firstDate: DateTime(2024),
+                lastDate: DateTime(2035),
+              );
+              if (date == null || !ctx.mounted) return;
+              final time = await showTimePicker(
+                context: ctx,
+                initialTime: TimeOfDay.fromDateTime(selectedExpiry),
+              );
+              if (time == null) return;
+              setDialogState(() {
+                selectedExpiry = DateTime(
+                  date.year,
+                  date.month,
+                  date.day,
+                  time.hour,
+                  time.minute,
+                );
+              });
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: Text(
+                isBangla ? 'চাহিদা আপডেট করুন' : 'Update Demand',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextFormField(
+                          controller: productNameCtrl,
+                          decoration: InputDecoration(
+                            labelText: isBangla ? 'পণ্যের নাম' : 'Product Name',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? (isBangla
+                                    ? 'পণ্যের নাম দিন'
+                                    : 'Enter product name')
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: quantityCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: isBangla
+                                      ? 'পরিমাণ (কেজি)'
+                                      : 'Quantity (KG)',
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  final parsed = double.tryParse(
+                                    v?.trim() ?? '',
+                                  );
+                                  if (parsed == null || parsed <= 0) {
+                                    return isBangla
+                                        ? 'সঠিক পরিমাণ দিন'
+                                        : 'Invalid qty';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextFormField(
+                                controller: callingPriceCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: isBangla
+                                      ? 'দাম (৳/কেজি)'
+                                      : 'Price (৳/KG)',
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  final parsed = double.tryParse(
+                                    v?.trim() ?? '',
+                                  );
+                                  if (parsed == null || parsed <= 0) {
+                                    return isBangla
+                                        ? 'সঠিক দাম দিন'
+                                        : 'Invalid price';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: locationCtrl,
+                          decoration: InputDecoration(
+                            labelText: isBangla
+                                ? 'ডেলিভারি অবস্থান'
+                                : 'Delivery Location',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? (isBangla
+                                    ? 'অবস্থান দিন'
+                                    : 'Enter delivery location')
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: selectedStatus,
+                                decoration: InputDecoration(
+                                  labelText: isBangla ? 'অবস্থা' : 'Status',
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'active',
+                                    child: Text('Active'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'fulfilled',
+                                    child: Text('Fulfilled'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'expired',
+                                    child: Text('Expired'),
+                                  ),
+                                ],
+                                onChanged: isSubmitting
+                                    ? null
+                                    : (val) {
+                                        if (val != null) {
+                                          setDialogState(
+                                            () => selectedStatus = val,
+                                          );
+                                        }
+                                      },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: selectedTradeType,
+                                decoration: InputDecoration(
+                                  labelText: isBangla ? 'ধরন' : 'Trade Type',
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'negotiation',
+                                    child: Text('Negotiation'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'auction',
+                                    child: Text('Auction'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'both',
+                                    child: Text('Both'),
+                                  ),
+                                ],
+                                onChanged: isSubmitting
+                                    ? null
+                                    : (val) {
+                                        if (val != null) {
+                                          setDialogState(
+                                            () => selectedTradeType = val,
+                                          );
+                                        }
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          onTap: isSubmitting ? null : pickExpiryDateTime,
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: isBangla
+                                  ? 'মেয়াদ শেষ হওয়ার সময়'
+                                  : 'Expiry Time',
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                              suffixIcon: const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            child: Text(
+                              DateFormat(
+                                'yyyy-MM-dd HH:mm',
+                              ).format(selectedExpiry),
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: imageUrlCtrl,
+                          decoration: InputDecoration(
+                            labelText: isBangla
+                                ? 'ছবির লিংক (URL)'
+                                : 'Image URL',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: Text(isBangla ? 'বাতিল' : 'Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          setDialogState(() => isSubmitting = true);
+
+                          final messenger = ScaffoldMessenger.of(context);
+                          final demandProvider = context.read<DemandProvider>();
+
+                          try {
+                            final token = await _resolveUpdateDeleteToken();
+                            final request = UpdateDemandRequestModel(
+                              productName: productNameCtrl.text.trim(),
+                              quantity: double.parse(quantityCtrl.text.trim()),
+                              callingPrice: double.parse(
+                                callingPriceCtrl.text.trim(),
+                              ),
+                              deliveryLocation: locationCtrl.text.trim(),
+                              expiryTime: selectedExpiry,
+                              status: selectedStatus,
+                              tradeType: selectedTradeType,
+                              imageUrl: imageUrlCtrl.text.trim(),
+                            );
+
+                            await demandProvider.updateDemand(
+                              demandId: demand.id,
+                              request: request,
+                              token: token,
+                            );
+
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isBangla
+                                      ? 'চাহিদা সফলভাবে আপডেট হয়েছে'
+                                      : 'Demand updated successfully',
+                                ),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                          } catch (e) {
+                            setDialogState(() => isSubmitting = false);
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.toString().replaceFirst('Exception: ', ''),
+                                ),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(isBangla ? 'আপডেট করুন' : 'Update'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    productNameCtrl.dispose();
+    quantityCtrl.dispose();
+    callingPriceCtrl.dispose();
+    locationCtrl.dispose();
+    imageUrlCtrl.dispose();
+  }
+
+  Future<void> _confirmDeleteDemand(DemandPost demand, bool isBangla) async {
+    bool isDeleting = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isDeleting,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: Text(
+                isBangla ? 'চাহিদা ডিলিট করবেন?' : 'Delete Demand?',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              content: Text(
+                isBangla
+                    ? 'আপনি কি নিশ্চিতভাবে "${demand.productName}" চাহিদাটি ডিলিট করতে চান? এটি আর ফিরিয়ে আনা যাবে না।'
+                    : 'Are you sure you want to delete "${demand.productName}"? This action cannot be undone.',
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDeleting
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: Text(isBangla ? 'বাতিল' : 'Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.error,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isDeleting
+                      ? null
+                      : () async {
+                          setDialogState(() => isDeleting = true);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final demandProvider = context.read<DemandProvider>();
+
+                          try {
+                            final token = await _resolveUpdateDeleteToken();
+                            await demandProvider.deleteDemand(
+                              demandId: demand.id,
+                              token: token,
+                            );
+
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isBangla
+                                      ? 'চাহিদা সফলভাবে ডিলিট হয়েছে'
+                                      : 'Demand deleted successfully',
+                                ),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                          } catch (e) {
+                            setDialogState(() => isDeleting = false);
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.toString().replaceFirst('Exception: ', ''),
+                                ),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                  child: isDeleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(isBangla ? 'ডিলিট' : 'Delete'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

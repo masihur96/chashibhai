@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../data/models/create_demand_request_model.dart';
+import '../../data/models/update_demand_request_model.dart';
 import '../../data/models/create_bid_request_model.dart';
 import '../../data/repositories/buyer_repository_impl.dart';
 import '../../domain/repositories/buyer_repository.dart';
@@ -15,6 +16,8 @@ import '../../domain/usecases/submit_demand_offer_usecase.dart';
 import '../../domain/usecases/get_demand_offers_usecase.dart';
 import '../../domain/usecases/get_demand_by_id_usecase.dart';
 import '../../domain/usecases/accept_demand_offer_usecase.dart';
+import '../../domain/usecases/update_demand_usecase.dart';
+import '../../domain/usecases/delete_demand_usecase.dart';
 import '../../data/models/create_demand_offer_request_model.dart';
 
 class DemandProvider extends ChangeNotifier {
@@ -34,6 +37,8 @@ class DemandProvider extends ChangeNotifier {
   bool _isOffersLoading = false;
   bool _isDemandDetailsLoading = false;
   bool _isAcceptingOffer = false;
+  bool _isUpdatingDemand = false;
+  bool _isDeletingDemand = false;
   String? _errorMessage;
   String? _demandsError;
   String? _myDemandsError;
@@ -44,6 +49,8 @@ class DemandProvider extends ChangeNotifier {
   String? _offersError;
   String? _demandDetailsError;
   String? _acceptOfferError;
+  String? _updateDemandError;
+  String? _deleteDemandError;
   String? _lastLoadedProductId;
   DemandOffer? _lastSubmittedOffer;
   AcceptDemandOfferResult? _lastAcceptedOfferResult;
@@ -59,6 +66,8 @@ class DemandProvider extends ChangeNotifier {
   final GetDemandOffersUseCase _getDemandOffersUseCase;
   final GetDemandByIdUseCase _getDemandByIdUseCase;
   final AcceptDemandOfferUseCase _acceptDemandOfferUseCase;
+  final UpdateDemandUseCase _updateDemandUseCase;
+  final DeleteDemandUseCase _deleteDemandUseCase;
   final BuyerRepository _buyerRepository;
 
   DemandProvider({
@@ -72,6 +81,8 @@ class DemandProvider extends ChangeNotifier {
     GetDemandOffersUseCase? getDemandOffersUseCase,
     GetDemandByIdUseCase? getDemandByIdUseCase,
     AcceptDemandOfferUseCase? acceptDemandOfferUseCase,
+    UpdateDemandUseCase? updateDemandUseCase,
+    DeleteDemandUseCase? deleteDemandUseCase,
     BuyerRepository? buyerRepository,
   })  : _buyerRepository = buyerRepository ?? BuyerRepositoryImpl(),
         _createDemandUseCase = createDemandUseCase ??
@@ -93,7 +104,11 @@ class DemandProvider extends ChangeNotifier {
         _getDemandByIdUseCase = getDemandByIdUseCase ??
             GetDemandByIdUseCase(buyerRepository ?? BuyerRepositoryImpl()),
         _acceptDemandOfferUseCase = acceptDemandOfferUseCase ??
-            AcceptDemandOfferUseCase(buyerRepository ?? BuyerRepositoryImpl());
+            AcceptDemandOfferUseCase(buyerRepository ?? BuyerRepositoryImpl()),
+        _updateDemandUseCase = updateDemandUseCase ??
+            UpdateDemandUseCase(buyerRepository ?? BuyerRepositoryImpl()),
+        _deleteDemandUseCase = deleteDemandUseCase ??
+            DeleteDemandUseCase(buyerRepository ?? BuyerRepositoryImpl());
 
   List<DemandPost> get demands => _demands;
   List<DemandPost> get myDemands => _myDemands;
@@ -126,6 +141,10 @@ class DemandProvider extends ChangeNotifier {
   String? get demandDetailsError => _demandDetailsError;
   bool get isAcceptingOffer => _isAcceptingOffer;
   String? get acceptOfferError => _acceptOfferError;
+  bool get isUpdatingDemand => _isUpdatingDemand;
+  String? get updateDemandError => _updateDemandError;
+  bool get isDeletingDemand => _isDeletingDemand;
+  String? get deleteDemandError => _deleteDemandError;
   AcceptDemandOfferResult? get lastAcceptedOfferResult => _lastAcceptedOfferResult;
   DemandOffer? get lastSubmittedOffer => _lastSubmittedOffer;
   List<DemandOffer> get myOffers => List.unmodifiable(_myOffers);
@@ -517,6 +536,85 @@ class DemandProvider extends ChangeNotifier {
     } catch (e) {
       _isAcceptingOffer = false;
       _acceptOfferError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Updates a demand using PATCH /api/v1/demands/{demandId}
+  Future<DemandPost> updateDemand({
+    required String demandId,
+    required UpdateDemandRequestModel request,
+    String? token,
+  }) async {
+    _isUpdatingDemand = true;
+    _updateDemandError = null;
+    notifyListeners();
+
+    try {
+      final updated = await _updateDemandUseCase(
+        demandId: demandId,
+        request: request,
+        token: token,
+      );
+
+      final myIdx = _myDemands.indexWhere((d) => d.id == demandId);
+      if (myIdx != -1) {
+        _myDemands[myIdx] = updated.copyWith(
+          offersCount: updated.offersCount ?? _myDemands[myIdx].offersCount,
+        );
+      }
+
+      final allIdx = _demands.indexWhere((d) => d.id == demandId);
+      if (allIdx != -1) {
+        _demands[allIdx] = updated.copyWith(
+          offersCount: updated.offersCount ?? _demands[allIdx].offersCount,
+        );
+      }
+
+      if (_demandDetailsMap.containsKey(demandId)) {
+        _demandDetailsMap[demandId] = updated;
+      }
+
+      _isUpdatingDemand = false;
+      notifyListeners();
+      return updated;
+    } catch (e) {
+      _isUpdatingDemand = false;
+      _updateDemandError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Deletes a demand using DELETE /api/v1/demands/{demandId}
+  Future<bool> deleteDemand({
+    required String demandId,
+    String? token,
+  }) async {
+    _isDeletingDemand = true;
+    _deleteDemandError = null;
+    notifyListeners();
+
+    try {
+      final success = await _deleteDemandUseCase(
+        demandId: demandId,
+        token: token,
+      );
+
+      if (success) {
+        _myDemands.removeWhere((d) => d.id == demandId);
+        _demands.removeWhere((d) => d.id == demandId);
+        _demandDetailsMap.remove(demandId);
+        _demandOffersMap.remove(demandId);
+      }
+
+      _isDeletingDemand = false;
+      notifyListeners();
+      return success;
+    } catch (e) {
+      _isDeletingDemand = false;
+      _deleteDemandError = e.toString().replaceFirst('Exception: ', '');
       notifyListeners();
       rethrow;
     }

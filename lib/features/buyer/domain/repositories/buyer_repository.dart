@@ -1,6 +1,7 @@
 import '../../../../core/models/models.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../data/models/create_demand_request_model.dart';
+import '../../data/models/update_demand_request_model.dart';
 import '../../data/models/create_bid_request_model.dart';
 import '../../data/models/create_demand_offer_request_model.dart';
 
@@ -86,6 +87,17 @@ abstract class BuyerRepository {
   Future<AcceptDemandOfferResult> acceptDemandOffer({
     required String demandId,
     required String offerId,
+    String? token,
+  });
+
+  Future<DemandPost> updateDemand({
+    required String demandId,
+    required UpdateDemandRequestModel request,
+    String? token,
+  });
+
+  Future<bool> deleteDemand({
+    required String demandId,
     String? token,
   });
 }

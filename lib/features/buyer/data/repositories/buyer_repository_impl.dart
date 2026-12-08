@@ -3,6 +3,7 @@ import '../../../../core/services/upload_service.dart';
 import '../../domain/repositories/buyer_repository.dart';
 import '../datasources/buyer_remote_data_source.dart';
 import '../models/create_demand_request_model.dart';
+import '../models/update_demand_request_model.dart';
 import '../models/create_bid_request_model.dart';
 import '../models/create_demand_offer_request_model.dart';
 
@@ -190,6 +191,30 @@ class BuyerRepositoryImpl implements BuyerRepository {
     return await remoteDataSource.acceptDemandOffer(
       demandId: demandId,
       offerId: offerId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<DemandPost> updateDemand({
+    required String demandId,
+    required UpdateDemandRequestModel request,
+    String? token,
+  }) async {
+    return await remoteDataSource.updateDemand(
+      demandId: demandId,
+      request: request,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> deleteDemand({
+    required String demandId,
+    String? token,
+  }) async {
+    return await remoteDataSource.deleteDemand(
+      demandId: demandId,
       token: token,
     );
   }

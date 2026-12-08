@@ -8,6 +8,7 @@ import '../../../../core/services/token_refresh_service.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../models/create_demand_request_model.dart';
+import '../models/update_demand_request_model.dart';
 import '../models/create_bid_request_model.dart';
 import '../models/create_demand_offer_request_model.dart';
 
@@ -95,6 +96,17 @@ abstract class BuyerRemoteDataSource {
     required String offerId,
     String? token,
   });
+
+  Future<DemandPost> updateDemand({
+    required String demandId,
+    required UpdateDemandRequestModel request,
+    String? token,
+  });
+
+  Future<bool> deleteDemand({
+    required String demandId,
+    String? token,
+  });
 }
 
 class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
@@ -124,6 +136,10 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
   /// Default demand offer token from curl specification
   static const String defaultDemandOfferToken =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5MmY2ODM5YS01ZDBjLTQwYTctYmQ5Mi1hNTA4MGNkOGIwNzAiLCJwaG9uZSI6Ijg4MDE3NDA3MTkyMDUiLCJlbWFpbCI6IiIsInJvbGUiOiJmYXJtZXIiLCJpYXQiOjE3OTUxOTk1NjEsImV4cCI6MTc5NTIwMDQ2MX0.YIPpOSg4keK6Ck-FfnrQDXlyUh_zSd-LxpMHS7Vnp-s';
+
+  /// Default update/delete demand token from curl specification
+  static const String defaultUpdateDeleteDemandToken =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0ZTc0MTU1Ni0wYzhlLTRjMGQtYWNhYS0wMzlkYjU0NmI3NmIiLCJwaG9uZSI6Ijg4MDE3NDA3MTkyMDUiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5Njc1MTEzMSwiZXhwIjoxNzk2NzUyMDMxfQ.P159gLrpZ_rEsF8Vq1OgUPr-MEevZodgpft4G2aNcfs';
 
   BuyerRemoteDataSourceImpl({HttpClient? client, UploadService? uploadService})
       : _client = client ?? HttpClient(),
@@ -2072,6 +2088,302 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
       if (e is! Exception) {
         ApiLogger.logError(
           method: 'POST',
+          uri: uri,
+          duration: stopwatch.elapsed,
+          error: e,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<DemandPost> updateDemand({
+    required String demandId,
+    required UpdateDemandRequestModel request,
+    String? token,
+  }) async {
+    final endpoint = ApiPath.demandById(demandId);
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+
+    String? resolvedToken = token;
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      resolvedToken = await StorageService().getAccessToken();
+    }
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteDemandToken;
+    }
+
+    final headers = {
+      'accept': '*/*',
+      'Authorization': 'Bearer $resolvedToken',
+      'Content-Type': 'application/json',
+    };
+
+    final requestPayload = request.toJson();
+
+    ApiLogger.logRequest(
+      method: 'PATCH',
+      uri: uri,
+      headers: headers,
+      body: requestPayload,
+    );
+
+    try {
+      final httpRequest = await _client.patchUrl(uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      final bodyBytes = utf8.encode(jsonEncode(requestPayload));
+      httpRequest.contentLength = bodyBytes.length;
+      httpRequest.add(bodyBytes);
+
+      final httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      final responseBody = await httpResponse.transform(utf8.decoder).join();
+
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 201) {
+        ApiLogger.logResponse(
+          method: 'PATCH',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+
+        if (decodedJson is Map<String, dynamic>) {
+          final demandMap = decodedJson['data'] is Map<String, dynamic>
+              ? decodedJson['data'] as Map<String, dynamic>
+              : (decodedJson['demand'] is Map<String, dynamic>
+                  ? decodedJson['demand'] as Map<String, dynamic>
+                  : decodedJson);
+
+          return DemandPost.fromJson(demandMap);
+        }
+
+        return DemandPost(
+          id: demandId,
+          buyerId: 'buyer_current',
+          productName: request.productName,
+          quantity: request.quantity,
+          callingPrice: request.callingPrice,
+          deliveryLocation: request.deliveryLocation,
+          expiryTime: request.expiryTime,
+          status: request.status.toLowerCase() == 'fulfilled'
+              ? DemandStatus.fulfilled
+              : (request.status.toLowerCase() == 'expired'
+                  ? DemandStatus.expired
+                  : DemandStatus.active),
+          tradeType: _parseTradeType(request.tradeType),
+          imageUrl: request.imageUrl,
+        );
+      } else if (httpResponse.statusCode == 401) {
+        final refreshToken = await StorageService().getRefreshToken();
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          final refreshedToken = await _attemptRefreshToken(refreshToken);
+          if (refreshedToken != null && refreshedToken.isNotEmpty) {
+            return await updateDemand(
+              demandId: demandId,
+              request: request,
+              token: refreshedToken,
+            );
+          }
+        }
+
+        String errorMessage = 'Unauthorized or token expired';
+        if (decodedJson is Map<String, dynamic>) {
+          errorMessage = decodedJson['error']?.toString() ??
+              decodedJson['message']?.toString() ??
+              errorMessage;
+        }
+
+        ApiLogger.logError(
+          method: 'PATCH',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMessage,
+          body: decodedJson ?? responseBody,
+        );
+
+        throw Exception(errorMessage);
+      } else {
+        String errorMessage =
+            'Failed to update demand (Status code ${httpResponse.statusCode})';
+        if (decodedJson is Map<String, dynamic>) {
+          errorMessage = decodedJson['message']?.toString() ??
+              decodedJson['error']?.toString() ??
+              decodedJson['detail']?.toString() ??
+              errorMessage;
+        } else if (responseBody.isNotEmpty) {
+          errorMessage = responseBody;
+        }
+
+        ApiLogger.logError(
+          method: 'PATCH',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMessage,
+          body: decodedJson ?? responseBody,
+        );
+
+        throw Exception(errorMessage);
+      }
+    } on SocketException catch (e) {
+      stopwatch.stop();
+      final err = 'Cannot connect to server at ${uri.host}:${uri.port} ($e)';
+      ApiLogger.logError(
+        method: 'PATCH',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw Exception(err);
+    } catch (e) {
+      stopwatch.stop();
+      if (e is! Exception) {
+        ApiLogger.logError(
+          method: 'PATCH',
+          uri: uri,
+          duration: stopwatch.elapsed,
+          error: e,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> deleteDemand({
+    required String demandId,
+    String? token,
+  }) async {
+    final endpoint = ApiPath.demandById(demandId);
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+
+    String? resolvedToken = token;
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      resolvedToken = await StorageService().getAccessToken();
+    }
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteDemandToken;
+    }
+
+    final headers = {
+      'accept': '*/*',
+      'Authorization': 'Bearer $resolvedToken',
+    };
+
+    ApiLogger.logRequest(
+      method: 'DELETE',
+      uri: uri,
+      headers: headers,
+    );
+
+    try {
+      final httpRequest = await _client.deleteUrl(uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      final httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      final responseBody = await httpResponse.transform(utf8.decoder).join();
+
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 200 ||
+          httpResponse.statusCode == 201 ||
+          httpResponse.statusCode == 204) {
+        ApiLogger.logResponse(
+          method: 'DELETE',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+        return true;
+      } else if (httpResponse.statusCode == 401) {
+        final refreshToken = await StorageService().getRefreshToken();
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          final refreshedToken = await _attemptRefreshToken(refreshToken);
+          if (refreshedToken != null && refreshedToken.isNotEmpty) {
+            return await deleteDemand(
+              demandId: demandId,
+              token: refreshedToken,
+            );
+          }
+        }
+
+        String errorMessage = 'Unauthorized or token expired';
+        if (decodedJson is Map<String, dynamic>) {
+          errorMessage = decodedJson['error']?.toString() ??
+              decodedJson['message']?.toString() ??
+              errorMessage;
+        }
+
+        ApiLogger.logError(
+          method: 'DELETE',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMessage,
+          body: decodedJson ?? responseBody,
+        );
+
+        throw Exception(errorMessage);
+      } else {
+        String errorMessage =
+            'Failed to delete demand (Status code ${httpResponse.statusCode})';
+        if (decodedJson is Map<String, dynamic>) {
+          errorMessage = decodedJson['message']?.toString() ??
+              decodedJson['error']?.toString() ??
+              decodedJson['detail']?.toString() ??
+              errorMessage;
+        } else if (responseBody.isNotEmpty) {
+          errorMessage = responseBody;
+        }
+
+        ApiLogger.logError(
+          method: 'DELETE',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMessage,
+          body: decodedJson ?? responseBody,
+        );
+
+        throw Exception(errorMessage);
+      }
+    } on SocketException catch (e) {
+      stopwatch.stop();
+      final err = 'Cannot connect to server at ${uri.host}:${uri.port} ($e)';
+      ApiLogger.logError(
+        method: 'DELETE',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw Exception(err);
+    } catch (e) {
+      stopwatch.stop();
+      if (e is! Exception) {
+        ApiLogger.logError(
+          method: 'DELETE',
           uri: uri,
           duration: stopwatch.elapsed,
           error: e,
