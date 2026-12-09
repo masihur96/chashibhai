@@ -392,20 +392,22 @@ class GroupProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final resolvedToken =
+          token ?? GroupRemoteDataSourceImpl.defaultUpdateDeleteGroupToken;
       final success = await _leaveGroupUseCase(
         groupId,
-        token: token ?? defaultGroupCurlToken,
+        token: resolvedToken,
       );
 
       _myGroups.removeWhere((g) => g.id == groupId);
 
       // Refresh details to get latest membership status
       try {
-        await fetchGroupDetails(groupId, token: token ?? defaultGroupCurlToken);
+        await fetchGroupDetails(groupId, token: resolvedToken);
       } catch (_) {}
 
       try {
-        await fetchMyGroups(token: token ?? defaultGroupCurlToken);
+        await fetchMyGroups(token: resolvedToken);
       } catch (_) {}
 
       return success;

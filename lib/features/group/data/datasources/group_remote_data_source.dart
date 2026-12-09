@@ -246,7 +246,12 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    String resolvedToken = await _resolveToken(token);
+    String resolvedToken = token != null && token.isNotEmpty
+        ? token
+        : await _resolveToken(null);
+    if (resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteGroupToken;
+    }
     final headers = {
       'accept': '*/*',
       'Authorization': 'Bearer $resolvedToken',
@@ -457,7 +462,12 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    String resolvedToken = await _resolveToken(token);
+    String resolvedToken = token != null && token.isNotEmpty
+        ? token
+        : await _resolveToken(null);
+    if (resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteGroupToken;
+    }
     final headers = {
       'accept': '*/*',
       'Authorization': 'Bearer $resolvedToken',
@@ -668,7 +678,12 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    String resolvedToken = await _resolveToken(token);
+    String resolvedToken = token != null && token.isNotEmpty
+        ? token
+        : await _resolveToken(null);
+    if (resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteGroupToken;
+    }
     final headers = {
       'accept': '*/*',
       'Authorization': 'Bearer $resolvedToken',
@@ -716,7 +731,9 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
         }
       }
 
-      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 204) {
+      if (httpResponse.statusCode == 200 ||
+          httpResponse.statusCode == 201 ||
+          httpResponse.statusCode == 204) {
         ApiLogger.logResponse(
           method: 'DELETE',
           uri: uri,
@@ -762,7 +779,12 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
     });
     final stopwatch = Stopwatch()..start();
 
-    String resolvedToken = await _resolveToken(token);
+    String resolvedToken = token != null && token.isNotEmpty
+        ? token
+        : await _resolveToken(null);
+    if (resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteGroupToken;
+    }
     final headers = {
       'accept': '*/*',
       'Authorization': 'Bearer $resolvedToken',

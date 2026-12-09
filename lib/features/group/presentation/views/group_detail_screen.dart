@@ -391,9 +391,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             ),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
+              final groupProvider = context.read<GroupProvider>();
               Navigator.pop(ctx);
               try {
-                await context.read<GroupProvider>().leaveGroup(group.id);
+                final token = await _resolveUpdateDeleteToken();
+                await groupProvider.leaveGroup(group.id, token: token);
                 if (!mounted) return;
                 messenger.showSnackBar(
                   const SnackBar(
@@ -788,6 +790,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 onSelected: (value) {
                   if (value == 'update') {
                     _showUpdateGroupDialog(context, group);
+                  } else if (value == 'leave') {
+                    _confirmLeaveGroup(context, group);
                   } else if (value == 'delete') {
                     _confirmDeleteGroup(context, group);
                   }
@@ -805,6 +809,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         const SizedBox(width: 10),
                         Text(
                           'Update',
+                          style: GoogleFonts.outfit(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'leave',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.exit_to_app_rounded,
+                          size: 18,
+                          color: Colors.orange,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Leave Group',
                           style: GoogleFonts.outfit(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
