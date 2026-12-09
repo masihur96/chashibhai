@@ -1370,7 +1370,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     return _chatBubble(
                       msg.senderName,
                       msg.message,
-                      DateFormat('hh:mm a').format(msg.createdAt),
+                      DateFormat('hh:mm a').format(msg.createdAt.toLocal()),
                       isMe,
                     );
                   },
@@ -1992,8 +1992,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           builder: (ctx, setDialogState) {
             Future<void> pickExpiryDateTime() async {
               final now = DateTime.now();
-              final initialDate =
-                  selectedExpiry.isBefore(now) ? now : selectedExpiry;
+              final initialDate = selectedExpiry.isBefore(now)
+                  ? now
+                  : selectedExpiry;
               final date = await showDatePicker(
                 context: ctx,
                 initialDate: initialDate,
@@ -2073,8 +2074,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 ),
                                 validator: (v) =>
                                     (v == null || v.trim().isEmpty)
-                                        ? 'Enter category'
-                                        : null,
+                                    ? 'Enter category'
+                                    : null,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -2088,15 +2089,21 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 ),
                                 items: const [
                                   DropdownMenuItem(
-                                      value: 'open', child: Text('Open')),
+                                    value: 'open',
+                                    child: Text('Open'),
+                                  ),
                                   DropdownMenuItem(
-                                      value: 'active', child: Text('Active')),
+                                    value: 'active',
+                                    child: Text('Active'),
+                                  ),
                                   DropdownMenuItem(
-                                      value: 'fulfilled',
-                                      child: Text('Fulfilled')),
+                                    value: 'fulfilled',
+                                    child: Text('Fulfilled'),
+                                  ),
                                   DropdownMenuItem(
-                                      value: 'cancelled',
-                                      child: Text('Cancelled')),
+                                    value: 'cancelled',
+                                    child: Text('Cancelled'),
+                                  ),
                                 ],
                                 onChanged: isSubmitting
                                     ? null
@@ -2119,16 +2126,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 controller: targetQtyCtrl,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
+                                      decimal: true,
+                                    ),
                                 decoration: const InputDecoration(
                                   labelText: 'Target Qty (KG)',
                                   border: OutlineInputBorder(),
                                   isDense: true,
                                 ),
                                 validator: (v) {
-                                  final parsed =
-                                      double.tryParse(v?.trim() ?? '');
+                                  final parsed = double.tryParse(
+                                    v?.trim() ?? '',
+                                  );
                                   if (parsed == null || parsed <= 0) {
                                     return 'Invalid qty';
                                   }
@@ -2142,16 +2150,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 controller: pricePerKgCtrl,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
+                                      decimal: true,
+                                    ),
                                 decoration: const InputDecoration(
                                   labelText: 'Price (৳/KG)',
                                   border: OutlineInputBorder(),
                                   isDense: true,
                                 ),
                                 validator: (v) {
-                                  final parsed =
-                                      double.tryParse(v?.trim() ?? '');
+                                  final parsed = double.tryParse(
+                                    v?.trim() ?? '',
+                                  );
                                   if (parsed == null || parsed <= 0) {
                                     return 'Invalid price';
                                   }
@@ -2187,8 +2196,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                               ),
                             ),
                             child: Text(
-                              DateFormat('yyyy-MM-dd HH:mm')
-                                  .format(selectedExpiry),
+                              DateFormat(
+                                'yyyy-MM-dd HH:mm',
+                              ).format(selectedExpiry),
                               style: const TextStyle(fontSize: 13),
                             ),
                           ),
@@ -2225,10 +2235,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                               name: nameCtrl.text.trim(),
                               productName: productNameCtrl.text.trim(),
                               category: categoryCtrl.text.trim(),
-                              targetQuantity:
-                                  double.parse(targetQtyCtrl.text.trim()),
-                              pricePerKg:
-                                  double.parse(pricePerKgCtrl.text.trim()),
+                              targetQuantity: double.parse(
+                                targetQtyCtrl.text.trim(),
+                              ),
+                              pricePerKg: double.parse(
+                                pricePerKgCtrl.text.trim(),
+                              ),
                               deliveryLocation: locationCtrl.text.trim(),
                               expiryDate: selectedExpiry,
                               status: selectedStatus,
