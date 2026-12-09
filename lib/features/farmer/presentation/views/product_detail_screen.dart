@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/product_provider.dart';
 import 'edit_product_screen.dart';
@@ -934,7 +935,28 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  void _navigateToEdit(Product product) {
+  Future<void> _navigateToEdit(Product product) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.farmer,
+      actionName: 'edit this product listing',
+    );
+    if (!ok || !mounted) return;
+
+    final currentUser = context.read<AuthProvider>().currentUser;
+    if (currentUser != null &&
+        product.farmerId.isNotEmpty &&
+        currentUser.id != product.farmerId &&
+        currentUser.role != UserRole.admin) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You can only edit your own product listings.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(

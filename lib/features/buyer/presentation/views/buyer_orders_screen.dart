@@ -6,6 +6,9 @@ import 'package:provider/provider.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../features/order/presentation/views/order_details_screen.dart';
+import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../auth/presentation/views/login_screen.dart';
+import '../../../auth/presentation/views/register_screen.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 
 class BuyerOrdersScreen extends StatelessWidget {
@@ -13,9 +16,7 @@ class BuyerOrdersScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Ideally we would filter orders by the current buyerId.
-    // final currentUser = context.watch<AuthProvider>().currentUser;
-    // final orders = context.watch<OrderProvider>().orders.where((o) => o.buyerId == currentUser?.id).toList();
+    final currentUser = context.watch<AuthProvider>().currentUser;
     final orders = context.watch<OrderProvider>().orders;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
 
@@ -28,7 +29,51 @@ class BuyerOrdersScreen extends StatelessWidget {
         backgroundColor: const Color(0xFF2E7D32),
         foregroundColor: Colors.white,
       ),
-      body: orders.isEmpty
+      body: currentUser == null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: EmptyStateWidget(
+                  icon: Icons.lock_person_outlined,
+                  title: 'Login Required to View Orders',
+                  subtitle:
+                      'Please login or register as a Buyer to track your orders and escrow deliveries.',
+                  action: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const LoginScreen(returnToCaller: true),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('Login'),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const RegisterScreen(
+                                returnToCaller: true,
+                                initialRole: 'BUYER',
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Register'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : orders.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(24.0),

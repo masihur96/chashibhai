@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -167,6 +168,89 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           style: TextStyle(color: Colors.grey[600], fontSize: 16),
         ),
         const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF6F9F6),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.green.shade100),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Base / Minimum Price',
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${currencyFormat.format(widget.product.minimumPrice)} / ${widget.product.unit}',
+                        style: GoogleFonts.outfit(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF2E7D32),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'Est. Total Value',
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        currencyFormat.format(
+                          widget.product.minimumPrice * widget.product.quantity,
+                        ),
+                        style: GoogleFonts.outfit(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Divider(height: 1),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _infoChip(
+                    Icons.category_outlined,
+                    widget.product.category.isNotEmpty
+                        ? widget.product.category
+                        : 'General',
+                  ),
+                  _infoChip(
+                    Icons.handshake_outlined,
+                    widget.product.tradeType
+                        .toString()
+                        .split('.')
+                        .last
+                        .toUpperCase(),
+                  ),
+                  _infoChip(
+                    Icons.schedule_outlined,
+                    'Ends ${DateFormat('dd MMM').format(widget.product.endTime)}',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         const Divider(),
         const SizedBox(height: 16),
         Text(
@@ -175,8 +259,26 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Premium organic produce directly from the farm. No pesticides used. Harvested fresh daily.',
+          'Fresh ${widget.product.productName} (${widget.product.quantity.toStringAsFixed(0)} ${widget.product.unit}) listed under ${widget.product.category.isNotEmpty ? widget.product.category : 'General'} for direct B2B farm-to-buyer trade.',
           style: TextStyle(color: Colors.grey[700], height: 1.5),
+        ),
+      ],
+    );
+  }
+
+  Widget _infoChip(IconData icon, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: const Color(0xFF2E7D32)),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.black87,
+          ),
         ),
       ],
     );
@@ -812,7 +914,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
-  void _showBidSheet(BuildContext context) {
+  Future<void> _showBidSheet(BuildContext context) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'place a bid on this product',
+    );
+    if (!ok || !context.mounted) return;
+
     final demandProvider = context.read<DemandProvider>();
     final bids = demandProvider.getProductBids(widget.product.id);
     double currentHighest = widget.product.minimumPrice;
@@ -1003,9 +1112,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                       .getAccessToken();
                                 } catch (_) {}
                               }
-                              if (token == null || token.isEmpty) {
-                                token = _defaultCurlToken;
-                              }
                               await demandProvider.placeBid(
                                 productId: widget.product.id,
                                 amount: parsedAmount,
@@ -1062,7 +1168,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
-  void _showNegotiationSheet(BuildContext context) {
+  Future<void> _showNegotiationSheet(BuildContext context) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'negotiate on this product',
+    );
+    if (!ok || !context.mounted) return;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,

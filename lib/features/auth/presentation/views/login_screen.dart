@@ -11,7 +11,9 @@ import '../providers/auth_provider.dart';
 import './register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final bool returnToCaller;
+
+  const LoginScreen({super.key, this.returnToCaller = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -69,11 +71,12 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
 
-      // Navigate to the module corresponding to authenticated user's role:
-      // - if "role": "farmer" -> Farmer module (FarmerDashboard)
-      // - if "role": "buyer"  -> Buyer module (BuyerHomeScreen)
-      // - if "role": "admin"  -> Admin module (AdminShell)
-      RoleWrapper.navigate(context, authProvider.userRole);
+      // Navigate to caller if requested, otherwise to the authenticated role's home
+      if (widget.returnToCaller) {
+        Navigator.pop(context, true);
+      } else {
+        RoleWrapper.navigate(context, authProvider.userRole);
+      }
     } else {
       final error = authProvider.errorMessage ?? 'Login failed. Please check your credentials.';
       ScaffoldMessenger.of(context).showSnackBar(
@@ -121,13 +124,22 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Top Bar with Language Toggle
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: const LanguageToggleButton(compact: false),
-                    ),
+                  // Top Bar with optional Back button and Language Toggle
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (widget.returnToCaller || Navigator.canPop(context))
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                          onPressed: () => Navigator.maybePop(context, false),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: LanguageToggleButton(compact: false),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
 
@@ -345,7 +357,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 backgroundColor: const Color(0xFF2E7D32),
                               ),
                             );
-                            if (Navigator.canPop(context)) {
+                            if (widget.returnToCaller) {
+                              Navigator.pop(context, true);
+                            } else if (Navigator.canPop(context)) {
                               Navigator.pop(context);
                             }
                           }
@@ -374,11 +388,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(color: Colors.grey.shade700, fontSize: 14),
                       ),
                       GestureDetector(
-                        onTap: () {
-                          Navigator.push(
+                        onTap: () async {
+                          final result = await Navigator.push<bool>(
                             context,
-                            MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                            MaterialPageRoute(
+                              builder: (_) => RegisterScreen(
+                                returnToCaller: widget.returnToCaller,
+                              ),
+                            ),
                           );
+                          if (widget.returnToCaller &&
+                              result == true &&
+                              context.mounted) {
+                            Navigator.pop(context, true);
+                          }
                         },
                         child: Text(
                           'register_now'.tr(languageCode),
@@ -413,7 +436,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: () {
                           final user = MockData.currentUser.copyWith(role: UserRole.admin);
                           context.read<AuthProvider>().setCurrentUser(user);
-                          RoleWrapper.navigate(context, UserRole.admin);
+                          if (widget.returnToCaller) {
+                            Navigator.pop(context, true);
+                          } else {
+                            RoleWrapper.navigate(context, UserRole.admin);
+                          }
                         },
                         child: const Text('Admin'),
                       ),
@@ -426,7 +453,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: () {
                           final user = MockData.currentUser.copyWith(role: UserRole.buyer);
                           context.read<AuthProvider>().setCurrentUser(user);
-                          RoleWrapper.navigate(context, UserRole.buyer);
+                          if (widget.returnToCaller) {
+                            Navigator.pop(context, true);
+                          } else {
+                            RoleWrapper.navigate(context, UserRole.buyer);
+                          }
                         },
                         child: const Text('Buyer'),
                       ),
@@ -439,7 +470,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: () {
                           final user = MockData.currentUser.copyWith(role: UserRole.farmer);
                           context.read<AuthProvider>().setCurrentUser(user);
-                          RoleWrapper.navigate(context, UserRole.farmer);
+                          if (widget.returnToCaller) {
+                            Navigator.pop(context, true);
+                          } else {
+                            RoleWrapper.navigate(context, UserRole.farmer);
+                          }
                         },
                         child: const Text('Farmer'),
                       ),

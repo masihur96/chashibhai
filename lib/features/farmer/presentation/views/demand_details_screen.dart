@@ -7,9 +7,11 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/demand_provider.dart';
+import '../../../buyer/presentation/views/demand_offers_screen.dart';
 import '../../../order/presentation/views/rating_dialog.dart';
 import './widgets/submit_demand_offer_sheet.dart';
 
@@ -57,7 +59,7 @@ class DemandDetailsScreen extends StatelessWidget {
                   const SizedBox(height: 24),
                   _buildDemandDetails(context),
                   const SizedBox(height: 40),
-                  if (currentUser?.role == UserRole.farmer) ...[
+                  if (currentUser == null || currentUser.role == UserRole.farmer) ...[
                     if (myOffer != null) ...[
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -125,7 +127,13 @@ class DemandDetailsScreen extends StatelessWidget {
                       width: double.infinity,
                       height: 50,
                       child: ElevatedButton.icon(
-                        onPressed: () {
+                        onPressed: () async {
+                          final ok = await AuthGuard.ensureAuthenticated(
+                            context,
+                            requiredRole: UserRole.farmer,
+                            actionName: 'submit an offer to supply',
+                          );
+                          if (!ok || !context.mounted) return;
                           showModalBottomSheet(
                             context: context,
                             isScrollControlled: true,
@@ -153,12 +161,20 @@ class DemandDetailsScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
                       height: 50,
                       child: OutlinedButton.icon(
-                        onPressed: () {
+                        onPressed: () async {
+                          final ok = await AuthGuard.ensureAuthenticated(
+                            context,
+                            requiredRole: UserRole.farmer,
+                            actionName: 'rate this buyer',
+                          );
+                          if (!ok || !context.mounted) return;
+                          final user = context.read<AuthProvider>().currentUser;
+                          if (user == null) return;
                           showModalBottomSheet(
                             context: context,
                             isScrollControlled: true,
@@ -168,14 +184,33 @@ class DemandDetailsScreen extends StatelessWidget {
                               ),
                             ),
                             builder: (context) => RatingDialog(
-                              reviewerId: currentUser!.id,
+                              reviewerId: user.id,
                               revieweeId: buyerId,
-                              orderId: null, // Allow rating without an order ID
+                              orderId: null,
                             ),
                           );
                         },
                         icon: const Icon(Icons.star_rate_rounded),
                         label: const Text('Rate Buyer'),
+                      ),
+                    ),
+                  ],
+                  if (currentUser == null || currentUser.role == UserRole.buyer) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DemandOffersScreen(demand: demand),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.list_alt_rounded),
+                        label: const Text('View Submitted Offers'),
                       ),
                     ),
                   ],
@@ -383,6 +418,9 @@ class DemandDetailsScreen extends StatelessWidget {
   }
 
   Widget _buildDemandDetails(BuildContext context) {
+    final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
+    final totalBudget = demand.quantity * demand.callingPrice;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -403,7 +441,16 @@ class DemandDetailsScreen extends StatelessWidget {
               _buildDetailRow(
                 Icons.inventory_2_outlined,
                 'Quantity Required',
-                '${demand.quantity} KG',
+                '${demand.quantity.toStringAsFixed(0)} KG',
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(),
+              ),
+              _buildDetailRow(
+                Icons.account_balance_wallet_outlined,
+                'Estimated Total Budget',
+                currencyFormat.format(totalBudget),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -423,6 +470,17 @@ class DemandDetailsScreen extends StatelessWidget {
                 'Expires On',
                 DateFormat.yMMMd().format(demand.expiryTime),
               ),
+              if (demand.offersCount != null) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(),
+                ),
+                _buildDetailRow(
+                  Icons.local_offer_outlined,
+                  'Submitted Offers',
+                  '${demand.offersCount} offers',
+                ),
+              ],
             ],
           ),
         ),

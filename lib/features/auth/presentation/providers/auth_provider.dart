@@ -16,6 +16,7 @@ import '../../domain/usecases/update_profile_usecase.dart';
 
 class AuthProvider extends ChangeNotifier {
   AppUser? _currentUser;
+  UserRole _browseRole = UserRole.buyer;
   bool _biometricEnabled = false;
   final LocalAuthentication _localAuth = LocalAuthentication();
 
@@ -62,6 +63,8 @@ class AuthProvider extends ChangeNotifier {
   // Getters
   AppUser? get currentUser => _currentUser;
   UserRole get userRole => _currentUser?.role ?? UserRole.buyer;
+  UserRole get browseRole => _browseRole;
+  bool get isAuthenticated => _currentUser != null;
   double get walletBalance => _currentUser?.walletBalance ?? 0.0;
   bool get biometricEnabled => _biometricEnabled;
 
@@ -76,8 +79,21 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setBrowseRole(UserRole role, {bool notify = true}) {
+    if (role == UserRole.admin) return;
+    if (_browseRole != role) {
+      _browseRole = role;
+      if (notify) {
+        notifyListeners();
+      }
+    }
+  }
+
   void setCurrentUser(AppUser? user) {
     _currentUser = user;
+    if (user != null && user.role != UserRole.admin) {
+      _browseRole = user.role;
+    }
     notifyListeners();
   }
 
@@ -197,6 +213,9 @@ class AuthProvider extends ChangeNotifier {
       _token = accessToken;
       await StorageService().setString('auth_token', accessToken);
       _currentUser = _mapUserEntityToAppUser(meUser);
+      if (_currentUser != null && _currentUser!.role != UserRole.admin) {
+        _browseRole = _currentUser!.role;
+      }
       debugPrint('👤 [AUTH] Authenticated User: ${_currentUser?.name} | Role: ${_currentUser?.role.name.toUpperCase()}');
       notifyListeners();
       return meUser;
@@ -272,6 +291,9 @@ class AuthProvider extends ChangeNotifier {
       } else {
         _currentUser = _mapUserEntityToAppUser(loginUser);
       }
+      if (_currentUser != null && _currentUser!.role != UserRole.admin) {
+        _browseRole = _currentUser!.role;
+      }
 
       _isLoading = false;
       notifyListeners();
@@ -326,6 +348,9 @@ class AuthProvider extends ChangeNotifier {
         }
       } else {
         _currentUser = _mapUserEntityToAppUser(regUser);
+      }
+      if (_currentUser != null && _currentUser!.role != UserRole.admin) {
+        _browseRole = _currentUser!.role;
       }
 
       _isLoading = false;

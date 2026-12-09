@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -439,7 +440,13 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
           isBangla ? 'নতুন চাহিদা' : 'Post Demand',
           style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14),
         ),
-        onPressed: () {
+        onPressed: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            requiredRole: UserRole.buyer,
+            actionName: 'post a new demand',
+          );
+          if (!ok || !context.mounted) return;
           Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const PostDemandScreen()),
@@ -1404,10 +1411,22 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      onSelected: (value) {
+                      onSelected: (value) async {
                         if (value == 'update') {
+                          final ok = await AuthGuard.ensureAuthenticated(
+                            context,
+                            requiredRole: UserRole.buyer,
+                            actionName: 'update this demand',
+                          );
+                          if (!ok || !mounted) return;
                           _showUpdateDemandDialog(demand, isBangla);
                         } else if (value == 'delete') {
+                          final ok = await AuthGuard.ensureAuthenticated(
+                            context,
+                            requiredRole: UserRole.buyer,
+                            actionName: 'delete this demand',
+                          );
+                          if (!ok || !mounted) return;
                           _confirmDeleteDemand(demand, isBangla);
                         }
                       },
@@ -2336,7 +2355,13 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              onPressed: () {
+              onPressed: () async {
+                final ok = await AuthGuard.ensureAuthenticated(
+                  context,
+                  requiredRole: UserRole.buyer,
+                  actionName: 'post a new demand',
+                );
+                if (!ok || !context.mounted) return;
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const PostDemandScreen()),

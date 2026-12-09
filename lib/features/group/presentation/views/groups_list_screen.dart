@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -861,7 +862,14 @@ class _GroupsListScreenState extends State<GroupsListScreen>
 
   // ─── Create Group Bottom Sheet ────────────────────────────────────────────
 
-  void _showCreateGroupSheet(BuildContext context) {
+  Future<void> _showCreateGroupSheet(BuildContext context) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'create a buying group',
+    );
+    if (!ok || !context.mounted) return;
+
     final formKey = GlobalKey<FormState>();
 
     // Initial controllers prefilled or blank

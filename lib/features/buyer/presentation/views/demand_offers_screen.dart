@@ -8,6 +8,7 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/status_badge.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../state/demand_provider.dart';
 
 enum OfferSortOption {
@@ -1218,14 +1219,21 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
 
   // ─── Accept Offer Confirmation Modal ────────────────────────────────────────
 
-  void _showAcceptOfferModal({
+  Future<void> _showAcceptOfferModal({
     required DemandOffer offer,
     required DemandPost? demand,
     required String farmerName,
     required String? phone,
     required double quantity,
     required double totalPrice,
-  }) {
+  }) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'accept a farmer offer',
+    );
+    if (!ok || !mounted) return;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,

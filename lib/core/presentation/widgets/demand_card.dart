@@ -91,45 +91,104 @@ class DemandCard extends StatelessWidget {
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
-                          '${demand.quantity} KG',
+                          '${demand.quantity.toStringAsFixed(0)} KG',
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    if (demand.buyerName != null && demand.buyerName!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(Icons.person_outline, size: 13, color: Colors.grey.shade600),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              demand.buyerName!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade700,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (demand.offersCount != null && demand.offersCount! > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.green.shade50,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${demand.offersCount} offers',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.green.shade800,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Calling Price', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                            Text('Calling Price', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
                             Text(
-                              currencyFormat.format(demand.callingPrice),
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              '${currencyFormat.format(demand.callingPrice)}/KG',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            Text(
+                              'Total: ${currencyFormat.format(demand.callingPrice * demand.quantity)}',
+                              style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
                             ),
                           ],
                         ),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text('Delivery To', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                            Text('Delivery To', style: TextStyle(color: Colors.grey.shade600, fontSize: 11)),
                             Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(Icons.location_on, size: 14, color: Theme.of(context).colorScheme.primary),
                                 const SizedBox(width: 4),
-                                Text(
-                                  demand.deliveryLocation,
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 130),
+                                  child: Text(
+                                    demand.deliveryLocation,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Tap for details →',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
                             ),
                           ],
                         ),

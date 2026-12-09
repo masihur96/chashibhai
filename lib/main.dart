@@ -4,9 +4,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import './core/models/models.dart';
+import './core/utils/auth_guard.dart';
 import './core/utils/localization.dart';
 import './core/utils/storage_service.dart';
 import './core/widgets/language_toggle_button.dart';
+import './core/widgets/role_mode_switcher.dart';
 import './features/account/presentation/state/app_state_provider.dart';
 import './features/account/presentation/state/review_provider.dart';
 import './features/account/presentation/views/about_screen.dart';
@@ -18,6 +20,7 @@ import './features/admin/presentation/providers/admin_user_provider.dart';
 import './features/admin/presentation/views/admin_shell.dart';
 import './features/auth/presentation/state/auth_provider.dart';
 import './features/auth/presentation/views/login_screen.dart';
+import './features/auth/presentation/views/register_screen.dart';
 import './features/buyer/presentation/state/demand_provider.dart';
 import './features/buyer/presentation/state/negotiation_provider.dart';
 import './features/buyer/presentation/state/product_provider.dart';
@@ -197,15 +200,16 @@ class AuthWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
 
-    if (user == null) {
-      return const LoginScreen();
+    if (user?.role == UserRole.admin) {
+      return const AdminShell();
     }
 
+    // Initially no authentication is required: open directly into Buyer & Seller UI.
     return const RoleWrapper();
   }
 }
 
-class RoleWrapper extends StatelessWidget {
+class RoleWrapper extends StatefulWidget {
   final UserRole? initialRole;
   const RoleWrapper({super.key, this.initialRole});
 
@@ -235,15 +239,33 @@ class RoleWrapper extends StatelessWidget {
   }
 
   @override
+  State<RoleWrapper> createState() => _RoleWrapperState();
+}
+
+class _RoleWrapperState extends State<RoleWrapper> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialRole != null && widget.initialRole != UserRole.admin) {
+      context.read<AuthProvider>().setBrowseRole(
+        widget.initialRole!,
+        notify: false,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final languageCode = context.watch<AppStateProvider>().appLocale;
     final authProvider = context.watch<AuthProvider>();
     final user = authProvider.currentUser;
-    final role = initialRole ?? authProvider.userRole;
 
-    if (role == UserRole.admin) {
+    if (user?.role == UserRole.admin) {
       return const AdminShell();
     }
+
+    final role = authProvider.browseRole;
+    final isGuest = user == null;
 
     return Scaffold(
       drawer: Drawer(
@@ -338,19 +360,35 @@ class RoleWrapper extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    user?.name.isNotEmpty == true && user!.name != 'User'
-                        ? user!.name
-                        : (user?.phone.isNotEmpty == true
-                              ? user!.phone
-                              : (languageCode == 'bn'
-                                    ? 'ব্যবহারকারী'
-                                    : 'User')),
+                    isGuest
+                        ? (languageCode == 'bn'
+                              ? 'অতিথি ব্যবহারকারী'
+                              : 'Guest Browser')
+                        : (user.name.isNotEmpty && user.name != 'User'
+                              ? user.name
+                              : (user.phone.isNotEmpty
+                                    ? user.phone
+                                    : (languageCode == 'bn'
+                                          ? 'ব্যবহারকারী'
+                                          : 'User'))),
                     style: GoogleFonts.outfit(
                       color: Colors.white,
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  if (isGuest) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      languageCode == 'bn'
+                          ? 'পণ্য ও চাহিদা ব্রাউজ করুন • কেনাবেচার জন্য লগইন করুন'
+                          : 'Browsing marketplace • Login to trade & bid',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.85),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                   if (user?.phone != null && user!.phone.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Row(
@@ -402,11 +440,15 @@ class RoleWrapper extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      user?.role == UserRole.farmer
-                          ? 'farmer'.tr(languageCode).toUpperCase()
-                          : user?.role == UserRole.admin
-                          ? 'ADMIN'
-                          : 'buyer'.tr(languageCode).toUpperCase(),
+                      isGuest
+                          ? (role == UserRole.farmer
+                                ? 'GUEST • SELLER VIEW'
+                                : 'GUEST • BUYER VIEW')
+                          : (user.role == UserRole.farmer
+                                ? 'farmer'.tr(languageCode).toUpperCase()
+                                : user.role == UserRole.admin
+                                ? 'ADMIN'
+                                : 'buyer'.tr(languageCode).toUpperCase()),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11,
@@ -415,36 +457,38 @@ class RoleWrapper extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.account_balance_wallet,
-                          color: Colors.white70,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${'wallet_balance'.tr(languageCode)}: ৳${user?.walletBalance.toStringAsFixed(2) ?? "0.00"}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                  if (!isGuest) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.account_balance_wallet,
+                            color: Colors.white70,
+                            size: 16,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Text(
+                            '${'wallet_balance'.tr(languageCode)}: ৳${user.walletBalance.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -454,11 +498,38 @@ class RoleWrapper extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          languageCode == 'bn' ? 'মোড পরিবর্তন' : 'Switch Marketplace UI',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const RoleModeSwitcher(onDarkBackground: false),
+                      ],
+                    ),
+                  ),
+                  const Divider(indent: 20, endIndent: 20, height: 16),
                   _buildDrawerItem(
                     icon: Icons.account_balance_wallet_outlined,
                     title: 'wallet'.tr(languageCode),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(context);
+                      final ok = await AuthGuard.ensureAuthenticated(
+                        context,
+                        actionName: 'access your wallet',
+                      );
+                      if (!ok || !context.mounted) return;
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -470,8 +541,13 @@ class RoleWrapper extends StatelessWidget {
                   _buildDrawerItem(
                     icon: Icons.history_rounded,
                     title: 'transactions'.tr(languageCode),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(context);
+                      final ok = await AuthGuard.ensureAuthenticated(
+                        context,
+                        actionName: 'view your transactions',
+                      );
+                      if (!ok || !context.mounted) return;
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -581,37 +657,92 @@ class RoleWrapper extends StatelessWidget {
               ),
             ),
 
-            // Footer / Logout
+            // Footer / Login or Logout
             Padding(
               padding: const EdgeInsets.all(20),
-              child: ListTile(
-                onTap: () async {
-                  await context.read<AuthProvider>().logout();
-                  if (context.mounted) {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                      (route) => false,
-                    );
-                  }
-                },
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Colors.red.withOpacity(0.2)),
-                ),
-                tileColor: Colors.red.withOpacity(0.05),
-                leading: const Icon(
-                  Icons.logout_rounded,
-                  color: Colors.redAccent,
-                ),
-                title: Text(
-                  'sign_out'.tr(languageCode),
-                  style: const TextStyle(
-                    color: Colors.redAccent,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
+              child: isGuest
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const LoginScreen(returnToCaller: true),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.login_rounded, size: 18),
+                            label: Text('login_button'.tr(languageCode)),
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => RegisterScreen(
+                                    returnToCaller: true,
+                                    initialRole: role == UserRole.farmer
+                                        ? 'FARMER'
+                                        : 'BUYER',
+                                  ),
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: Text('register_button'.tr(languageCode)),
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListTile(
+                      onTap: () async {
+                        await context.read<AuthProvider>().logout();
+                        if (context.mounted) {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const RoleWrapper(),
+                            ),
+                            (route) => false,
+                          );
+                        }
+                      },
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: Colors.red.withOpacity(0.2)),
+                      ),
+                      tileColor: Colors.red.withOpacity(0.05),
+                      leading: const Icon(
+                        Icons.logout_rounded,
+                        color: Colors.redAccent,
+                      ),
+                      title: Text(
+                        'sign_out'.tr(languageCode),
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
             ),
             const SizedBox(height: 10),
           ],

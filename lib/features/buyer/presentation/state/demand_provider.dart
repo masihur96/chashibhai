@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/models/mock_data.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../data/models/create_demand_request_model.dart';
@@ -345,6 +346,7 @@ class DemandProvider extends ChangeNotifier {
     String? status,
     String? search,
     String? token,
+    bool fallbackToMock = false,
   }) async {
     _isDemandsLoading = true;
     _demandsError = null;
@@ -360,9 +362,17 @@ class DemandProvider extends ChangeNotifier {
         token: token,
       );
       _demands = fetched;
-      return fetched;
+      if (_demands.isEmpty && fallbackToMock) {
+        _demands = List<DemandPost>.from(MockData.demoDemands);
+      }
+      return _demands;
     } catch (e) {
-      _demandsError = e.toString().replaceFirst('Exception: ', '');
+      if (fallbackToMock && _demands.isEmpty) {
+        _demands = List<DemandPost>.from(MockData.demoDemands);
+        _demandsError = null;
+      } else {
+        _demandsError = e.toString().replaceFirst('Exception: ', '');
+      }
       return _demands;
     } finally {
       _isDemandsLoading = false;

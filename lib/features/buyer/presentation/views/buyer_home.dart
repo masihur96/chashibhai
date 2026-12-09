@@ -11,12 +11,17 @@ import '../../../../core/presentation/widgets/demand_card.dart';
 import '../../../../core/presentation/widgets/filter_chips_list.dart';
 import '../../../../core/presentation/widgets/product_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/localization.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../../core/widgets/language_toggle_button.dart';
+import '../../../../core/widgets/role_mode_switcher.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../account/presentation/views/profile_screen.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../auth/presentation/views/login_screen.dart';
+import '../../../farmer/presentation/views/demand_details_screen.dart';
+import '../../../farmer/presentation/views/demand_marketplace_screen.dart';
 import '../../../group/presentation/state/group_provider.dart';
 import '../../../group/presentation/views/group_detail_screen.dart';
 import '../../../group/presentation/views/groups_list_screen.dart';
@@ -89,6 +94,12 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
               child: FloatingActionButton.extended(
                 heroTag: null,
                 onPressed: () async {
+                  final ok = await AuthGuard.ensureAuthenticated(
+                    context,
+                    requiredRole: UserRole.buyer,
+                    actionName: 'post a new demand',
+                  );
+                  if (!ok || !context.mounted) return;
                   await Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -142,17 +153,26 @@ class _HomeTabState extends State<_HomeTab> {
       }
       if (!mounted) return;
 
-      await context.read<DemandProvider>().fetchMyDemands(
-        page: 1,
-        limit: 10,
-        search: 'Potato',
-        productName: 'Potato',
-        minPrice: 20,
-        maxPrice: 50,
-        tradeType: 'both',
+      final demandProvider = context.read<DemandProvider>();
+      // Always load public buyer demands so guests & buyers see demands in detail
+      await demandProvider.fetchDemands(
         status: 'active',
         token: token,
+        fallbackToMock: true,
       );
+
+      // If authenticated as a buyer, also fetch user's own demands
+      if (authProvider.isAuthenticated &&
+          authProvider.userRole == UserRole.buyer &&
+          token != null &&
+          token.isNotEmpty) {
+        await demandProvider.fetchMyDemands(
+          page: 1,
+          limit: 10,
+          status: 'active',
+          token: token,
+        );
+      }
     } catch (e) {
       debugPrint('⚠️ [BUYER_HOME] fetchMyDemands error: $e');
     }
@@ -167,14 +187,11 @@ class _HomeTabState extends State<_HomeTab> {
           token = await StorageService().getAccessToken();
         } catch (_) {}
       }
-      if (token == null || token.isEmpty) {
-        token =
-            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzOTVlMjQzOS0wOTlmLTQxZGEtYTczOS0wMTlmNWEwOGU1MDQiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTEiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5NTE1MDM5OCwiZXhwIjoxNzk1MTUxMjk4fQ.7JodOSM6L_8q748GQJ1MUVqtfSEl8_xeDSiJKjiHcFA';
-      }
       if (!mounted) return;
 
       await context.read<ProductProvider>().fetchAvailableProducts(
         token: token,
+        fallbackToMock: true,
       );
     } catch (e) {
       debugPrint('⚠️ [BUYER_HOME] fetchAvailableSupplies error: $e');
@@ -300,40 +317,23 @@ class _HomeTabState extends State<_HomeTab> {
     );
   }
 
-  Widget _buildFilterPill(String label, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: Colors.grey.shade700),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.grey.shade800,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildMyDemandsSection(
     BuildContext context,
     DemandProvider demandProvider,
     String languageCode,
   ) {
-    final myDemands = demandProvider.myDemands;
-    final isLoading = demandProvider.isMyDemandsLoading;
-    final error = demandProvider.myDemandsError;
+    final authProvider = context.watch<AuthProvider>();
+    final isAuthBuyer =
+        authProvider.isAuthenticated && authProvider.userRole == UserRole.buyer;
+    final hasMyDemands = isAuthBuyer && demandProvider.myDemands.isNotEmpty;
+    final displayedDemands =
+        hasMyDemands ? demandProvider.myDemands : demandProvider.demands;
+    final isLoading =
+        (isAuthBuyer && demandProvider.isMyDemandsLoading) ||
+        demandProvider.isDemandsLoading;
+    final error = hasMyDemands
+        ? demandProvider.myDemandsError
+        : demandProvider.demandsError;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
 
     return Column(
@@ -345,7 +345,7 @@ class _HomeTabState extends State<_HomeTab> {
             Row(
               children: [
                 Text(
-                  'My Demands',
+                  hasMyDemands ? 'My Demands' : 'Buyer Demands',
                   style: GoogleFonts.outfit(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -363,7 +363,7 @@ class _HomeTabState extends State<_HomeTab> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${myDemands.length}',
+                      '${displayedDemands.length}',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -375,30 +375,27 @@ class _HomeTabState extends State<_HomeTab> {
             ),
             TextButton.icon(
               onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MyDemandsScreen()),
-                );
+                if (isAuthBuyer) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MyDemandsScreen()),
+                  );
+                } else {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const DemandMarketplaceScreen(),
+                    ),
+                  );
+                }
               },
               icon: const Icon(Icons.arrow_forward, size: 14),
               label: const Text('View all'),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        // Active curl filters indicators
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            _buildFilterPill('Potato', Icons.search),
-            _buildFilterPill('৳20 - ৳50', Icons.attach_money),
-            _buildFilterPill('Trade: Both', Icons.handshake_outlined),
-            _buildFilterPill('Active', Icons.check_circle_outline),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (isLoading)
+        const SizedBox(height: 10),
+        if (isLoading && displayedDemands.isEmpty)
           const Center(
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
@@ -411,14 +408,14 @@ class _HomeTabState extends State<_HomeTab> {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    'Fetching your active demands...',
+                    'Fetching active demands...',
                     style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ],
               ),
             ),
           )
-        else if (error != null)
+        else if (error != null && displayedDemands.isEmpty)
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -443,7 +440,7 @@ class _HomeTabState extends State<_HomeTab> {
               ],
             ),
           )
-        else if (myDemands.isEmpty)
+        else if (displayedDemands.isEmpty)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
@@ -461,7 +458,7 @@ class _HomeTabState extends State<_HomeTab> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'No active demands found for Potato (৳20 - ৳50)',
+                  'No active demands found',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   textAlign: TextAlign.center,
                 ),
@@ -473,7 +470,13 @@ class _HomeTabState extends State<_HomeTab> {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
+                    final ok = await AuthGuard.ensureAuthenticated(
+                      context,
+                      requiredRole: UserRole.buyer,
+                      actionName: 'post a demand',
+                    );
+                    if (!ok || !context.mounted) return;
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -482,7 +485,7 @@ class _HomeTabState extends State<_HomeTab> {
                     ).then((_) => fetchMyDemands());
                   },
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Post Potato Demand'),
+                  label: const Text('Post Demand'),
                   style: OutlinedButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                   ),
@@ -494,9 +497,12 @@ class _HomeTabState extends State<_HomeTab> {
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: myDemands.length,
+            itemCount: displayedDemands.length,
             itemBuilder: (context, index) {
-              final demand = myDemands[index];
+              final demand = displayedDemands[index];
+              final isOwnDemand =
+                  isAuthBuyer &&
+                  demand.buyerId == authProvider.currentUser?.id;
               return DemandCard(
                 demand: demand,
                 currencyFormat: currencyFormat,
@@ -504,7 +510,9 @@ class _HomeTabState extends State<_HomeTab> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => DemandOffersScreen(demand: demand),
+                      builder: (_) => isOwnDemand
+                          ? DemandOffersScreen(demand: demand)
+                          : DemandDetailsScreen(demand: demand),
                     ),
                   );
                 },
@@ -577,7 +585,13 @@ class _HomeTabState extends State<_HomeTab> {
             Row(
               children: [
                 TextButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
+                    final ok = await AuthGuard.ensureAuthenticated(
+                      context,
+                      requiredRole: UserRole.buyer,
+                      actionName: 'view your bids',
+                    );
+                    if (!ok || !context.mounted) return;
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -608,18 +622,6 @@ class _HomeTabState extends State<_HomeTab> {
                 ),
               ],
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        // Active curl indicators
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            _buildFilterPill('POST /api/v1/bids', Icons.terminal_rounded),
-            _buildFilterPill('Target: ee9ac1a6...', Icons.qr_code_2_rounded),
-            _buildFilterPill('Bid: ৳55', Icons.gavel_rounded),
-            _buildFilterPill('Role: Buyer', Icons.verified_user_outlined),
           ],
         ),
         const SizedBox(height: 12),
@@ -1279,22 +1281,24 @@ class _HomeTabState extends State<_HomeTab> {
     Product product, {
     double amount = 55.0,
   }) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'place a bid',
+    );
+    if (!ok || !context.mounted) return;
+
     setState(() => _biddingProductId = product.id);
     try {
       final authProvider = context.read<AuthProvider>();
+      final demandProvider = context.read<DemandProvider>();
+      final messenger = ScaffoldMessenger.of(context);
       String? token = authProvider.token;
       if (token == null || token.isEmpty) {
         try {
           token = await StorageService().getAccessToken();
         } catch (_) {}
       }
-      if (token == null || token.isEmpty) {
-        token =
-            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzOTVlMjQzOS0wOTlmLTQxZGEtYTczOS0wMTlmNWEwOGU1MDQiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTEiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5NTE1MDM5OCwiZXhwIjoxNzk1MTUxMjk4fQ.7JodOSM6L_8q748GQJ1MUVqtfSEl8_xeDSiJKjiHcFA';
-      }
-
-      final messenger = ScaffoldMessenger.of(context);
-      final demandProvider = context.read<DemandProvider>();
 
       await demandProvider.placeBid(
         productId: product.id,
@@ -1321,7 +1325,7 @@ class _HomeTabState extends State<_HomeTab> {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!context.mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       messenger.showSnackBar(
         SnackBar(
@@ -1335,7 +1339,14 @@ class _HomeTabState extends State<_HomeTab> {
     }
   }
 
-  void _showBidModalSheet(BuildContext context, Product product) {
+  Future<void> _showBidModalSheet(BuildContext context, Product product) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'place a bid',
+    );
+    if (!ok || !context.mounted) return;
+
     final demandProvider = context.read<DemandProvider>();
     final bids = demandProvider.bids
         .where((b) => b.productId == product.id)
@@ -1605,10 +1616,6 @@ class _HomeTabState extends State<_HomeTab> {
                                       .getAccessToken();
                                 } catch (_) {}
                               }
-                              if (token == null || token.isEmpty) {
-                                token =
-                                    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzOTVlMjQzOS0wOTlmLTQxZGEtYTczOS0wMTlmNWEwOGU1MDQiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTEiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5NTE1MDM5OCwiZXhwIjoxNzk1MTUxMjk4fQ.7JodOSM6L_8q748GQJ1MUVqtfSEl8_xeDSiJKjiHcFA';
-                              }
 
                               await demandProvider.placeBid(
                                 productId: product.id,
@@ -1795,140 +1802,225 @@ class _HomeTabState extends State<_HomeTab> {
   }
 
   Widget _buildHeader(BuildContext context) {
+    final authProvider = context.watch<AuthProvider>();
+    final isGuest = authProvider.currentUser == null;
+
     return Semantics(
       label: 'Buyer Header',
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 60, 16, 20),
+        padding: const EdgeInsets.fromLTRB(16, 48, 16, 16),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.primary,
           borderRadius: const BorderRadius.only(
-            bottomLeft: Radius.circular(30),
-            bottomRight: Radius.circular(30),
+            bottomLeft: Radius.circular(28),
+            bottomRight: Radius.circular(28),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
           children: [
-            IconButton(
-              icon: const Icon(Icons.menu, color: Colors.white),
-              onPressed: () {
-                ScaffoldState? scaffold = Scaffold.maybeOf(context);
-                if (scaffold == null || !scaffold.hasDrawer) {
-                  scaffold = context
-                      .findRootAncestorStateOfType<ScaffoldState>();
-                }
-                scaffold?.openDrawer();
-              },
-            ),
-            Column(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Current City',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 12,
+                IconButton(
+                  icon: const Icon(Icons.menu, color: Colors.white),
+                  onPressed: () {
+                    ScaffoldState? scaffold = Scaffold.maybeOf(context);
+                    if (scaffold == null || !scaffold.hasDrawer) {
+                      scaffold = context
+                          .findRootAncestorStateOfType<ScaffoldState>();
+                    }
+                    scaffold?.openDrawer();
+                  },
+                ),
+                const Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        'Buyer Marketplace',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.location_on, color: Colors.white, size: 14),
+                          SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'Dhaka, BD',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const Row(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.location_on, color: Colors.white, size: 14),
-                    SizedBox(width: 4),
-                    Text(
-                      'Dhaka, BD',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
+                    if (isGuest)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: TextButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const LoginScreen(returnToCaller: true),
+                              ),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.login_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Login',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            backgroundColor: Colors.white24,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                        ),
                       ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.handshake_outlined,
+                        color: Colors.white,
+                      ),
+                      tooltip: 'My Negotiations',
+                      onPressed: () async {
+                        final ok = await AuthGuard.ensureAuthenticated(
+                          context,
+                          requiredRole: UserRole.buyer,
+                          actionName: 'view your negotiations',
+                        );
+                        if (!ok || !context.mounted) return;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const NegotiationsListScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.gavel_outlined, color: Colors.white),
+                      tooltip: 'My Bids',
+                      onPressed: () async {
+                        final ok = await AuthGuard.ensureAuthenticated(
+                          context,
+                          requiredRole: UserRole.buyer,
+                          actionName: 'view your bids',
+                        );
+                        if (!ok || !context.mounted) return;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const MyBidsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    Consumer<NotificationProvider>(
+                      builder: (context, notifProvider, child) {
+                        final count = notifProvider.unreadCount;
+                        return Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.notifications_outlined,
+                                color: Colors.white,
+                              ),
+                              onPressed: () async {
+                                final ok = await AuthGuard.ensureAuthenticated(
+                                  context,
+                                  actionName: 'view your notifications',
+                                );
+                                if (!ok || !context.mounted) return;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const NotificationScreen(),
+                                  ),
+                                ).then((_) {
+                                  if (context.mounted) {
+                                    notifProvider.fetchUnreadCount();
+                                  }
+                                });
+                              },
+                            ),
+                            if (count > 0)
+                              Positioned(
+                                right: 6,
+                                top: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.redAccent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 16,
+                                    minHeight: 16,
+                                  ),
+                                  child: Text(
+                                    count > 99 ? '99+' : '$count',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
               ],
             ),
-            Row(
+            const SizedBox(height: 10),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const LanguageToggleButton(
+                RoleModeSwitcher(onDarkBackground: true),
+                LanguageToggleButton(
                   compact: true,
                   activeColor: Colors.white,
                   backgroundColor: Colors.white24,
                   inactiveColor: Colors.white70,
-                ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.handshake_outlined,
-                    color: Colors.white,
-                  ),
-                  tooltip: 'My Negotiations',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const NegotiationsListScreen(),
-                      ),
-                    );
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.gavel_outlined, color: Colors.white),
-                  tooltip: 'My Bids',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const MyBidsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(width: 4),
-                Consumer<NotificationProvider>(
-                  builder: (context, notifProvider, child) {
-                    final count = notifProvider.unreadCount;
-                    return Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.notifications_outlined,
-                            color: Colors.white,
-                          ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => const NotificationScreen(),
-                              ),
-                            ).then((_) {
-                              if (context.mounted) {
-                                notifProvider.fetchUnreadCount();
-                              }
-                            });
-                          },
-                        ),
-                        if (count > 0)
-                          Positioned(
-                            right: 6,
-                            top: 6,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: const BoxDecoration(
-                                color: Colors.redAccent,
-                                shape: BoxShape.circle,
-                              ),
-                              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                              child: Text(
-                                count > 99 ? '99+' : '$count',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
                 ),
               ],
             ),

@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../../core/models/models.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../state/product_provider.dart';
-import '../../../group/presentation/state/group_provider.dart';
-import '../state/demand_provider.dart';
-import '../../../wallet/presentation/state/order_provider.dart';
-import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../../core/presentation/widgets/product_card.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import './product_details.dart';
@@ -65,6 +62,22 @@ class CategoryProductsScreen extends StatelessWidget {
                       ),
                     );
                   },
+                  onBidTap: products[index].tradeType != TradeType.negotiation
+                      ? () async {
+                          final ok = await AuthGuard.ensureAuthenticated(
+                            context,
+                            requiredRole: UserRole.buyer,
+                            actionName: 'place a bid',
+                          );
+                          if (!ok || !context.mounted) return;
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => ProductDetailsScreen(product: products[index]),
+                            ),
+                          );
+                        }
+                      : null,
                 );
               },
             ),

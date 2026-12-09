@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../state/order_provider.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -33,10 +34,20 @@ class WalletScreen extends StatelessWidget {
             child: WalletCard(
               balance: balance,
               currencyFormat: currencyFormat,
-              onAddFunds: () {
+              onAddFunds: () async {
+                final ok = await AuthGuard.ensureAuthenticated(
+                  context,
+                  actionName: 'add funds to your wallet',
+                );
+                if (!ok || !context.mounted) return;
                 Navigator.push(context, MaterialPageRoute(builder: (context) => const DepositScreen()));
               },
-              onWithdraw: () {
+              onWithdraw: () async {
+                final ok = await AuthGuard.ensureAuthenticated(
+                  context,
+                  actionName: 'withdraw funds from your wallet',
+                );
+                if (!ok || !context.mounted) return;
                 Navigator.push(context, MaterialPageRoute(builder: (context) => const WithdrawScreen()));
               },
             ),
@@ -55,7 +66,12 @@ class WalletScreen extends StatelessWidget {
                 title: const Text('Escrow Vault', style: TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: const Text('Manage locked funds and deliveries'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {
+                onTap: () async {
+                  final ok = await AuthGuard.ensureAuthenticated(
+                    context,
+                    actionName: 'access your escrow vault',
+                  );
+                  if (!ok || !context.mounted) return;
                   Navigator.push(context, MaterialPageRoute(builder: (context) => const EscrowScreen()));
                 },
               ),

@@ -8,9 +8,13 @@ import '../../features/buyer/presentation/views/negotiations_list_screen.dart';
 import '../../features/buyer/presentation/views/my_bids_screen.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/views/login_screen.dart';
+import '../../features/auth/presentation/views/register_screen.dart';
+import '../../main.dart';
 import '../models/models.dart';
+import '../utils/auth_guard.dart';
 import '../utils/localization.dart';
 import 'language_toggle_button.dart';
+import 'role_mode_switcher.dart';
 
 class AppDrawer extends StatelessWidget {
   final String? userName;
@@ -33,20 +37,31 @@ class AppDrawer extends StatelessWidget {
     final authProvider = context.watch<AuthProvider>();
     final user = authProvider.currentUser;
 
+    final isGuest = user == null;
+    final activeBrowseRole = authProvider.browseRole;
     final String name = userName ??
-        (user?.name.isNotEmpty == true && user!.name != 'User'
-            ? user!.name
-            : (user?.phone.isNotEmpty == true
-                ? user!.phone
-                : (languageCode == 'bn' ? 'ব্যবহারকারী' : 'User')));
+        (isGuest
+            ? (languageCode == 'bn' ? 'অতিথি ব্যবহারকারী' : 'Guest Browser')
+            : (user.name.isNotEmpty && user.name != 'User'
+                ? user.name
+                : (user.phone.isNotEmpty
+                    ? user.phone
+                    : (languageCode == 'bn' ? 'ব্যবহারকারী' : 'User'))));
     final String phone = userPhone ?? user?.phone ?? '';
     final String? avatar = avatarUrl ?? user?.avatarUrl;
 
-    String roleName = 'buyer'.tr(languageCode);
-    if (user?.role == UserRole.farmer) {
-      roleName = 'farmer'.tr(languageCode);
-    } else if (user?.role == UserRole.admin) {
-      roleName = 'Admin';
+    String roleName;
+    if (isGuest) {
+      roleName = activeBrowseRole == UserRole.farmer
+          ? 'GUEST • SELLER VIEW'
+          : 'GUEST • BUYER VIEW';
+    } else {
+      roleName = 'buyer'.tr(languageCode);
+      if (user.role == UserRole.farmer) {
+        roleName = 'farmer'.tr(languageCode);
+      } else if (user.role == UserRole.admin) {
+        roleName = 'Admin';
+      }
     }
 
     return Drawer(
@@ -94,6 +109,25 @@ class AppDrawer extends StatelessWidget {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
             },
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  languageCode == 'bn' ? 'ভিউ পরিবর্তন' : 'Switch Marketplace UI',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const RoleModeSwitcher(onDarkBackground: false),
+              ],
+            ),
+          ),
+          const Divider(),
           ListTile(
             leading: const Icon(Icons.home_outlined),
             title: Text('home'.tr(languageCode)),
@@ -108,30 +142,31 @@ class AppDrawer extends StatelessWidget {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.shopping_bag_outlined),
-            title: Text('orders'.tr(languageCode)),
-            onTap: () => Navigator.pop(context),
-          ),
-          ListTile(
             leading: const Icon(Icons.handshake_outlined),
             title: const Text('Negotiations'),
-            onTap: () {
+            onTap: () async {
               Navigator.pop(context);
+              final ok = await AuthGuard.ensureAuthenticated(
+                context,
+                actionName: 'view your negotiations',
+              );
+              if (!ok || !context.mounted) return;
               Navigator.push(context, MaterialPageRoute(builder: (_) => const NegotiationsListScreen()));
             },
           ),
           ListTile(
             leading: const Icon(Icons.gavel_outlined),
             title: const Text('My Bids'),
-            onTap: () {
+            onTap: () async {
               Navigator.pop(context);
+              final ok = await AuthGuard.ensureAuthenticated(
+                context,
+                requiredRole: UserRole.buyer,
+                actionName: 'view your bids',
+              );
+              if (!ok || !context.mounted) return;
               Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBidsScreen()));
             },
-          ),
-          ListTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined),
-            title: Text('wallet'.tr(languageCode)),
-            onTap: () => Navigator.pop(context),
           ),
           ListTile(
             leading: const Icon(Icons.settings_outlined),
@@ -164,25 +199,69 @@ class AppDrawer extends StatelessWidget {
           ),
           const Spacer(),
           const Divider(),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: Text('logout'.tr(languageCode), style: const TextStyle(color: Colors.red)),
-            onTap: () async {
-              Navigator.pop(context);
-              if (onLogout != null) {
-                onLogout!();
-              } else {
-                await authProvider.logout();
-                if (context.mounted) {
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    (route) => false,
-                  );
+          if (isGuest)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LoginScreen(returnToCaller: true),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.login_rounded, size: 18),
+                      label: Text('login_button'.tr(languageCode)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RegisterScreen(
+                              returnToCaller: true,
+                              initialRole: activeBrowseRole == UserRole.farmer
+                                  ? 'FARMER'
+                                  : 'BUYER',
+                            ),
+                          ),
+                        );
+                      },
+                      child: Text('register_button'.tr(languageCode)),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: Text('logout'.tr(languageCode), style: const TextStyle(color: Colors.red)),
+              onTap: () async {
+                Navigator.pop(context);
+                if (onLogout != null) {
+                  onLogout!();
+                } else {
+                  await authProvider.logout();
+                  if (context.mounted) {
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute(builder: (_) => const RoleWrapper()),
+                      (route) => false,
+                    );
+                  }
                 }
-              }
-            },
-          ),
+              },
+            ),
           const SizedBox(height: 16),
         ],
       ),

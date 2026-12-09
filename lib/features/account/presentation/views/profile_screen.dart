@@ -8,8 +8,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/bangla_text_renderer.dart';
 import '../../../../core/utils/localization.dart';
 import '../../../../core/widgets/language_toggle_button.dart';
+import '../../../../main.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/views/login_screen.dart';
+import '../../../auth/presentation/views/register_screen.dart';
 import '../state/app_state_provider.dart';
 import './edit_profile_screen.dart';
 
@@ -123,7 +125,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await authProvider.logout();
       if (context.mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          MaterialPageRoute(builder: (_) => const RoleWrapper()),
           (route) => false,
         );
       }
@@ -136,30 +138,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final authProvider = context.watch<AuthProvider>();
     final user = authProvider.currentUser;
 
+    if (user == null) {
+      return _buildGuestProfileView(context, authProvider, languageCode);
+    }
+
     String roleName = 'buyer'.tr(languageCode);
     IconData roleIcon = Icons.storefront_rounded;
-    if (user?.role == UserRole.farmer) {
+    if (user.role == UserRole.farmer) {
       roleName = 'farmer'.tr(languageCode);
       roleIcon = Icons.agriculture_rounded;
-    } else if (user?.role == UserRole.admin) {
+    } else if (user.role == UserRole.admin) {
       roleName = 'Admin';
       roleIcon = Icons.admin_panel_settings_rounded;
     }
 
-    final String displayName = user?.name.isNotEmpty == true
-        ? user!.name
+    final String displayName = user.name.isNotEmpty
+        ? user.name
         : (languageCode == 'bn' ? 'ব্যবহারকারী' : 'User');
-    final String displayPhone = user?.phone.isNotEmpty == true
-        ? (languageCode == 'bn' ? BanglaTextRenderer.toBanglaNumber(user!.phone) : user!.phone)
+    final String displayPhone = user.phone.isNotEmpty
+        ? (languageCode == 'bn' ? BanglaTextRenderer.toBanglaNumber(user.phone) : user.phone)
         : 'N/A';
-    final String displayId = user?.id.isNotEmpty == true ? user!.id : 'N/A';
-    final String displayDistrict = user?.district?.isNotEmpty == true
-        ? user!.district!
+    final String displayId = user.id.isNotEmpty ? user.id : 'N/A';
+    final String displayDistrict = user.district?.isNotEmpty == true
+        ? user.district!
         : (languageCode == 'bn' ? 'বগুড়া' : 'Bogura');
 
     final String displayBalance = languageCode == 'bn'
-        ? BanglaTextRenderer.formatTaka(user?.walletBalance ?? 0.0)
-        : '৳${(user?.walletBalance ?? 0.0).toStringAsFixed(2)}';
+        ? BanglaTextRenderer.formatTaka(user.walletBalance)
+        : '৳${user.walletBalance.toStringAsFixed(2)}';
 
     final canPop = ModalRoute.of(context)?.canPop ?? false;
 
@@ -826,7 +832,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      child: Column(
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
@@ -913,6 +923,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -970,6 +981,172 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildGuestProfileView(
+    BuildContext context,
+    AuthProvider authProvider,
+    String languageCode,
+  ) {
+    final isBn = languageCode == 'bn';
+    final browseRole = authProvider.browseRole;
+    final initialRegisterRole = browseRole == UserRole.farmer ? 'FARMER' : 'BUYER';
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F6F9),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1B5E20),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: canPop
+            ? const BackButton(color: Colors.white)
+            : IconButton(
+                icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                onPressed: _openDrawer,
+              ),
+        title: Text(
+          'profile'.tr(languageCode),
+          style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: LanguageToggleButton(
+              compact: true,
+              activeColor: Colors.white,
+              backgroundColor: Colors.white24,
+              inactiveColor: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.grey.shade200),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.person_outline_rounded,
+                      size: 48,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    isBn ? 'অতিথি হিসেবে ব্রাউজ করছেন' : 'Browsing as Guest',
+                    style: GoogleFonts.outfit(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isBn
+                        ? 'আপনি ক্রেতা ও বিক্রেতার পণ্য এবং চাহিদা দেখতে পাচ্ছেন। বিড করা, চাহিদা পোস্ট করা বা অফার পাঠাতে লগইন বা নিবন্ধন করুন।'
+                        : 'You can freely browse Buyer demands and Seller products. Login or register when you want to place bids, post demands, list products, or submit offers.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.outfit(
+                      fontSize: 13.5,
+                      color: AppColors.textSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LoginScreen(returnToCaller: true),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.login_rounded),
+                      label: Text(
+                        'login_button'.tr(languageCode),
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RegisterScreen(
+                              returnToCaller: true,
+                              initialRole: initialRegisterRole,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: Text(
+                        'register_button'.tr(languageCode),
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary, width: 1.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _buildSettingsCard(languageCode),
+          ],
+        ),
+      ),
     );
   }
 }

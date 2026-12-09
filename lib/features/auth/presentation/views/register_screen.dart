@@ -9,7 +9,14 @@ import '../providers/auth_provider.dart';
 import './login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  final bool returnToCaller;
+  final String? initialRole;
+
+  const RegisterScreen({
+    super.key,
+    this.returnToCaller = false,
+    this.initialRole,
+  });
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -24,9 +31,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
 
   // Role: "FARMER" or "BUYER" matching curl specification
-  String _selectedRole = 'FARMER';
+  late String _selectedRole;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = widget.initialRole ?? 'FARMER';
+  }
 
   @override
   void dispose() {
@@ -78,11 +91,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       );
 
-      // Navigate to the module corresponding to authenticated user's role:
-      // - if "role": "farmer" -> Farmer module (FarmerDashboard)
-      // - if "role": "buyer"  -> Buyer module (BuyerHomeScreen)
-      // - if "role": "admin"  -> Admin module (AdminShell)
-      RoleWrapper.navigate(context, authProvider.userRole);
+      if (widget.returnToCaller) {
+        Navigator.pop(context, true);
+      } else {
+        RoleWrapper.navigate(context, authProvider.userRole);
+      }
     } else {
       final error = authProvider.errorMessage ?? 'Registration failed. Please try again.';
       ScaffoldMessenger.of(context).showSnackBar(
@@ -430,7 +443,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onTap: () {
                         Navigator.pushReplacement(
                           context,
-                          MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => LoginScreen(
+                              returnToCaller: widget.returnToCaller,
+                            ),
+                          ),
                         );
                       },
                       child: Text(

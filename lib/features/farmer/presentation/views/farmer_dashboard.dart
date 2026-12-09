@@ -9,10 +9,13 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/widgets/app_drawer.dart';
+import '../../../../core/widgets/role_mode_switcher.dart';
 import '../../../account/presentation/views/profile_screen.dart';
 import '../../../admin/presentation/views/analytics_screen.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../auth/presentation/views/login_screen.dart';
 import '../../../buyer/presentation/state/demand_provider.dart';
 import '../../../buyer/presentation/state/product_provider.dart';
 import './add_product_screen.dart';
@@ -77,7 +80,11 @@ class _FarmerDashboardState extends State<FarmerDashboard>
 
   Future<void> _fetchListings({String? filter}) async {
     final f = filter ?? _selectedFilter;
-    final token = context.read<AuthProvider>().token;
+    final authProvider = context.read<AuthProvider>();
+    final token = authProvider.token;
+    final isAuthFarmer =
+        authProvider.isAuthenticated && authProvider.userRole == UserRole.farmer;
+
     String? category;
     String? tradeType;
     double? minPrice;
@@ -98,23 +105,36 @@ class _FarmerDashboardState extends State<FarmerDashboard>
       search = _searchController.text.trim();
     }
 
-    await context.read<ProductProvider>().fetchMyProducts(
-      page: 1,
-      limit: 20,
-      status: 'active',
-      category: category,
-      tradeType: tradeType,
-      minPrice: minPrice,
-      maxPrice: maxPrice,
-      search: search,
-      token: token,
-    );
+    final productProvider = context.read<ProductProvider>();
+    if (isAuthFarmer) {
+      await productProvider.fetchMyProducts(
+        page: 1,
+        limit: 20,
+        status: 'active',
+        category: category,
+        tradeType: tradeType,
+        minPrice: minPrice,
+        maxPrice: maxPrice,
+        search: search,
+        token: token,
+      );
+    } else {
+      await productProvider.fetchAvailableProducts(
+        page: 1,
+        limit: 20,
+        category: category,
+        search: search,
+        token: token,
+        fallbackToMock: true,
+      );
+    }
   }
 
   Future<void> _fetchBuyerDemands() async {
     final token = context.read<AuthProvider>().token;
     await context.read<DemandProvider>().fetchDemands(
       token: token,
+      fallbackToMock: true,
     );
   }
 
@@ -193,10 +213,18 @@ class _FarmerDashboardState extends State<FarmerDashboard>
   // ─── FAB ─────────────────────────────────────────────────────────────────────
 
   Widget _fab(BuildContext context) => FloatingActionButton.extended(
-    onPressed: () => Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const AddProductScreen()),
-    ).then((_) => _fetchListings()),
+    onPressed: () async {
+      final ok = await AuthGuard.ensureAuthenticated(
+        context,
+        requiredRole: UserRole.farmer,
+        actionName: 'add a new product listing',
+      );
+      if (!ok || !context.mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AddProductScreen()),
+      ).then((_) => _fetchListings());
+    },
     backgroundColor: AppColors.primary,
     elevation: 6,
     icon: const Icon(Icons.add_rounded, color: Colors.white),
@@ -212,6 +240,13 @@ class _FarmerDashboardState extends State<FarmerDashboard>
   // ─── Home Tab ────────────────────────────────────────────────────────────────
 
   Widget _homeTab(BuildContext context, ProductProvider pp, NumberFormat fmt) {
+    final authProvider = context.watch<AuthProvider>();
+    final isAuthFarmer =
+        authProvider.isAuthenticated && authProvider.userRole == UserRole.farmer;
+    final activeProductsCount =
+        isAuthFarmer ? pp.myProducts.length : pp.products.length;
+    final demandsCount = context.watch<DemandProvider>().demands.length;
+
     return RefreshIndicator(
       color: AppColors.primary,
       displacement: 60,
@@ -233,9 +268,25 @@ class _FarmerDashboardState extends State<FarmerDashboard>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Role Switcher bar visible immediately on open
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Marketplace View',
+                          style: GoogleFonts.outfit(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const RoleModeSwitcher(onDarkBackground: false),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
                     // Stats
-                    _statsRow(pp.myProducts.length),
-                    const SizedBox(height: 28),
+                    _statsRow(activeProductsCount, demandsCount, isAuthFarmer),
+                    const SizedBox(height: 24),
                     // Active Listings Grid
                     _listingsSection(context, pp, fmt),
                     const SizedBox(height: 28),
@@ -291,7 +342,39 @@ class _FarmerDashboardState extends State<FarmerDashboard>
           letterSpacing: 0.4,
         ),
       ),
-      actions: [_NotifBell(), const SizedBox(width: 6)],
+      actions: [
+        if (user == null)
+          TextButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const LoginScreen(returnToCaller: true),
+                ),
+              );
+            },
+            icon: const Icon(Icons.login_rounded, color: Colors.white, size: 16),
+            label: const Text(
+              'Login',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+            style: TextButton.styleFrom(
+              backgroundColor: Colors.white24,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+          ),
+        _NotifBell(),
+        const SizedBox(width: 6),
+      ],
       flexibleSpace: FlexibleSpaceBar(
         // collapseMode: pin keeps the gradient covering the bar area
         collapseMode: CollapseMode.pin,
@@ -335,7 +418,7 @@ class _FarmerDashboardState extends State<FarmerDashboard>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    user?.name ?? 'Farmer',
+                    user?.name ?? 'Seller Marketplace',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.outfit(
@@ -361,12 +444,22 @@ class _FarmerDashboardState extends State<FarmerDashboard>
                           ),
                         ),
                       ],
+                    )
+                  else if (user == null)
+                    Text(
+                      'Browse products & demands • Login to sell',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 11,
+                      ),
                     ),
                 ],
               ),
             ),
-            // Earnings pill
-            _earningsPill(),
+            // Earnings pill (or Guest Login pill)
+            if (user != null) _earningsPill() else _guestSellerPill(context),
           ],
         ),
       ),
@@ -393,6 +486,55 @@ class _FarmerDashboardState extends State<FarmerDashboard>
               ),
             )
           : const Icon(Icons.person_rounded, color: Colors.white, size: 26),
+    ),
+  );
+
+  Widget _guestSellerPill(BuildContext context) => GestureDetector(
+    onTap: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const LoginScreen(returnToCaller: true),
+        ),
+      );
+    },
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            'Seller Mode',
+            style: GoogleFonts.outfit(
+              color: Colors.white.withValues(alpha: 0.78),
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.login_rounded, color: Colors.white, size: 13),
+              const SizedBox(width: 4),
+              Text(
+                'Sign In',
+                style: GoogleFonts.outfit(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     ),
   );
 
@@ -448,38 +590,38 @@ class _FarmerDashboardState extends State<FarmerDashboard>
 
   // ─── Stats Row ────────────────────────────────────────────────────────────────
 
-  Widget _statsRow(int activeCount) {
+  Widget _statsRow(int activeCount, int demandsCount, bool isAuthFarmer) {
     final stats = [
       _Stat(
-        'Listings',
+        isAuthFarmer ? 'Listings' : 'Products',
         '$activeCount',
         Icons.storefront_outlined,
         AppColors.success,
-        '+2 this week',
+        'In market',
         true,
       ),
       _Stat(
-        'Active Bids',
-        '12',
-        Icons.gavel_rounded,
+        'Demands',
+        '$demandsCount',
+        Icons.campaign_outlined,
         const Color(0xFFF57C00),
-        '3 ending soon',
-        false,
+        'Open requests',
+        true,
       ),
       _Stat(
         'Deals',
-        '5',
+        isAuthFarmer ? '5' : 'Live',
         Icons.handshake_outlined,
         const Color(0xFF1565C0),
-        '1 awaiting you',
+        isAuthFarmer ? '1 awaiting you' : 'Negotiate/Bid',
         false,
       ),
       _Stat(
         'Wallet',
-        '৳12k',
+        isAuthFarmer ? '৳12k' : 'Guest',
         Icons.account_balance_wallet_outlined,
         const Color(0xFF6A1B9A),
-        'Available',
+        isAuthFarmer ? 'Available' : 'Login to sell',
         true,
       ),
     ];
@@ -578,16 +720,36 @@ class _FarmerDashboardState extends State<FarmerDashboard>
     ProductProvider pp,
     NumberFormat fmt,
   ) {
-    final products = pp.myProducts;
-    final loading = pp.isMyProductsLoading;
-    final error = pp.myProductsError;
+    final authProvider = context.watch<AuthProvider>();
+    final isAuthFarmer =
+        authProvider.isAuthenticated && authProvider.userRole == UserRole.farmer;
+    final rawProducts = isAuthFarmer ? pp.myProducts : pp.products;
+    final query = _searchController.text.trim().toLowerCase();
+    final products = isAuthFarmer
+        ? rawProducts
+        : rawProducts.where((p) {
+            final matchesSearch =
+                query.isEmpty || p.productName.toLowerCase().contains(query);
+            final matchesFilter =
+                _selectedFilter == 'All' ||
+                (_selectedFilter == 'Rice (Curl Filter)'
+                    ? p.category.toLowerCase().contains('rice') ||
+                          p.productName.toLowerCase().contains('rice')
+                    : p.category.toLowerCase() ==
+                          _selectedFilter.toLowerCase());
+            return matchesSearch && matchesFilter;
+          }).toList();
+    final loading = isAuthFarmer
+        ? pp.isMyProductsLoading
+        : pp.isAvailableProductsLoading;
+    final error = isAuthFarmer ? pp.myProductsError : pp.availableProductsError;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Header
         _SectionHeader(
-          title: 'Your Active Listings',
+          title: isAuthFarmer ? 'Your Active Listings' : 'Seller Products',
           count: loading ? null : products.length,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -827,10 +989,18 @@ class _FarmerDashboardState extends State<FarmerDashboard>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       ),
-      onPressed: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const AddProductScreen()),
-      ).then((_) => _fetchListings()),
+      onPressed: () async {
+        final ok = await AuthGuard.ensureAuthenticated(
+          context,
+          requiredRole: UserRole.farmer,
+          actionName: 'add a new product listing',
+        );
+        if (!ok || !context.mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AddProductScreen()),
+        ).then((_) => _fetchListings());
+      },
       icon: const Icon(Icons.add_rounded),
       label: Text(
         'Add First Product',
@@ -1746,7 +1916,12 @@ class _NotifBell extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.notifications_outlined, color: Colors.white),
           tooltip: 'Notifications',
-          onPressed: () {
+          onPressed: () async {
+            final ok = await AuthGuard.ensureAuthenticated(
+              context,
+              actionName: 'view your notifications',
+            );
+            if (!ok || !context.mounted) return;
             Navigator.push(
               context,
               MaterialPageRoute(builder: (context) => const NotificationScreen()),

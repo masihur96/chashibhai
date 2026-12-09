@@ -58,7 +58,7 @@ class _SplashScreenState extends State<SplashScreen>
         }
       }
 
-      // 3. Otherwise, navigate to LoginScreen
+      // 3. Otherwise, navigate directly to Buyer & Seller marketplace without requiring login
       if (mounted) {
         Navigator.of(context).pushReplacement(
           PageRouteBuilder(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/models/mock_data.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../../farmer/data/models/create_product_request_model.dart';
@@ -121,6 +122,7 @@ class ProductProvider extends ChangeNotifier {
     String? category,
     String? search,
     String? token,
+    bool fallbackToMock = false,
   }) async {
     _isAvailableProductsLoading = true;
     _availableProductsError = null;
@@ -146,12 +148,20 @@ class ProductProvider extends ChangeNotifier {
       }
 
       _products = fetched;
+      if (_products.isEmpty && fallbackToMock) {
+        _products = List<Product>.from(MockData.demoProducts);
+      }
       _isAvailableProductsLoading = false;
       notifyListeners();
       return _products;
     } catch (e) {
       _isAvailableProductsLoading = false;
-      _availableProductsError = e.toString().replaceFirst('Exception: ', '');
+      if (fallbackToMock && _products.isEmpty) {
+        _products = List<Product>.from(MockData.demoProducts);
+        _availableProductsError = null;
+      } else {
+        _availableProductsError = e.toString().replaceFirst('Exception: ', '');
+      }
       notifyListeners();
       return _products;
     }

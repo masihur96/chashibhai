@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -95,6 +96,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     final text = _msgController.text.trim();
     if (text.isEmpty) return;
 
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      actionName: 'send a group message',
+    );
+    if (!ok || !mounted) return;
+
     _msgController.clear();
     final messenger = ScaffoldMessenger.of(context);
 
@@ -113,7 +120,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     }
   }
 
-  void _showJoinDialog(BuildContext context, BuyingGroup group) {
+  Future<void> _showJoinDialog(BuildContext context, BuyingGroup group) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'join this buying group',
+    );
+    if (!ok || !context.mounted) return;
+
     double qty = 150;
     final remaining = (group.targetQuantity - group.filledQuantity).clamp(
       0.0,
@@ -357,7 +371,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     );
   }
 
-  void _confirmLeaveGroup(BuildContext context, BuyingGroup group) {
+  Future<void> _confirmLeaveGroup(BuildContext context, BuyingGroup group) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'leave this buying group',
+    );
+    if (!ok || !context.mounted) return;
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -422,7 +443,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     );
   }
 
-  void _showConfirmDemandPostDialog(BuildContext context, BuyingGroup group) {
+  Future<void> _showConfirmDemandPostDialog(BuildContext context, BuyingGroup group) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'convert this group into a demand post',
+    );
+    if (!ok || !context.mounted) return;
+
     showDialog(
       context: context,
       builder: (dialogCtx) {
@@ -1962,6 +1990,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     BuildContext context,
     BuyingGroup group,
   ) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'update this buying group',
+    );
+    if (!ok || !context.mounted) return;
+
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController(text: group.name);
     final productNameCtrl = TextEditingController(text: group.productName);
