@@ -133,7 +133,8 @@ class _GroupsListScreenState extends State<GroupsListScreen>
     final filteredOpenGroups = _filterGroups(openGroupsRaw);
     final filteredMyGroups = _filterGroups(myGroupsRaw);
 
-    final isLoading = groupProvider.isLoadingMyGroups || groupProvider.isLoadingGroups;
+    final isLoading =
+        groupProvider.isLoadingMyGroups || groupProvider.isLoadingGroups;
 
     // KPI Metrics calculation
     final totalPoolQty = myGroupsRaw.fold<double>(
@@ -213,9 +214,16 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF2E7D32)),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFF2E7D32),
+                    ),
                   )
-                : const Icon(Icons.refresh_rounded, color: AppColors.textPrimary, size: 22),
+                : const Icon(
+                    Icons.refresh_rounded,
+                    color: AppColors.textPrimary,
+                    size: 22,
+                  ),
             onPressed: isLoading ? null : _handleRefresh,
           ),
           const SizedBox(width: 4),
@@ -230,8 +238,14 @@ class _GroupsListScreenState extends State<GroupsListScreen>
               indicatorWeight: 3,
               labelColor: const Color(0xFF2E7D32),
               unselectedLabelColor: Colors.grey.shade600,
-              labelStyle: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14),
-              unselectedLabelStyle: GoogleFonts.outfit(fontWeight: FontWeight.w500, fontSize: 14),
+              labelStyle: GoogleFonts.outfit(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+              unselectedLabelStyle: GoogleFonts.outfit(
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
+              ),
               tabs: [
                 Tab(
                   child: Row(
@@ -242,9 +256,14 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       Text(isBangla ? 'উন্মুক্ত গ্রুপ' : 'Open Groups'),
                       const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2E7D32).withValues(alpha: 0.12),
+                          color: const Color(
+                            0xFF2E7D32,
+                          ).withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
@@ -268,9 +287,14 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       Text(isBangla ? 'আমার গ্রুপসমূহ' : 'My Groups'),
                       const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2E7D32).withValues(alpha: 0.12),
+                          color: const Color(
+                            0xFF2E7D32,
+                          ).withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
@@ -294,7 +318,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
         onPressed: () => _showCreateGroupSheet(context),
         backgroundColor: const Color(0xFF2E7D32),
         elevation: 3,
-        icon: const Icon(Icons.group_add_rounded, color: Colors.white, size: 20),
+        icon: const Icon(
+          Icons.group_add_rounded,
+          color: Colors.white,
+          size: 20,
+        ),
         label: Text(
           isBangla ? 'নতুন গ্রুপ তৈরি' : 'Create Group',
           style: GoogleFonts.outfit(
@@ -311,9 +339,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             // ─── Live Endpoint & Sync Info Banner ───
-            SliverToBoxAdapter(
-              child: _buildCurlStatusBanner(isBangla),
-            ),
+            SliverToBoxAdapter(child: _buildCurlStatusBanner(isBangla)),
 
             // ─── KPI Stats Overview ───
             SliverToBoxAdapter(
@@ -326,9 +352,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             ),
 
             // ─── Search & Category Filters ───
-            SliverToBoxAdapter(
-              child: _buildSearchAndCategoryFilters(isBangla),
-            ),
+            SliverToBoxAdapter(child: _buildSearchAndCategoryFilters(isBangla)),
 
             // ─── Content List ───
             _tabController.index == 0
@@ -337,14 +361,16 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                     user,
                     isMyGroups: false,
                     isBangla: isBangla,
-                    isLoading: groupProvider.isLoadingGroups && openGroupsRaw.isEmpty,
+                    isLoading:
+                        groupProvider.isLoadingGroups && openGroupsRaw.isEmpty,
                   )
                 : _buildGroupSliverList(
                     filteredMyGroups,
                     user,
                     isMyGroups: true,
                     isBangla: isBangla,
-                    isLoading: groupProvider.isLoadingMyGroups && myGroupsRaw.isEmpty,
+                    isLoading:
+                        groupProvider.isLoadingMyGroups && myGroupsRaw.isEmpty,
                   ),
           ],
         ),
@@ -361,7 +387,9 @@ class _GroupsListScreenState extends State<GroupsListScreen>
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.2)),
+        border: Border.all(
+          color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -378,7 +406,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
               color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.api_rounded, color: Color(0xFF2E7D32), size: 16),
+            child: const Icon(
+              Icons.api_rounded,
+              color: Color(0xFF2E7D32),
+              size: 16,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -397,7 +429,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFE8F5E9),
                         borderRadius: BorderRadius.circular(4),
@@ -417,11 +452,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                 Text(
                   _lastSyncedTime != null
                       ? '${isBangla ? "সর্বশেষ সিঙ্ক" : "Last synced"}: ${DateFormat("hh:mm:ss a").format(_lastSyncedTime!)}'
-                      : (isBangla ? 'সার্ভারের সাথে সংযুক্ত' : 'Connected to server'),
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Colors.grey.shade600,
-                  ),
+                      : (isBangla
+                            ? 'সার্ভারের সাথে সংযুক্ত'
+                            : 'Connected to server'),
+                  style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
                 ),
               ],
             ),
@@ -433,7 +467,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 children: [
-                  const Icon(Icons.sync_rounded, size: 14, color: Color(0xFF2E7D32)),
+                  const Icon(
+                    Icons.sync_rounded,
+                    size: 14,
+                    color: Color(0xFF2E7D32),
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     isBangla ? 'সিঙ্ক' : 'Sync',
@@ -562,10 +600,18 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                     ? 'গ্রুপের নাম, পণ্য বা ডেলিভারি এলাকা দিয়ে খুঁজুন...'
                     : 'Search by group name, product, or location...',
                 hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-                prefixIcon: const Icon(Icons.search_rounded, color: Colors.grey, size: 20),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: Colors.grey,
+                  size: 20,
+                ),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.cancel_rounded, size: 18, color: Colors.grey),
+                        icon: const Icon(
+                          Icons.cancel_rounded,
+                          size: 18,
+                          color: Colors.grey,
+                        ),
                         onPressed: () {
                           _searchController.clear();
                         },
@@ -597,18 +643,29 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                         _selectedCategory = cat;
                       });
                     },
-                    selectedColor: const Color(0xFF2E7D32).withValues(alpha: 0.15),
+                    selectedColor: const Color(
+                      0xFF2E7D32,
+                    ).withValues(alpha: 0.15),
                     checkmarkColor: const Color(0xFF2E7D32),
                     backgroundColor: Colors.white,
                     side: BorderSide(
-                      color: isSelected ? const Color(0xFF2E7D32) : Colors.grey.shade300,
+                      color: isSelected
+                          ? const Color(0xFF2E7D32)
+                          : Colors.grey.shade300,
                     ),
                     labelStyle: TextStyle(
                       fontSize: 12,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? const Color(0xFF2E7D32) : Colors.grey.shade700,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                      color: isSelected
+                          ? const Color(0xFF2E7D32)
+                          : Colors.grey.shade700,
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 0,
+                    ),
                   ),
                 );
               },
@@ -651,27 +708,24 @@ class _GroupsListScreenState extends State<GroupsListScreen>
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final group = groups[index];
-            return _GroupCard(
-              group: group,
-              currentUserId: user?.id ?? '',
-              isBangla: isBangla,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => GroupDetailScreen(groupId: group.id),
-                  ),
-                ).then((_) {
-                  if (mounted) _handleRefresh();
-                });
-              },
-            );
-          },
-          childCount: groups.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final group = groups[index];
+          return _GroupCard(
+            group: group,
+            currentUserId: user?.id ?? '',
+            isBangla: isBangla,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => GroupDetailScreen(groupId: group.id),
+                ),
+              ).then((_) {
+                if (mounted) _handleRefresh();
+              });
+            },
+          );
+        }, childCount: groups.length),
       ),
     );
   }
@@ -692,7 +746,9 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                isMyGroups ? Icons.group_work_outlined : Icons.inventory_2_outlined,
+                isMyGroups
+                    ? Icons.group_work_outlined
+                    : Icons.inventory_2_outlined,
                 size: 54,
                 color: const Color(0xFF2E7D32),
               ),
@@ -700,10 +756,16 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             const SizedBox(height: 18),
             Text(
               isMyGroups
-                  ? (isBangla ? 'কোনো গ্রুপে যুক্ত হননি' : 'No Groups Joined Yet')
+                  ? (isBangla
+                        ? 'কোনো গ্রুপে যুক্ত হননি'
+                        : 'No Groups Joined Yet')
                   : (_selectedCategory == 'All' && _searchQuery.isEmpty
-                      ? (isBangla ? 'কোনো উন্মুক্ত গ্রুপ নেই' : 'No Open Groups Available')
-                      : (isBangla ? 'কোনো গ্রুপ খুঁজে পাওয়া যায়নি' : 'No Matching Groups Found')),
+                        ? (isBangla
+                              ? 'কোনো উন্মুক্ত গ্রুপ নেই'
+                              : 'No Open Groups Available')
+                        : (isBangla
+                              ? 'কোনো গ্রুপ খুঁজে পাওয়া যায়নি'
+                              : 'No Matching Groups Found')),
               style: GoogleFonts.outfit(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -715,11 +777,15 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             Text(
               isMyGroups
                   ? (isBangla
-                      ? 'অন্য ক্রেতাদের সাথে দলগতভাবে বড় পরিমাণে পণ্য কিনে পাইকারি দামের সুবিধা পান।'
-                      : 'Pool demand with other buyers to unlock wholesale farm prices and bulk savings.')
+                        ? 'অন্য ক্রেতাদের সাথে দলগতভাবে বড় পরিমাণে পণ্য কিনে পাইকারি দামের সুবিধা পান।'
+                        : 'Pool demand with other buyers to unlock wholesale farm prices and bulk savings.')
                   : (_searchQuery.isNotEmpty
-                      ? (isBangla ? 'অনুসন্ধান বা ফিল্টার পরিবর্তন করে দেখুন।' : 'Try adjusting your search query or category filter.')
-                      : (isBangla ? 'নতুন একটি বাইয়িং গ্রুপ তৈরি করে অন্য ক্রেতাদের আমন্ত্রণ জানান!' : 'Create the first buying group and invite others to join your pool!')),
+                        ? (isBangla
+                              ? 'অনুসন্ধান বা ফিল্টার পরিবর্তন করে দেখুন।'
+                              : 'Try adjusting your search query or category filter.')
+                        : (isBangla
+                              ? 'নতুন একটি বাইয়িং গ্রুপ তৈরি করে অন্য ক্রেতাদের আমন্ত্রণ জানান!'
+                              : 'Create the first buying group and invite others to join your pool!')),
               style: TextStyle(
                 fontSize: 13,
                 color: Colors.grey.shade600,
@@ -738,7 +804,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2E7D32),
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -772,7 +841,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             ],
           ),
           const SizedBox(height: 12),
-          Container(width: double.infinity, height: 8, color: Colors.grey.shade100),
+          Container(
+            width: double.infinity,
+            height: 8,
+            color: Colors.grey.shade100,
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -875,7 +948,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                               const SizedBox(height: 2),
                               Text(
                                 'Pool demand with other buyers for wholesale rates',
-                                style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 12,
+                                ),
                               ),
                             ],
                           ),
@@ -893,17 +969,28 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       onTap: populateCurlPreset,
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2E7D32).withValues(alpha: 0.08),
+                          color: const Color(
+                            0xFF2E7D32,
+                          ).withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                            color: const Color(
+                              0xFF2E7D32,
+                            ).withValues(alpha: 0.3),
                           ),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.flash_on_rounded, color: Color(0xFF2E7D32), size: 16),
+                            const Icon(
+                              Icons.flash_on_rounded,
+                              color: Color(0xFF2E7D32),
+                              size: 16,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -915,7 +1002,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                 ),
                               ),
                             ),
-                            const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Color(0xFF2E7D32)),
+                            const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 12,
+                              color: Color(0xFF2E7D32),
+                            ),
                           ],
                         ),
                       ),
@@ -928,7 +1019,9 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       label: 'Group Name',
                       hint: 'e.g. Dhaka Potato Bulk Buy',
                       icon: Icons.groups_rounded,
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter a group name' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Please enter a group name'
+                          : null,
                     ),
                     const SizedBox(height: 12),
 
@@ -938,16 +1031,23 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       label: 'Product Name',
                       hint: 'e.g. Potatoes (Diamant)',
                       icon: Icons.eco_outlined,
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter product name' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Please enter product name'
+                          : null,
                     ),
                     const SizedBox(height: 12),
 
                     // Category Dropdown
                     DropdownButtonFormField<String>(
                       initialValue: selectedCategory,
-                      decoration: _inputDecoration('Category', Icons.category_outlined),
+                      decoration: _inputDecoration(
+                        'Category',
+                        Icons.category_outlined,
+                      ),
                       items: ['Vegetables', 'Fruits', 'Grains', 'Spices']
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map(
+                            (c) => DropdownMenuItem(value: c, child: Text(c)),
+                          )
                           .toList(),
                       onChanged: (v) {
                         if (v != null) {
@@ -969,7 +1069,8 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                             keyboard: TextInputType.number,
                             validator: (v) {
                               final num = double.tryParse(v ?? '');
-                              if (num == null || num <= 0) return 'Enter target KG';
+                              if (num == null || num <= 0)
+                                return 'Enter target KG';
                               return null;
                             },
                           ),
@@ -1000,12 +1101,16 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       hint: 'e.g. 100',
                       icon: Icons.volunteer_activism_outlined,
                       keyboard: TextInputType.number,
-                      helperText: 'Your initial contribution to kickstart this pool',
+                      helperText:
+                          'Your initial contribution to kickstart this pool',
                       validator: (v) {
                         final num = double.tryParse(v ?? '');
-                        if (num == null || num < 0) return 'Enter valid contribution';
-                        final target = double.tryParse(targetQtyController.text) ?? 0;
-                        if (target > 0 && num > target) return 'Cannot exceed target';
+                        if (num == null || num < 0)
+                          return 'Enter valid contribution';
+                        final target =
+                            double.tryParse(targetQtyController.text) ?? 0;
+                        if (target > 0 && num > target)
+                          return 'Cannot exceed target';
                         return null;
                       },
                     ),
@@ -1017,7 +1122,9 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       label: 'Delivery Location',
                       hint: 'e.g. Mirpur-10, Dhaka',
                       icon: Icons.location_on_outlined,
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter delivery location' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Please enter delivery location'
+                          : null,
                     ),
                     const SizedBox(height: 12),
 
@@ -1037,7 +1144,9 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                           context: context,
                           initialDate: selectedExpiry,
                           firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(const Duration(days: 90)),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 90),
+                          ),
                         );
                         if (picked != null) {
                           setSheetState(() {
@@ -1054,7 +1163,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                       },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF9FAFB),
                           borderRadius: BorderRadius.circular(12),
@@ -1062,15 +1174,28 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF2E7D32)),
+                            const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 18,
+                              color: Color(0xFF2E7D32),
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                DateFormat('dd MMM yyyy, hh:mm a (UTC)').format(selectedExpiry.toUtc()),
-                                style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w600),
+                                DateFormat(
+                                  'dd MMM yyyy, hh:mm a (UTC)',
+                                ).format(selectedExpiry.toUtc()),
+                                style: GoogleFonts.outfit(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                            const Icon(Icons.edit_calendar_rounded, size: 18, color: Colors.grey),
+                            const Icon(
+                              Icons.edit_calendar_rounded,
+                              size: 18,
+                              color: Colors.grey,
+                            ),
                           ],
                         ),
                       ),
@@ -1098,36 +1223,59 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                     name: nameController.text.trim(),
                                     productName: productController.text.trim(),
                                     category: selectedCategory.toLowerCase(),
-                                    targetQuantity: double.parse(targetQtyController.text.trim()),
-                                    pricePerKg: double.parse(priceController.text.trim()),
-                                    deliveryLocation: locationController.text.trim(),
+                                    targetQuantity: double.parse(
+                                      targetQtyController.text.trim(),
+                                    ),
+                                    pricePerKg: double.parse(
+                                      priceController.text.trim(),
+                                    ),
+                                    deliveryLocation: locationController.text
+                                        .trim(),
                                     expiryDate: selectedExpiry,
-                                    initialContribution: double.tryParse(initialContribController.text.trim()) ?? 0,
+                                    initialContribution:
+                                        double.tryParse(
+                                          initialContribController.text.trim(),
+                                        ) ??
+                                        0,
                                   );
 
-                                  final messenger = ScaffoldMessenger.of(context);
+                                  final messenger = ScaffoldMessenger.of(
+                                    context,
+                                  );
                                   try {
-                                    await context.read<GroupProvider>().createGroup(request);
+                                    await context
+                                        .read<GroupProvider>()
+                                        .createGroup(request);
                                     if (sheetContext.mounted) {
                                       Navigator.pop(sheetContext);
                                     }
                                     if (!mounted) return;
-                                    _tabController.animateTo(1); // Switch to My Groups tab
+                                    _tabController.animateTo(
+                                      1,
+                                    ); // Switch to My Groups tab
                                     messenger.showSnackBar(
                                       SnackBar(
                                         content: Row(
                                           children: [
-                                            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                                            const Icon(
+                                              Icons.check_circle_rounded,
+                                              color: Colors.white,
+                                              size: 20,
+                                            ),
                                             const SizedBox(width: 8),
                                             Expanded(
                                               child: Text(
                                                 'Group "${request.name}" created & synced via cURL API!',
-                                                style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+                                                style: GoogleFonts.outfit(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
                                             ),
                                           ],
                                         ),
-                                        backgroundColor: const Color(0xFF2E7D32),
+                                        backgroundColor: const Color(
+                                          0xFF2E7D32,
+                                        ),
                                         behavior: SnackBarBehavior.floating,
                                         duration: const Duration(seconds: 4),
                                       ),
@@ -1136,7 +1284,9 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                     if (!mounted) return;
                                     messenger.showSnackBar(
                                       SnackBar(
-                                        content: Text('Error creating group: $e'),
+                                        content: Text(
+                                          'Error creating group: $e',
+                                        ),
                                         backgroundColor: AppColors.error,
                                         behavior: SnackBarBehavior.floating,
                                       ),
@@ -1179,7 +1329,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
     );
   }
 
-  InputDecoration _inputDecoration(String label, IconData icon, {String? helperText}) {
+  InputDecoration _inputDecoration(
+    String label,
+    IconData icon, {
+    String? helperText,
+  }) {
     return InputDecoration(
       labelText: label,
       helperText: helperText,
@@ -1215,10 +1369,11 @@ class _GroupsListScreenState extends State<GroupsListScreen>
       controller: controller,
       keyboardType: keyboard,
       style: GoogleFonts.outfit(fontSize: 14),
-      decoration: _inputDecoration(label, icon, helperText: helperText).copyWith(
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-      ),
+      decoration: _inputDecoration(label, icon, helperText: helperText)
+          .copyWith(
+            hintText: hint,
+            hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+          ),
       validator: validator,
     );
   }
@@ -1250,8 +1405,11 @@ class _GroupCard extends StatelessWidget {
     final difference = group.expiryDate.difference(now);
     final daysLeft = difference.inDays;
 
-    final isCreator = group.createdBy == currentUserId && currentUserId.isNotEmpty;
-    final isMember = group.members.any((m) => m.userId == currentUserId && currentUserId.isNotEmpty);
+    final isCreator =
+        group.createdBy == currentUserId && currentUserId.isNotEmpty;
+    final isMember = group.members.any(
+      (m) => m.userId == currentUserId && currentUserId.isNotEmpty,
+    );
 
     Color statusColor;
     String statusText;
@@ -1348,7 +1506,10 @@ class _GroupCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.grey.shade100,
                                   borderRadius: BorderRadius.circular(4),
@@ -1373,11 +1534,16 @@ class _GroupCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: statusColor.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                            border: Border.all(
+                              color: statusColor.withValues(alpha: 0.3),
+                            ),
                           ),
                           child: Text(
                             statusText,
@@ -1389,14 +1555,24 @@ class _GroupCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (group.linkedDemandId != null && group.linkedDemandId!.isNotEmpty) ...[
+                        if (group.linkedDemandId != null &&
+                            group.linkedDemandId!.isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2E7D32).withValues(alpha: 0.12),
+                              color: const Color(
+                                0xFF2E7D32,
+                              ).withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.3)),
+                              border: Border.all(
+                                color: const Color(
+                                  0xFF2E7D32,
+                                ).withValues(alpha: 0.3),
+                              ),
                             ),
                             child: const Text(
                               '📢 Demand Active',
@@ -1410,7 +1586,10 @@ class _GroupCard extends StatelessWidget {
                         ] else if (isCreator) ...[
                           const SizedBox(height: 4),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.amber.shade100,
                               borderRadius: BorderRadius.circular(4),
@@ -1427,7 +1606,10 @@ class _GroupCard extends StatelessWidget {
                         ] else if (isMember) ...[
                           const SizedBox(height: 4),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.blue.shade50,
                               borderRadius: BorderRadius.circular(4),
@@ -1505,7 +1687,9 @@ class _GroupCard extends StatelessWidget {
                     _buildMetaChip(
                       icon: Icons.timer_outlined,
                       label: daysLeft > 0 ? '$daysLeft days left' : 'Ends soon',
-                      color: daysLeft <= 2 ? AppColors.error : Colors.grey.shade700,
+                      color: daysLeft <= 2
+                          ? AppColors.error
+                          : Colors.grey.shade700,
                     ),
                   ],
                 ),
@@ -1514,12 +1698,19 @@ class _GroupCard extends StatelessWidget {
                 // Location Row
                 Row(
                   children: [
-                    Icon(Icons.location_on_outlined, size: 13, color: Colors.grey.shade500),
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13,
+                      color: Colors.grey.shade500,
+                    ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
                         group.deliveryLocation,
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

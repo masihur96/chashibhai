@@ -7,6 +7,7 @@ import '../../../../core/models/models.dart';
 import '../../../../core/services/token_refresh_service.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../models/create_group_request_model.dart';
+import '../models/update_group_request_model.dart';
 import '../models/join_group_request_model.dart';
 
 abstract class GroupRemoteDataSource {
@@ -58,6 +59,17 @@ abstract class GroupRemoteDataSource {
     required String groupId,
     String? token,
   });
+
+  Future<BuyingGroup> updateGroup({
+    required String groupId,
+    required UpdateGroupRequestModel request,
+    String? token,
+  });
+
+  Future<bool> deleteGroup({
+    required String groupId,
+    String? token,
+  });
 }
 
 class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
@@ -66,6 +78,10 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
   /// Default fallback token from user cURL specification
   static const String defaultFallbackToken =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzOTVlMjQzOS0wOTlmLTQxZGEtYTczOS0wMTlmNWEwOGU1MDQiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTEiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5NTI2MzQwMiwiZXhwIjoxNzk1MjY0MzAyfQ.bBzXkK-A8EKBmCnQytF6bCoDBKdcIGIHrtU5Pey6Yqw';
+
+  /// Default update/delete group token from user cURL specification
+  static const String defaultUpdateDeleteGroupToken =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJiNTNiMmMwYy1hMjFhLTRlYjMtOTA4MS0zZGM0ZWIwN2MxYmMiLCJwaG9uZSI6Ijg4MDE3NDA3MTkyMDYiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5Njc3ODgwNiwiZXhwIjoxNzk2Nzc5NzA2fQ.xGvXh69dCSpAARYLCvDEXg_7F32S3k2L9HWMa8ZqXuw';
 
   GroupRemoteDataSourceImpl({HttpClient? client})
       : _client = client ?? HttpClient() {
@@ -1039,6 +1055,239 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
 
         ApiLogger.logError(
           method: 'POST',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMsg,
+          body: responseBody,
+        );
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      if (stopwatch.isRunning) stopwatch.stop();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<BuyingGroup> updateGroup({
+    required String groupId,
+    required UpdateGroupRequestModel request,
+    String? token,
+  }) async {
+    final endpoint = ApiPath.groupById(groupId);
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+
+    String resolvedToken = token != null && token.isNotEmpty
+        ? token
+        : await _resolveToken(null);
+    if (resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteGroupToken;
+    }
+
+    final requestPayload = request.toJson();
+    final headers = {
+      'accept': '*/*',
+      'Authorization': 'Bearer $resolvedToken',
+      'Content-Type': 'application/json',
+    };
+
+    ApiLogger.logRequest(
+      method: 'PATCH',
+      uri: uri,
+      headers: headers,
+      body: requestPayload,
+    );
+
+    try {
+      var httpRequest = await _client.patchUrl(uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      var bodyBytes = utf8.encode(jsonEncode(requestPayload));
+      httpRequest.contentLength = bodyBytes.length;
+      httpRequest.add(bodyBytes);
+
+      var httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      var responseBody = await httpResponse.transform(utf8.decoder).join();
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 401) {
+        final newToken = await _attemptRefreshToken();
+        if (newToken != null && newToken.isNotEmpty) {
+          resolvedToken = newToken;
+          headers['Authorization'] = 'Bearer $resolvedToken';
+          stopwatch.reset();
+          stopwatch.start();
+
+          httpRequest = await _client.patchUrl(uri);
+          headers.forEach((key, value) => httpRequest.headers.set(key, value));
+          httpRequest.contentLength = bodyBytes.length;
+          httpRequest.add(bodyBytes);
+
+          httpResponse = await httpRequest.close();
+          stopwatch.stop();
+          responseBody = await httpResponse.transform(utf8.decoder).join();
+          try {
+            decodedJson = jsonDecode(responseBody);
+          } catch (_) {
+            decodedJson = null;
+          }
+        }
+      }
+
+      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 201) {
+        ApiLogger.logResponse(
+          method: 'PATCH',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+
+        if (decodedJson is Map<String, dynamic>) {
+          final groupMap = decodedJson['data'] is Map<String, dynamic>
+              ? decodedJson['data'] as Map<String, dynamic>
+              : (decodedJson['group'] is Map<String, dynamic>
+                  ? decodedJson['group'] as Map<String, dynamic>
+                  : decodedJson);
+          return BuyingGroup.fromJson(groupMap);
+        }
+
+        GroupBuyStatus parsedStatus = GroupBuyStatus.open;
+        final s = request.status.toLowerCase();
+        if (s == 'active') parsedStatus = GroupBuyStatus.active;
+        if (s == 'fulfilled') parsedStatus = GroupBuyStatus.fulfilled;
+        if (s == 'cancelled' || s == 'canceled') parsedStatus = GroupBuyStatus.cancelled;
+
+        return BuyingGroup(
+          id: groupId,
+          name: request.name,
+          productName: request.productName,
+          category: request.category,
+          targetQuantity: request.targetQuantity,
+          filledQuantity: 0,
+          pricePerKg: request.pricePerKg,
+          deliveryLocation: request.deliveryLocation,
+          createdBy: '',
+          members: const [],
+          messages: const [],
+          expiryDate: request.expiryDate,
+          status: parsedStatus,
+        );
+      } else {
+        final errorMsg = decodedJson is Map && decodedJson['error'] != null
+            ? decodedJson['error'].toString()
+            : decodedJson is Map && decodedJson['message'] != null
+                ? decodedJson['message'].toString()
+                : 'Failed to update group (Status: ${httpResponse.statusCode})';
+
+        ApiLogger.logError(
+          method: 'PATCH',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMsg,
+          body: responseBody,
+        );
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      if (stopwatch.isRunning) stopwatch.stop();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> deleteGroup({
+    required String groupId,
+    String? token,
+  }) async {
+    final endpoint = ApiPath.groupById(groupId);
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+
+    String resolvedToken = token != null && token.isNotEmpty
+        ? token
+        : await _resolveToken(null);
+    if (resolvedToken.isEmpty) {
+      resolvedToken = defaultUpdateDeleteGroupToken;
+    }
+
+    final headers = {
+      'accept': '*/*',
+      'Authorization': 'Bearer $resolvedToken',
+    };
+
+    ApiLogger.logRequest(
+      method: 'DELETE',
+      uri: uri,
+      headers: headers,
+    );
+
+    try {
+      var httpRequest = await _client.deleteUrl(uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      var httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      var responseBody = await httpResponse.transform(utf8.decoder).join();
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 401) {
+        final newToken = await _attemptRefreshToken();
+        if (newToken != null && newToken.isNotEmpty) {
+          resolvedToken = newToken;
+          headers['Authorization'] = 'Bearer $resolvedToken';
+          stopwatch.reset();
+          stopwatch.start();
+
+          httpRequest = await _client.deleteUrl(uri);
+          headers.forEach((key, value) => httpRequest.headers.set(key, value));
+          httpResponse = await httpRequest.close();
+          stopwatch.stop();
+          responseBody = await httpResponse.transform(utf8.decoder).join();
+          try {
+            decodedJson = jsonDecode(responseBody);
+          } catch (_) {
+            decodedJson = null;
+          }
+        }
+      }
+
+      if (httpResponse.statusCode == 200 ||
+          httpResponse.statusCode == 201 ||
+          httpResponse.statusCode == 204) {
+        ApiLogger.logResponse(
+          method: 'DELETE',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+        return true;
+      } else {
+        final errorMsg = decodedJson is Map && decodedJson['error'] != null
+            ? decodedJson['error'].toString()
+            : decodedJson is Map && decodedJson['message'] != null
+                ? decodedJson['message'].toString()
+                : 'Failed to delete group (Status: ${httpResponse.statusCode})';
+
+        ApiLogger.logError(
+          method: 'DELETE',
           uri: uri,
           statusCode: httpResponse.statusCode,
           duration: stopwatch.elapsed,

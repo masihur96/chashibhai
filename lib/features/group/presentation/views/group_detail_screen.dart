@@ -5,10 +5,13 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/demand_provider.dart';
+import '../../data/datasources/group_remote_data_source.dart';
 import '../../data/models/join_group_request_model.dart';
+import '../../data/models/update_group_request_model.dart';
 import '../state/group_provider.dart';
 
 class GroupDetailScreen extends StatefulWidget {
@@ -33,7 +36,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (_tabController.index == 1) {
-        context.read<GroupProvider>().fetchGroupMessages(widget.groupId, page: 1, limit: 50);
+        context.read<GroupProvider>().fetchGroupMessages(
+          widget.groupId,
+          page: 1,
+          limit: 50,
+        );
       }
       setState(() {});
     });
@@ -55,7 +62,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     try {
       await Future.wait([
         context.read<GroupProvider>().fetchGroupDetails(widget.groupId),
-        context.read<GroupProvider>().fetchGroupMessages(widget.groupId, page: 1, limit: 50),
+        context.read<GroupProvider>().fetchGroupMessages(
+          widget.groupId,
+          page: 1,
+          limit: 50,
+        ),
       ]);
     } catch (e) {
       debugPrint('⚠️ [GROUP_DETAIL] Error fetching group details/messages: $e');
@@ -104,7 +115,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   void _showJoinDialog(BuildContext context, BuyingGroup group) {
     double qty = 150;
-    final remaining = (group.targetQuantity - group.filledQuantity).clamp(0.0, double.infinity);
+    final remaining = (group.targetQuantity - group.filledQuantity).clamp(
+      0.0,
+      double.infinity,
+    );
     final formKey = GlobalKey<FormState>();
     final qtyController = TextEditingController(text: '150');
 
@@ -115,7 +129,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           final isJoining = context.watch<GroupProvider>().isJoiningGroup;
 
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
             title: Row(
               children: [
                 const Icon(Icons.group_add_rounded, color: Color(0xFF2E7D32)),
@@ -123,7 +139,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 Expanded(
                   child: Text(
                     'Join "${group.name}"',
-                    style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 18),
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
                   ),
                 ),
               ],
@@ -142,12 +161,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.info_outline, color: Color(0xFF2E7D32), size: 18),
+                        const Icon(
+                          Icons.info_outline,
+                          color: Color(0xFF2E7D32),
+                          size: 18,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             '${remaining.toInt()} KG remaining in pool at ৳${group.pricePerKg.toInt()}/KG',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF2E7D32), fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF2E7D32),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -165,20 +192,33 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     },
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.3)),
+                        border: Border.all(
+                          color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                        ),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.flash_on_rounded, size: 14, color: Color(0xFF2E7D32)),
+                          Icon(
+                            Icons.flash_on_rounded,
+                            size: 14,
+                            color: Color(0xFF2E7D32),
+                          ),
                           SizedBox(width: 4),
                           Text(
                             '⚡ Fill 150 KG (cURL Sample)',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2E7D32)),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF2E7D32),
+                            ),
                           ),
                         ],
                       ),
@@ -194,14 +234,21 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       suffixText: 'KG',
                       filled: true,
                       fillColor: const Color(0xFFF9FAFB),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                     ),
                     validator: (v) {
                       if (v == null || v.isEmpty) return 'Required';
                       final parsed = double.tryParse(v);
-                      if (parsed == null || parsed <= 0) return 'Invalid quantity';
-                      if (remaining > 0 && parsed > remaining) return 'Max ${remaining.toInt()} KG available';
+                      if (parsed == null || parsed <= 0)
+                        return 'Invalid quantity';
+                      if (remaining > 0 && parsed > remaining)
+                        return 'Max ${remaining.toInt()} KG available';
                       return null;
                     },
                     onChanged: (v) {
@@ -221,10 +268,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Total Commitment:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          const Text(
+                            'Total Commitment:',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           Text(
                             '৳${(qty * group.pricePerKg).toStringAsFixed(0)}',
-                            style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: const Color(0xFF2E7D32), fontSize: 14),
+                            style: GoogleFonts.outfit(
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF2E7D32),
+                              fontSize: 14,
+                            ),
                           ),
                         ],
                       ),
@@ -242,7 +299,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E7D32),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
                 onPressed: isJoining
                     ? null
@@ -250,13 +309,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         if (formKey.currentState!.validate()) {
                           final messenger = ScaffoldMessenger.of(context);
                           try {
-                            final request = JoinGroupRequestModel(quantity: qty);
-                            await context.read<GroupProvider>().joinGroup(group.id, request);
+                            final request = JoinGroupRequestModel(
+                              quantity: qty,
+                            );
+                            await context.read<GroupProvider>().joinGroup(
+                              group.id,
+                              request,
+                            );
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (!mounted) return;
                             messenger.showSnackBar(
                               SnackBar(
-                                content: Text('Joined "${group.name}"! Committed ${qty.toInt()} KG via cURL API.'),
+                                content: Text(
+                                  'Joined "${group.name}"! Committed ${qty.toInt()} KG via cURL API.',
+                                ),
                                 backgroundColor: const Color(0xFF2E7D32),
                                 behavior: SnackBarBehavior.floating,
                               ),
@@ -277,7 +343,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text('Confirm Join (cURL POST)'),
               ),
@@ -297,7 +366,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           children: [
             const Icon(Icons.warning_amber_rounded, color: AppColors.error),
             const SizedBox(width: 8),
-            Text('Leave Buying Group', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
+            Text(
+              'Leave Buying Group',
+              style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+            ),
           ],
         ),
         content: Text(
@@ -313,7 +385,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
@@ -356,7 +430,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             final isConverting = provider.isConvertingToDemand;
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               title: Row(
                 children: [
                   Container(
@@ -365,7 +441,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.campaign_rounded, color: Color(0xFF2E7D32), size: 24),
+                    child: const Icon(
+                      Icons.campaign_rounded,
+                      color: Color(0xFF2E7D32),
+                      size: 24,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -374,11 +454,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       children: [
                         Text(
                           'Post as Demand',
-                          style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 18),
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
                         ),
                         Text(
                           'Convert Group to Market Demand',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
                         ),
                       ],
                     ),
@@ -396,11 +482,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       decoration: BoxDecoration(
                         color: const Color(0xFF2E7D32).withValues(alpha: 0.06),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.2)),
+                        border: Border.all(
+                          color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
+                        ),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.terminal_rounded, size: 14, color: Color(0xFF2E7D32)),
+                          const Icon(
+                            Icons.terminal_rounded,
+                            size: 14,
+                            color: Color(0xFF2E7D32),
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -435,11 +527,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         children: [
                           _dialogRow('Product', group.productName),
                           const Divider(height: 12),
-                          _dialogRow('Total Pool', '${group.filledQuantity.toInt()} / ${group.targetQuantity.toInt()} KG'),
+                          _dialogRow(
+                            'Total Pool',
+                            '${group.filledQuantity.toInt()} / ${group.targetQuantity.toInt()} KG',
+                          ),
                           const Divider(height: 12),
-                          _dialogRow('Offered Price', '৳${group.pricePerKg.toInt()} / KG'),
+                          _dialogRow(
+                            'Offered Price',
+                            '৳${group.pricePerKg.toInt()} / KG',
+                          ),
                           const Divider(height: 12),
-                          _dialogRow('Estimated Total', '৳${(group.targetQuantity * group.pricePerKg).toInt()}'),
+                          _dialogRow(
+                            'Estimated Total',
+                            '৳${(group.targetQuantity * group.pricePerKg).toInt()}',
+                          ),
                           const Divider(height: 12),
                           _dialogRow('Delivery To', group.deliveryLocation),
                         ],
@@ -457,12 +558,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.info_outline, size: 16, color: Colors.amber.shade800),
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: Colors.amber.shade800,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'Farmers across Bangladesh will be able to submit competitive supply offers to fulfill this order.',
-                              style: TextStyle(fontSize: 11, color: Colors.amber.shade900),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.amber.shade900,
+                              ),
                             ),
                           ),
                         ],
@@ -473,23 +581,37 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               ),
               actions: [
                 TextButton(
-                  onPressed: isConverting ? null : () => Navigator.pop(dialogCtx),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                  onPressed: isConverting
+                      ? null
+                      : () => Navigator.pop(dialogCtx),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2E7D32),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   icon: isConverting
                       ? const SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : const Icon(Icons.rocket_launch_rounded, size: 16),
-                  label: Text(isConverting ? 'Posting Demand...' : 'Confirm Convert (cURL POST)'),
+                  label: Text(
+                    isConverting
+                        ? 'Posting Demand...'
+                        : 'Confirm Convert (cURL POST)',
+                  ),
                   onPressed: isConverting
                       ? null
                       : () async {
@@ -500,12 +622,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             demandProvider = context.read<DemandProvider>();
                           } catch (_) {}
                           try {
-                            final res = await groupProvider.convertGroupToDemand(group.id);
+                            final res = await groupProvider
+                                .convertGroupToDemand(group.id);
                             if (dialogCtx.mounted) Navigator.pop(dialogCtx);
                             try {
                               demandProvider?.fetchMyDemands();
                             } catch (_) {}
-                            final demandId = res['demandId'] ?? res['demand_id'] ?? res['data']?['id'] ?? '';
+                            final demandId =
+                                res['demandId'] ??
+                                res['demand_id'] ??
+                                res['data']?['id'] ??
+                                '';
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -544,7 +671,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     if (_isInitialLoading && group == null) {
       return Scaffold(
         appBar: AppBar(
-          title: Text('Group Details', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
+          title: Text(
+            'Group Details',
+            style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+          ),
           backgroundColor: const Color(0xFF2E7D32),
           foregroundColor: Colors.white,
         ),
@@ -564,7 +694,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     if (group == null) {
       return Scaffold(
         appBar: AppBar(
-          title: Text('Group Not Found', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
+          title: Text(
+            'Group Not Found',
+            style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+          ),
           backgroundColor: const Color(0xFF2E7D32),
           foregroundColor: Colors.white,
         ),
@@ -574,11 +707,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.group_off_rounded, size: 64, color: Colors.grey),
+                const Icon(
+                  Icons.group_off_rounded,
+                  size: 64,
+                  color: Colors.grey,
+                ),
                 const SizedBox(height: 16),
                 Text(
                   'Group Not Found',
-                  style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold),
+                  style: GoogleFonts.outfit(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -603,9 +743,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
       );
     }
 
-    final isCreator = group.createdBy == (user?.id ?? '') && (user?.id != null && user!.id.isNotEmpty);
-    final isMember = isCreator || group.members.any((m) => m.userId == (user?.id ?? '') && (user?.id != null && user!.id.isNotEmpty));
-    final progress = group.targetQuantity > 0 ? (group.filledQuantity / group.targetQuantity).clamp(0.0, 1.0) : 0.0;
+    final isCreator =
+        group.createdBy == (user?.id ?? '') &&
+        (user?.id != null && user!.id.isNotEmpty);
+    final isMember =
+        isCreator ||
+        group.members.any(
+          (m) =>
+              m.userId == (user?.id ?? '') &&
+              (user?.id != null && user!.id.isNotEmpty),
+        );
+    final progress = group.targetQuantity > 0
+        ? (group.filledQuantity / group.targetQuantity).clamp(0.0, 1.0)
+        : 0.0;
     final daysLeft = group.expiryDate.difference(DateTime.now()).inDays;
 
     return Scaffold(
@@ -628,6 +778,64 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 tooltip: 'Refresh Group Details',
                 icon: const Icon(Icons.refresh_rounded),
                 onPressed: _loadGroupDetails,
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                icon: const Icon(Icons.more_vert_rounded),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                onSelected: (value) {
+                  if (value == 'update') {
+                    _showUpdateGroupDialog(context, group);
+                  } else if (value == 'delete') {
+                    _confirmDeleteGroup(context, group);
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem<String>(
+                    value: 'update',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: Color(0xFF2E7D32),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Update',
+                          style: GoogleFonts.outfit(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: AppColors.error,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Delete',
+                          style: GoogleFonts.outfit(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
@@ -668,18 +876,29 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           children: [
                             Text(
                               group.productName,
-                              style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
                                 group.category.toUpperCase(),
-                                style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],
@@ -691,13 +910,31 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           children: [
                             Text(
                               '${group.filledQuantity.toInt()} / ${group.targetQuantity.toInt()} KG (${(progress * 100).toInt()}%)',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
                             ),
-                            Row(children: [
-                              const Icon(Icons.timer_outlined, color: Colors.white70, size: 13),
-                              const SizedBox(width: 4),
-                              Text(daysLeft > 0 ? '$daysLeft days left' : 'Ends today', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                            ]),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.timer_outlined,
+                                  color: Colors.white70,
+                                  size: 13,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  daysLeft > 0
+                                      ? '$daysLeft days left'
+                                      : 'Ends today',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -706,8 +943,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           child: LinearProgressIndicator(
                             value: progress,
                             minHeight: 8,
-                            backgroundColor: Colors.white.withValues(alpha: 0.2),
-                            valueColor: const AlwaysStoppedAnimation<Color>(Colors.amber),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.2,
+                            ),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Colors.amber,
+                            ),
                           ),
                         ),
                       ],
@@ -724,18 +965,24 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               indicatorWeight: 3,
               tabs: [
                 Tab(
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.people_rounded, size: 16),
-                    const SizedBox(width: 6),
-                    Text('Members (${group.members.length})'),
-                  ]),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.people_rounded, size: 16),
+                      const SizedBox(width: 6),
+                      Text('Members (${group.members.length})'),
+                    ],
+                  ),
                 ),
                 Tab(
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                    const SizedBox(width: 6),
-                    Text('Chat (${group.messages.length})'),
-                  ]),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                      const SizedBox(width: 6),
+                      Text('Chat (${group.messages.length})'),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -760,7 +1007,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
   }
 
   Widget _buildMembersTab(BuyingGroup group, AppUser? user, bool isBangla) {
-    final remaining = (group.targetQuantity - group.filledQuantity).clamp(0.0, double.infinity);
+    final remaining = (group.targetQuantity - group.filledQuantity).clamp(
+      0.0,
+      double.infinity,
+    );
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -771,7 +1021,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 2))],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -798,16 +1054,28 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           ),
           child: Row(
             children: [
-              const Icon(Icons.terminal_rounded, size: 16, color: Color(0xFF2E7D32)),
+              const Icon(
+                Icons.terminal_rounded,
+                size: 16,
+                color: Color(0xFF2E7D32),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'GET /api/v1/groups/${group.id}',
-                  style: GoogleFonts.jetBrainsMono(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.blueGrey),
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blueGrey,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF2E7D32)),
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 14,
+                color: Color(0xFF2E7D32),
+              ),
             ],
           ),
         ),
@@ -822,7 +1090,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           children: [
             Text(
               'Pool Members (${group.members.length})',
-              style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
+              style: GoogleFonts.outfit(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                color: AppColors.textPrimary,
+              ),
             ),
           ],
         ),
@@ -844,12 +1116,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             ),
           )
         else
-          ...group.members.map((member) => _memberTile(member, user?.id ?? '', group)),
+          ...group.members.map(
+            (member) => _memberTile(member, user?.id ?? '', group),
+          ),
       ],
     );
   }
 
-  Widget _memberTile(GroupMember member, String currentUserId, BuyingGroup group) {
+  Widget _memberTile(
+    GroupMember member,
+    String currentUserId,
+    BuyingGroup group,
+  ) {
     final isMe = member.userId == currentUserId && currentUserId.isNotEmpty;
     final isCreator = member.userId == group.createdBy;
 
@@ -859,15 +1137,23 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: isMe ? const Color(0xFF2E7D32).withValues(alpha: 0.3) : Colors.grey.shade200),
+        border: Border.all(
+          color: isMe
+              ? const Color(0xFF2E7D32).withValues(alpha: 0.3)
+              : Colors.grey.shade200,
+        ),
       ),
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: isCreator ? Colors.amber.shade100 : const Color(0xFF2E7D32).withValues(alpha: 0.1),
+            backgroundColor: isCreator
+                ? Colors.amber.shade100
+                : const Color(0xFF2E7D32).withValues(alpha: 0.1),
             child: Icon(
               isCreator ? Icons.star_rounded : Icons.person_rounded,
-              color: isCreator ? const Color(0xFFE65100) : const Color(0xFF2E7D32),
+              color: isCreator
+                  ? const Color(0xFFE65100)
+                  : const Color(0xFF2E7D32),
               size: 20,
             ),
           ),
@@ -880,17 +1166,30 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   children: [
                     Text(
                       isMe ? '${member.name} (You)' : member.name,
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: GoogleFonts.outfit(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
                     ),
                     if (isCreator) ...[
                       const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.amber.shade100,
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text('Admin', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFFE65100))),
+                        child: const Text(
+                          'Admin',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFE65100),
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -909,7 +1208,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 color: Colors.green.shade50,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Text('Paid', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
+              child: const Text(
+                'Paid',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.green,
+                ),
+              ),
             ),
         ],
       ),
@@ -930,11 +1236,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.2)),
+            border: Border.all(
+              color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
+            ),
           ),
           child: Row(
             children: [
-              const Icon(Icons.forum_outlined, size: 15, color: Color(0xFF2E7D32)),
+              const Icon(
+                Icons.forum_outlined,
+                size: 15,
+                color: Color(0xFF2E7D32),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -949,9 +1261,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               ),
               InkWell(
                 onTap: () {
-                  context.read<GroupProvider>().fetchGroupMessages(group.id, page: 1, limit: 50);
+                  context.read<GroupProvider>().fetchGroupMessages(
+                    group.id,
+                    page: 1,
+                    limit: 50,
+                  );
                 },
-                child: const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF2E7D32)),
+                child: const Icon(
+                  Icons.refresh_rounded,
+                  size: 16,
+                  color: Color(0xFF2E7D32),
+                ),
               ),
             ],
           ),
@@ -970,51 +1290,66 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   ),
                 )
               : messages.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF2E7D32).withValues(alpha: 0.08),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.chat_bubble_outline_rounded, size: 40, color: Color(0xFF2E7D32)),
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              'No Chat Messages Yet',
-                              style: GoogleFonts.outfit(fontSize: 16, fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Coordinate with other pool members about delivery, timings, and payment.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                            ),
-                          ],
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(
+                              0xFF2E7D32,
+                            ).withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 40,
+                            color: Color(0xFF2E7D32),
+                          ),
                         ),
-                      ),
-                    )
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: messages.length,
-                      itemBuilder: (context, index) {
-                        final msg = messages[index];
-                        final isMe = (user?.id != null && user!.id.isNotEmpty && msg.senderId == user.id) ||
-                            msg.senderName.toLowerCase() == 'you';
-                        return _chatBubble(
-                          msg.senderName,
-                          msg.message,
-                          DateFormat('hh:mm a').format(msg.createdAt),
-                          isMe,
-                        );
-                      },
+                        const SizedBox(height: 14),
+                        Text(
+                          'No Chat Messages Yet',
+                          style: GoogleFonts.outfit(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Coordinate with other pool members about delivery, timings, and payment.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                )
+              : ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final msg = messages[index];
+                    final isMe =
+                        (user?.id != null &&
+                            user!.id.isNotEmpty &&
+                            msg.senderId == user.id) ||
+                        msg.senderName.toLowerCase() == 'you';
+                    return _chatBubble(
+                      msg.senderName,
+                      msg.message,
+                      DateFormat('hh:mm a').format(msg.createdAt),
+                      isMe,
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -1030,16 +1365,40 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         decoration: BoxDecoration(
           color: isMe ? const Color(0xFF2E7D32) : Colors.white,
           borderRadius: BorderRadius.circular(14),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4)],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 4,
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (!isMe)
-              Text(sender, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF2E7D32))),
-            Text(message, style: TextStyle(color: isMe ? Colors.white : Colors.black87, fontSize: 13)),
+              Text(
+                sender,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                  color: Color(0xFF2E7D32),
+                ),
+              ),
+            Text(
+              message,
+              style: TextStyle(
+                color: isMe ? Colors.white : Colors.black87,
+                fontSize: 13,
+              ),
+            ),
             const SizedBox(height: 2),
-            Text(time, style: TextStyle(color: isMe ? Colors.white70 : Colors.grey.shade500, fontSize: 9)),
+            Text(
+              time,
+              style: TextStyle(
+                color: isMe ? Colors.white70 : Colors.grey.shade500,
+                fontSize: 9,
+              ),
+            ),
           ],
         ),
       ),
@@ -1084,18 +1443,29 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       },
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2E7D32).withValues(alpha: 0.08),
+                          color: const Color(
+                            0xFF2E7D32,
+                          ).withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: const Color(0xFF2E7D32).withValues(alpha: 0.25),
+                            color: const Color(
+                              0xFF2E7D32,
+                            ).withValues(alpha: 0.25),
                           ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.flash_on_rounded, size: 12, color: Color(0xFF2E7D32)),
+                            const Icon(
+                              Icons.flash_on_rounded,
+                              size: 12,
+                              color: Color(0xFF2E7D32),
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               '⚡ "Hello everyone! When are we finalizing our bulk order?" (cURL Sample)',
@@ -1121,16 +1491,24 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     style: GoogleFonts.outfit(fontSize: 13),
                     decoration: InputDecoration(
                       hintText: 'Type a message to pool members...',
-                      hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                      hintStyle: TextStyle(
+                        color: Colors.grey.shade400,
+                        fontSize: 13,
+                      ),
                       filled: true,
                       fillColor: Colors.grey.shade100,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
                         borderSide: BorderSide.none,
                       ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                     ),
-                    onSubmitted: isSending ? null : (_) => _sendMessage(group, user),
+                    onSubmitted: isSending
+                        ? null
+                        : (_) => _sendMessage(group, user),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1148,10 +1526,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             child: SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             ),
                           )
-                        : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                        : const Icon(
+                            Icons.send_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                   ),
                 ),
               ],
@@ -1164,7 +1549,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     if (isMember) {
       final myMember = group.members.firstWhere(
         (m) => m.userId == (user?.id ?? ''),
-        orElse: () => GroupMember(userId: '', name: '', contributionQuantity: 0),
+        orElse: () =>
+            GroupMember(userId: '', name: '', contributionQuantity: 0),
       );
 
       return Container(
@@ -1187,7 +1573,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 20),
+              child: const Icon(
+                Icons.check_circle_rounded,
+                color: Color(0xFF2E7D32),
+                size: 20,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1216,11 +1606,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.error,
                 side: const BorderSide(color: AppColors.error),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
               ),
               icon: const Icon(Icons.exit_to_app_rounded, size: 16),
-              label: const Text('Leave', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              label: const Text(
+                'Leave',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
               onPressed: () => _confirmLeaveGroup(context, group),
             ),
           ],
@@ -1249,13 +1647,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               : null,
           icon: const Icon(Icons.group_add_rounded),
           label: Text(
-            group.status == GroupBuyStatus.open ? 'Join Buying Group (cURL POST)' : 'Group Full / Closed',
-            style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
+            group.status == GroupBuyStatus.open
+                ? 'Join Buying Group (cURL POST)'
+                : 'Group Full / Closed',
+            style: GoogleFonts.outfit(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF2E7D32),
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
       ),
@@ -1278,40 +1683,61 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
       ),
       child: Text(
         label,
-        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.6),
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.6,
+        ),
       ),
     );
   }
 
   Widget _statItem(String value, String label) => Column(
-        children: [
-          Text(
-            value,
-            style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
-        ],
-      );
+    children: [
+      Text(
+        value,
+        style: GoogleFonts.outfit(
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+          color: AppColors.textPrimary,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      const SizedBox(height: 2),
+      Text(label, style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
+    ],
+  );
 
-  Widget _divider() => Container(width: 1, height: 26, color: Colors.grey.shade200);
+  Widget _divider() =>
+      Container(width: 1, height: 26, color: Colors.grey.shade200);
 
   Widget _dialogRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        Text(
+          label,
+          style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+        ),
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        ),
       ],
     );
   }
 
-  Widget _buildDemandConversionCard(BuyingGroup group, AppUser? user, bool isBangla) {
+  Widget _buildDemandConversionCard(
+    BuyingGroup group,
+    AppUser? user,
+    bool isBangla,
+  ) {
     final groupProvider = context.watch<GroupProvider>();
     final isConverting = groupProvider.isConvertingToDemand;
-    final hasLinkedDemand = group.linkedDemandId != null && group.linkedDemandId!.isNotEmpty;
+    final hasLinkedDemand =
+        group.linkedDemandId != null && group.linkedDemandId!.isNotEmpty;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -1347,8 +1773,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  hasLinkedDemand ? Icons.verified_rounded : Icons.campaign_rounded,
-                  color: hasLinkedDemand ? const Color(0xFF2E7D32) : Colors.amber.shade900,
+                  hasLinkedDemand
+                      ? Icons.verified_rounded
+                      : Icons.campaign_rounded,
+                  color: hasLinkedDemand
+                      ? const Color(0xFF2E7D32)
+                      : Colors.amber.shade900,
                   size: 20,
                 ),
               ),
@@ -1364,7 +1794,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       style: GoogleFonts.outfit(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
-                        color: hasLinkedDemand ? const Color(0xFF1B5E20) : Colors.black87,
+                        color: hasLinkedDemand
+                            ? const Color(0xFF1B5E20)
+                            : Colors.black87,
                       ),
                     ),
                     Text(
@@ -1389,11 +1821,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             decoration: BoxDecoration(
               color: const Color(0xFF2E7D32).withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.2)),
+              border: Border.all(
+                color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(Icons.send_and_archive_rounded, size: 14, color: Color(0xFF2E7D32)),
+                const Icon(
+                  Icons.send_and_archive_rounded,
+                  size: 14,
+                  color: Color(0xFF2E7D32),
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -1420,7 +1858,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 16),
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    color: Color(0xFF2E7D32),
+                    size: 16,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1443,25 +1885,477 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E7D32),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   elevation: 1,
                 ),
                 icon: isConverting
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Icon(Icons.rocket_launch_rounded, size: 18),
                 label: Text(
-                  isConverting ? 'Converting to Demand...' : 'Convert to Demand Post (cURL POST)',
-                  style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 13),
+                  isConverting
+                      ? 'Converting to Demand...'
+                      : 'Convert to Demand Post (cURL POST)',
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
-                onPressed: isConverting ? null : () => _showConfirmDemandPostDialog(context, group),
+                onPressed: isConverting
+                    ? null
+                    : () => _showConfirmDemandPostDialog(context, group),
               ),
             ),
         ],
       ),
+    );
+  }
+
+  Future<String> _resolveUpdateDeleteToken() async {
+    final authProvider = context.read<AuthProvider>();
+    String? token = authProvider.token;
+    if (token == null || token.isEmpty) {
+      try {
+        token = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    if (token == null || token.isEmpty) {
+      token = GroupRemoteDataSourceImpl.defaultUpdateDeleteGroupToken;
+    }
+    return token;
+  }
+
+  Future<void> _showUpdateGroupDialog(
+    BuildContext context,
+    BuyingGroup group,
+  ) async {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController(text: group.name);
+    final productNameCtrl = TextEditingController(text: group.productName);
+    final categoryCtrl = TextEditingController(
+      text: group.category.isNotEmpty ? group.category : 'vegetables',
+    );
+    final targetQtyCtrl = TextEditingController(
+      text: group.targetQuantity.toStringAsFixed(
+        group.targetQuantity.truncateToDouble() == group.targetQuantity ? 0 : 1,
+      ),
+    );
+    final pricePerKgCtrl = TextEditingController(
+      text: group.pricePerKg.toStringAsFixed(
+        group.pricePerKg.truncateToDouble() == group.pricePerKg ? 0 : 1,
+      ),
+    );
+    final locationCtrl = TextEditingController(text: group.deliveryLocation);
+
+    DateTime selectedExpiry = group.expiryDate.toLocal();
+    String selectedStatus = group.status.name;
+    bool isSubmitting = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isSubmitting,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> pickExpiryDateTime() async {
+              final now = DateTime.now();
+              final initialDate =
+                  selectedExpiry.isBefore(now) ? now : selectedExpiry;
+              final date = await showDatePicker(
+                context: ctx,
+                initialDate: initialDate,
+                firstDate: DateTime(2024),
+                lastDate: DateTime(2035),
+              );
+              if (date == null || !ctx.mounted) return;
+              final time = await showTimePicker(
+                context: ctx,
+                initialTime: TimeOfDay.fromDateTime(selectedExpiry),
+              );
+              if (time == null) return;
+              setDialogState(() {
+                selectedExpiry = DateTime(
+                  date.year,
+                  date.month,
+                  date.day,
+                  time.hour,
+                  time.minute,
+                );
+              });
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: Text(
+                'Update Group',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextFormField(
+                          controller: nameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Group Name',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Enter group name'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: productNameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Product Name',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Enter product name'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: categoryCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Category',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                validator: (v) =>
+                                    (v == null || v.trim().isEmpty)
+                                        ? 'Enter category'
+                                        : null,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: selectedStatus,
+                                decoration: const InputDecoration(
+                                  labelText: 'Status',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                      value: 'open', child: Text('Open')),
+                                  DropdownMenuItem(
+                                      value: 'active', child: Text('Active')),
+                                  DropdownMenuItem(
+                                      value: 'fulfilled',
+                                      child: Text('Fulfilled')),
+                                  DropdownMenuItem(
+                                      value: 'cancelled',
+                                      child: Text('Cancelled')),
+                                ],
+                                onChanged: isSubmitting
+                                    ? null
+                                    : (val) {
+                                        if (val != null) {
+                                          setDialogState(
+                                            () => selectedStatus = val,
+                                          );
+                                        }
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: targetQtyCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Target Qty (KG)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  final parsed =
+                                      double.tryParse(v?.trim() ?? '');
+                                  if (parsed == null || parsed <= 0) {
+                                    return 'Invalid qty';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextFormField(
+                                controller: pricePerKgCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Price (৳/KG)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  final parsed =
+                                      double.tryParse(v?.trim() ?? '');
+                                  if (parsed == null || parsed <= 0) {
+                                    return 'Invalid price';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: locationCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Delivery Location',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Enter delivery location'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          onTap: isSubmitting ? null : pickExpiryDateTime,
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Expiry Date',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                              suffixIcon: Icon(
+                                Icons.calendar_today_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            child: Text(
+                              DateFormat('yyyy-MM-dd HH:mm')
+                                  .format(selectedExpiry),
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2E7D32),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          setDialogState(() => isSubmitting = true);
+
+                          final messenger = ScaffoldMessenger.of(context);
+                          final groupProvider = context.read<GroupProvider>();
+
+                          try {
+                            final token = await _resolveUpdateDeleteToken();
+                            final request = UpdateGroupRequestModel(
+                              name: nameCtrl.text.trim(),
+                              productName: productNameCtrl.text.trim(),
+                              category: categoryCtrl.text.trim(),
+                              targetQuantity:
+                                  double.parse(targetQtyCtrl.text.trim()),
+                              pricePerKg:
+                                  double.parse(pricePerKgCtrl.text.trim()),
+                              deliveryLocation: locationCtrl.text.trim(),
+                              expiryDate: selectedExpiry,
+                              status: selectedStatus,
+                            );
+
+                            await groupProvider.updateGroup(
+                              groupId: group.id,
+                              request: request,
+                              token: token,
+                            );
+
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Group updated successfully'),
+                                backgroundColor: Color(0xFF2E7D32),
+                              ),
+                            );
+                          } catch (e) {
+                            setDialogState(() => isSubmitting = false);
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.toString().replaceFirst('Exception: ', ''),
+                                ),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Update'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    productNameCtrl.dispose();
+    categoryCtrl.dispose();
+    targetQtyCtrl.dispose();
+    pricePerKgCtrl.dispose();
+    locationCtrl.dispose();
+  }
+
+  Future<void> _confirmDeleteGroup(
+    BuildContext context,
+    BuyingGroup group,
+  ) async {
+    bool isDeleting = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isDeleting,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: Text(
+                'Delete Group?',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              content: Text(
+                'Are you sure you want to delete "${group.name}"? This action cannot be undone.',
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDeleting
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.error,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isDeleting
+                      ? null
+                      : () async {
+                          setDialogState(() => isDeleting = true);
+                          final navigator = Navigator.of(context);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final groupProvider = context.read<GroupProvider>();
+
+                          try {
+                            final token = await _resolveUpdateDeleteToken();
+                            await groupProvider.deleteGroup(
+                              groupId: group.id,
+                              token: token,
+                            );
+
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+                            if (mounted) {
+                              navigator.pop();
+                            }
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Group deleted successfully'),
+                                backgroundColor: Color(0xFF2E7D32),
+                              ),
+                            );
+                          } catch (e) {
+                            setDialogState(() => isDeleting = false);
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.toString().replaceFirst('Exception: ', ''),
+                                ),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
+                        },
+                  child: isDeleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Delete'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

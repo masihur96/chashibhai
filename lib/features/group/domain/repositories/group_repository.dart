@@ -1,5 +1,6 @@
 import '../../../../core/models/models.dart';
 import '../../data/models/create_group_request_model.dart';
+import '../../data/models/update_group_request_model.dart';
 import '../../data/models/join_group_request_model.dart';
 
 abstract class GroupRepository {
@@ -48,6 +49,17 @@ abstract class GroupRepository {
   });
 
   Future<Map<String, dynamic>> postDemandFromGroup({
+    required String groupId,
+    String? token,
+  });
+
+  Future<BuyingGroup> updateGroup({
+    required String groupId,
+    required UpdateGroupRequestModel request,
+    String? token,
+  });
+
+  Future<bool> deleteGroup({
     required String groupId,
     String? token,
   });

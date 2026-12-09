@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
 import '../../data/datasources/group_remote_data_source.dart';
 import '../../data/models/create_group_request_model.dart';
+import '../../data/models/update_group_request_model.dart';
 import '../../data/models/join_group_request_model.dart';
 import '../../data/repositories/group_repository_impl.dart';
 import '../../domain/repositories/group_repository.dart';
@@ -15,6 +16,8 @@ import '../../domain/usecases/join_group_usecase.dart';
 import '../../domain/usecases/leave_group_usecase.dart';
 import '../../domain/usecases/post_demand_from_group_usecase.dart';
 import '../../domain/usecases/send_group_message_usecase.dart';
+import '../../domain/usecases/update_group_usecase.dart';
+import '../../domain/usecases/delete_group_usecase.dart';
 
 class GroupProvider extends ChangeNotifier {
   final GroupRepository _groupRepository;
@@ -27,6 +30,8 @@ class GroupProvider extends ChangeNotifier {
   final GetGroupMessagesUseCase _getGroupMessagesUseCase;
   final SendGroupMessageUseCase _sendGroupMessageUseCase;
   final PostDemandFromGroupUseCase _postDemandFromGroupUseCase;
+  final UpdateGroupUseCase _updateGroupUseCase;
+  final DeleteGroupUseCase _deleteGroupUseCase;
 
   /// Default cURL bearer token for group operations
   static const String defaultGroupCurlToken =
@@ -65,6 +70,12 @@ class GroupProvider extends ChangeNotifier {
   String? _convertDemandError;
   Map<String, dynamic>? _lastConvertedDemandData;
 
+  bool _isUpdatingGroup = false;
+  String? _updateGroupError;
+
+  bool _isDeletingGroup = false;
+  String? _deleteGroupError;
+
   GroupProvider({
     GroupRepository? groupRepository,
     CreateGroupUseCase? createGroupUseCase,
@@ -76,6 +87,8 @@ class GroupProvider extends ChangeNotifier {
     GetGroupMessagesUseCase? getGroupMessagesUseCase,
     SendGroupMessageUseCase? sendGroupMessageUseCase,
     PostDemandFromGroupUseCase? postDemandFromGroupUseCase,
+    UpdateGroupUseCase? updateGroupUseCase,
+    DeleteGroupUseCase? deleteGroupUseCase,
   })  : _groupRepository = groupRepository ?? GroupRepositoryImpl(),
         _createGroupUseCase = createGroupUseCase ??
             CreateGroupUseCase(groupRepository ?? GroupRepositoryImpl()),
@@ -94,7 +107,11 @@ class GroupProvider extends ChangeNotifier {
         _sendGroupMessageUseCase = sendGroupMessageUseCase ??
             SendGroupMessageUseCase(groupRepository ?? GroupRepositoryImpl()),
         _postDemandFromGroupUseCase = postDemandFromGroupUseCase ??
-            PostDemandFromGroupUseCase(groupRepository ?? GroupRepositoryImpl());
+            PostDemandFromGroupUseCase(groupRepository ?? GroupRepositoryImpl()),
+        _updateGroupUseCase = updateGroupUseCase ??
+            UpdateGroupUseCase(groupRepository ?? GroupRepositoryImpl()),
+        _deleteGroupUseCase = deleteGroupUseCase ??
+            DeleteGroupUseCase(groupRepository ?? GroupRepositoryImpl());
 
   // Getters
   GroupRepository get groupRepository => _groupRepository;
@@ -118,6 +135,10 @@ class GroupProvider extends ChangeNotifier {
   String? get joinGroupError => _joinGroupError;
 
   bool get isLeavingGroup => _isLeavingGroup;
+  bool get isUpdatingGroup => _isUpdatingGroup;
+  String? get updateGroupError => _updateGroupError;
+  bool get isDeletingGroup => _isDeletingGroup;
+  String? get deleteGroupError => _deleteGroupError;
   String? get leaveGroupError => _leaveGroupError;
 
   bool get isLoadingMessages => _isLoadingMessages;
@@ -544,6 +565,86 @@ class GroupProvider extends ChangeNotifier {
       rethrow;
     } finally {
       _isConvertingToDemand = false;
+      notifyListeners();
+    }
+  }
+
+  /// Updates a buying group using PATCH /api/v1/groups/{groupId}
+  Future<BuyingGroup> updateGroup({
+    required String groupId,
+    required UpdateGroupRequestModel request,
+    String? token,
+  }) async {
+    _isUpdatingGroup = true;
+    _updateGroupError = null;
+    notifyListeners();
+
+    try {
+      final updated = await _updateGroupUseCase(
+        groupId: groupId,
+        request: request,
+        token: token ?? GroupRemoteDataSourceImpl.defaultUpdateDeleteGroupToken,
+      );
+
+      final existing = getGroupById(groupId);
+      final merged = updated.copyWith(
+        members: updated.members.isNotEmpty ? updated.members : existing?.members,
+        messages: updated.messages.isNotEmpty ? updated.messages : existing?.messages,
+        filledQuantity: updated.filledQuantity > 0
+            ? updated.filledQuantity
+            : existing?.filledQuantity,
+      );
+
+      final gIdx = _groups.indexWhere((g) => g.id == groupId);
+      if (gIdx >= 0) _groups[gIdx] = merged;
+      final mgIdx = _myGroups.indexWhere((g) => g.id == groupId);
+      if (mgIdx >= 0) _myGroups[mgIdx] = merged;
+      if (_currentGroupDetails?.id == groupId) {
+        _currentGroupDetails = merged;
+      }
+
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _updateGroupError = e.toString().replaceFirst('Exception: ', '');
+      rethrow;
+    } finally {
+      _isUpdatingGroup = false;
+      notifyListeners();
+    }
+  }
+
+  /// Deletes a buying group using DELETE /api/v1/groups/{groupId}
+  Future<bool> deleteGroup({
+    required String groupId,
+    String? token,
+  }) async {
+    _isDeletingGroup = true;
+    _deleteGroupError = null;
+    notifyListeners();
+
+    try {
+      final success = await _deleteGroupUseCase(
+        groupId: groupId,
+        token: token ?? GroupRemoteDataSourceImpl.defaultUpdateDeleteGroupToken,
+      );
+
+      if (success) {
+        _groups.removeWhere((g) => g.id == groupId);
+        _myGroups.removeWhere((g) => g.id == groupId);
+        if (_currentGroupDetails?.id == groupId) {
+          _currentGroupDetails = null;
+        }
+        _groupMessages.remove(groupId);
+      }
+
+      notifyListeners();
+      return success;
+    } catch (e) {
+      _deleteGroupError = e.toString().replaceFirst('Exception: ', '');
+      rethrow;
+    } finally {
+      _isDeletingGroup = false;
       notifyListeners();
     }
   }

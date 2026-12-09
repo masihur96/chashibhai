@@ -2,6 +2,7 @@ import '../../../../core/models/models.dart';
 import '../../domain/repositories/group_repository.dart';
 import '../datasources/group_remote_data_source.dart';
 import '../models/create_group_request_model.dart';
+import '../models/update_group_request_model.dart';
 import '../models/join_group_request_model.dart';
 
 class GroupRepositoryImpl implements GroupRepository {
@@ -99,6 +100,30 @@ class GroupRepositoryImpl implements GroupRepository {
     String? token,
   }) {
     return _remoteDataSource.postDemandFromGroup(
+      groupId: groupId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<BuyingGroup> updateGroup({
+    required String groupId,
+    required UpdateGroupRequestModel request,
+    String? token,
+  }) {
+    return _remoteDataSource.updateGroup(
+      groupId: groupId,
+      request: request,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> deleteGroup({
+    required String groupId,
+    String? token,
+  }) {
+    return _remoteDataSource.deleteGroup(
       groupId: groupId,
       token: token,
     );
