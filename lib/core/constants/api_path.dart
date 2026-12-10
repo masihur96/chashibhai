@@ -125,4 +125,10 @@ class ApiPath {
   static String adminUserById(String id) => '$baseUrl/admin/users/$id';
   static String adminVerifyUser(String id) => '$baseUrl/admin/users/$id/verify';
   static String adminBanUser(String id) => '$baseUrl/admin/users/$id/ban';
+  static String get adminWallets => '$baseUrl/admin/wallets';
+  static String get adminWalletRequests => '$baseUrl/admin/wallet/requests';
+  static String adminWalletRequestById(String id) =>
+      '$baseUrl/admin/wallet/requests/${Uri.encodeComponent(id)}';
+  static String adminVerifyWalletRequest(String id) =>
+      '$baseUrl/admin/wallet/requests/${Uri.encodeComponent(id)}/verify';
 }

@@ -17,6 +17,7 @@ import './features/account/presentation/views/settings_screen.dart';
 import './features/account/presentation/views/support_screen.dart';
 import './features/admin/presentation/providers/admin_dashboard_provider.dart';
 import './features/admin/presentation/providers/admin_user_provider.dart';
+import './features/admin/presentation/providers/admin_wallet_provider.dart';
 import './features/admin/presentation/views/admin_shell.dart';
 import './features/auth/presentation/state/auth_provider.dart';
 import './features/auth/presentation/views/login_screen.dart';
@@ -51,6 +52,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => AdminDashboardProvider()),
         ChangeNotifierProvider(create: (_) => AdminUserProvider()),
+        ChangeNotifierProvider(create: (_) => AdminWalletProvider()),
       ],
       child: const MyApp(),
     ),

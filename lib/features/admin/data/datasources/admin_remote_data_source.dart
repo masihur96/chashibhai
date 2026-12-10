@@ -7,6 +7,7 @@ import '../../../../core/services/token_refresh_service.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../models/admin_dashboard_model.dart';
 import '../models/admin_user_model.dart';
+import '../models/admin_wallet_model.dart';
 
 abstract class AdminRemoteDataSource {
   Future<AdminDashboardModel> getDashboardData({String? token});
@@ -34,6 +35,36 @@ abstract class AdminRemoteDataSource {
     required String userId,
     required bool isBanned,
     String? reason,
+    String? token,
+  });
+
+  Future<AdminWalletsResponseModel> getWallets({
+    String status = 'active',
+    int page = 1,
+    int limit = 20,
+    String? token,
+  });
+
+  Future<AdminWalletRequestsResponseModel> getWalletRequests({
+    String type = 'all',
+    String status = 'all',
+    String? userId,
+    String? search,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  });
+
+  Future<AdminWalletRequestModel> getWalletRequestById({
+    required String requestId,
+    String? token,
+  });
+
+  Future<AdminWalletRequestModel?> verifyWalletRequest({
+    required String requestId,
+    required String status,
+    String? transactionId,
+    String? adminNote,
     String? token,
   });
 }
@@ -463,5 +494,237 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
       if (stopwatch.isRunning) stopwatch.stop();
       rethrow;
     }
+  }
+
+  // ─── Admin Wallets & Requests ───────────────────────────────────────────────
+
+  Future<String> _resolveAuthToken(String? token) async {
+    if (token != null && token.isNotEmpty) return token;
+    final stored = await StorageService().getAccessToken();
+    if (stored != null && stored.isNotEmpty) return stored;
+    return defaultFallbackToken;
+  }
+
+  Future<dynamic> _sendJsonRequest({
+    required String method,
+    required Uri uri,
+    Map<String, dynamic>? body,
+    String? token,
+    required String defaultErrorMessage,
+    bool allowRefreshRetry = true,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    final resolvedToken = await _resolveAuthToken(token);
+    final headers = <String, String>{
+      'accept': '*/*',
+      'Authorization': 'Bearer $resolvedToken',
+      if (body != null) 'Content-Type': 'application/json',
+    };
+
+    ApiLogger.logRequest(
+      method: method,
+      uri: uri,
+      headers: headers,
+      body: body,
+    );
+
+    try {
+      final httpRequest = await _client.openUrl(method, uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      if (body != null) {
+        final bodyBytes = utf8.encode(jsonEncode(body));
+        httpRequest.contentLength = bodyBytes.length;
+        httpRequest.add(bodyBytes);
+      }
+
+      final httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 201) {
+        ApiLogger.logResponse(
+          method: method,
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+        return decodedJson;
+      }
+
+      if (httpResponse.statusCode == 401 && allowRefreshRetry) {
+        final refreshToken = await StorageService().getRefreshToken();
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          final refreshedToken = await _attemptRefreshToken(refreshToken);
+          if (refreshedToken != null && refreshedToken.isNotEmpty) {
+            return await _sendJsonRequest(
+              method: method,
+              uri: uri,
+              body: body,
+              token: refreshedToken,
+              defaultErrorMessage: defaultErrorMessage,
+              allowRefreshRetry: false,
+            );
+          }
+        }
+      }
+
+      final errorMsg = decodedJson is Map
+          ? (decodedJson['message'] ?? decodedJson['error'] ?? defaultErrorMessage)
+              .toString()
+          : '$defaultErrorMessage (Status: ${httpResponse.statusCode})';
+
+      ApiLogger.logError(
+        method: method,
+        uri: uri,
+        statusCode: httpResponse.statusCode,
+        duration: stopwatch.elapsed,
+        error: errorMsg,
+        body: decodedJson ?? responseBody,
+      );
+      throw Exception(errorMsg);
+    } catch (e) {
+      if (stopwatch.isRunning) stopwatch.stop();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<AdminWalletsResponseModel> getWallets({
+    String status = 'active',
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) async {
+    final queryParameters = <String, String>{
+      'status': status.isNotEmpty ? status.toLowerCase() : 'active',
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+
+    final uri = Uri.parse(ApiPath.adminWallets)
+        .replace(queryParameters: queryParameters);
+
+    final decoded = await _sendJsonRequest(
+      method: 'GET',
+      uri: uri,
+      token: token,
+      defaultErrorMessage: 'Failed to load user wallets',
+    );
+    return AdminWalletsResponseModel.fromJson(
+      decoded,
+      page: page,
+      limit: limit,
+    );
+  }
+
+  @override
+  Future<AdminWalletRequestsResponseModel> getWalletRequests({
+    String type = 'all',
+    String status = 'all',
+    String? userId,
+    String? search,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) async {
+    final queryParameters = <String, String>{
+      'type': type.isNotEmpty ? type.toLowerCase() : 'all',
+      'status': status.isNotEmpty ? status.toLowerCase() : 'all',
+      if (userId != null && userId.trim().isNotEmpty)
+        'userId': userId.trim(),
+      if (search != null && search.trim().isNotEmpty)
+        'search': search.trim(),
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+
+    final uri = Uri.parse(ApiPath.adminWalletRequests)
+        .replace(queryParameters: queryParameters);
+
+    final decoded = await _sendJsonRequest(
+      method: 'GET',
+      uri: uri,
+      token: token,
+      defaultErrorMessage: 'Failed to load wallet requests',
+    );
+    return AdminWalletRequestsResponseModel.fromJson(
+      decoded,
+      page: page,
+      limit: limit,
+    );
+  }
+
+  @override
+  Future<AdminWalletRequestModel> getWalletRequestById({
+    required String requestId,
+    String? token,
+  }) async {
+    final uri = Uri.parse(ApiPath.adminWalletRequestById(requestId));
+
+    final decoded = await _sendJsonRequest(
+      method: 'GET',
+      uri: uri,
+      token: token,
+      defaultErrorMessage: 'Failed to load wallet request details',
+    );
+
+    if (decoded is Map<String, dynamic>) {
+      final rawData = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : (decoded['request'] is Map<String, dynamic>
+                ? decoded['request'] as Map<String, dynamic>
+                : decoded);
+      return AdminWalletRequestModel.fromJson(rawData);
+    }
+    throw Exception('Unexpected response format for wallet request details');
+  }
+
+  @override
+  Future<AdminWalletRequestModel?> verifyWalletRequest({
+    required String requestId,
+    required String status,
+    String? transactionId,
+    String? adminNote,
+    String? token,
+  }) async {
+    final uri = Uri.parse(ApiPath.adminVerifyWalletRequest(requestId));
+
+    final payload = <String, dynamic>{
+      'status': status.toLowerCase(),
+      if (transactionId != null && transactionId.trim().isNotEmpty)
+        'transactionId': transactionId.trim(),
+      if (adminNote != null && adminNote.trim().isNotEmpty)
+        'adminNote': adminNote.trim(),
+    };
+
+    final decoded = await _sendJsonRequest(
+      method: 'PATCH',
+      uri: uri,
+      body: payload,
+      token: token,
+      defaultErrorMessage: 'Failed to verify wallet request',
+    );
+
+    if (decoded is Map<String, dynamic>) {
+      final rawData = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : (decoded['request'] is Map<String, dynamic>
+                ? decoded['request'] as Map<String, dynamic>
+                : null);
+      if (rawData != null &&
+          (rawData.containsKey('id') || rawData.containsKey('status'))) {
+        return AdminWalletRequestModel.fromJson(rawData);
+      }
+    }
+    return null;
   }
 }
