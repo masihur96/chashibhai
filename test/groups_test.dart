@@ -10,6 +10,7 @@ import 'package:chashibhai/features/account/presentation/state/app_state_provide
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
 import 'package:chashibhai/features/group/data/models/create_group_request_model.dart';
 import 'package:chashibhai/features/group/data/models/join_group_request_model.dart';
+import 'package:chashibhai/features/group/data/models/update_group_request_model.dart';
 import 'package:chashibhai/features/group/domain/repositories/group_repository.dart';
 import 'package:chashibhai/features/group/domain/usecases/create_group_usecase.dart';
 import 'package:chashibhai/features/group/domain/usecases/get_group_by_id_usecase.dart';
@@ -213,6 +214,55 @@ class MockGroupRepository implements GroupRepository {
 
   String? lastConvertedGroupId;
   String? lastConvertedToken;
+  String? lastUpdatedGroupId;
+  UpdateGroupRequestModel? lastUpdateRequest;
+  String? lastDeletedGroupId;
+
+  @override
+  Future<BuyingGroup> updateGroup({
+    required String groupId,
+    required UpdateGroupRequestModel request,
+    String? token,
+  }) async {
+    lastUpdatedGroupId = groupId;
+    lastUpdateRequest = request;
+    final parsedStatus = GroupBuyStatus.values.firstWhere(
+      (s) => s.name == request.status.toLowerCase(),
+      orElse: () => GroupBuyStatus.open,
+    );
+    final updated = BuyingGroup(
+      id: groupId,
+      name: request.name,
+      productName: request.productName,
+      category: request.category,
+      targetQuantity: request.targetQuantity,
+      filledQuantity: 100,
+      pricePerKg: request.pricePerKg,
+      deliveryLocation: request.deliveryLocation,
+      createdBy: 'u_tester',
+      members: const [],
+      messages: const [],
+      expiryDate: request.expiryDate,
+      status: parsedStatus,
+      groupImage: request.groupImage,
+    );
+    final idx = openGroups.indexWhere((g) => g.id == groupId);
+    if (idx >= 0) openGroups[idx] = updated;
+    final myIdx = myGroups.indexWhere((g) => g.id == groupId);
+    if (myIdx >= 0) myGroups[myIdx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<bool> deleteGroup({
+    required String groupId,
+    String? token,
+  }) async {
+    lastDeletedGroupId = groupId;
+    openGroups.removeWhere((g) => g.id == groupId);
+    myGroups.removeWhere((g) => g.id == groupId);
+    return true;
+  }
 
   @override
   Future<Map<String, dynamic>> postDemandFromGroup({
@@ -297,6 +347,57 @@ void main() {
 
       expect(json['groupImage'], 'https://cdn.example.com/groups/potato-group.jpg');
       expect(json['group_image'], 'https://cdn.example.com/groups/potato-group.jpg');
+    });
+
+    test('UpdateGroupRequestModel outputs exact keys matching PATCH cURL specification', () {
+      final expiry = DateTime.utc(2026, 12, 1, 18, 0, 0);
+      final model = UpdateGroupRequestModel(
+        name: 'Dhaka Potato Bulk Buy',
+        productName: 'Potatoes (Diamant)',
+        category: 'vegetables',
+        targetQuantity: 1000,
+        pricePerKg: 25,
+        deliveryLocation: 'Mirpur-10, Dhaka',
+        expiryDate: expiry,
+        status: 'open',
+        groupImage: 'https://cdn.example.com/groups/potato-group.jpg',
+      );
+
+      final json = model.toJson();
+
+      expect(json['name'], 'Dhaka Potato Bulk Buy');
+      expect(json['productName'], 'Potatoes (Diamant)');
+      expect(json['product_name'], 'Potatoes (Diamant)');
+      expect(json['category'], 'vegetables');
+      expect(json['targetQuantity'], 1000);
+      expect(json['target_quantity'], 1000);
+      expect(json['pricePerKg'], 25);
+      expect(json['price_per_kg'], 25);
+      expect(json['deliveryLocation'], 'Mirpur-10, Dhaka');
+      expect(json['delivery_location'], 'Mirpur-10, Dhaka');
+      expect(json['expiryDate'], '2026-12-01T18:00:00.000Z');
+      expect(json['expiry_date'], '2026-12-01T18:00:00.000Z');
+      expect(json['status'], 'open');
+      expect(json['groupImage'], 'https://cdn.example.com/groups/potato-group.jpg');
+      expect(json['group_image'], 'https://cdn.example.com/groups/potato-group.jpg');
+    });
+
+    test('UpdateGroupRequestModel omits groupImage keys when not provided', () {
+      final expiry = DateTime.utc(2026, 12, 1, 18, 0, 0);
+      final model = UpdateGroupRequestModel(
+        name: 'Dhaka Potato Bulk Buy',
+        productName: 'Potatoes (Diamant)',
+        category: 'vegetables',
+        targetQuantity: 1000,
+        pricePerKg: 25,
+        deliveryLocation: 'Mirpur-10, Dhaka',
+        expiryDate: expiry,
+      );
+
+      final json = model.toJson();
+
+      expect(json.containsKey('groupImage'), false);
+      expect(json.containsKey('group_image'), false);
     });
 
     test('JoinGroupRequestModel outputs exact keys matching join cURL specification', () {
@@ -452,6 +553,56 @@ void main() {
       expect(urls, ['https://cdn.example.com/groups/uploaded-photo.jpg']);
       expect(fakeUploadService.lastItems?.length, 1);
       expect(fakeUploadService.lastToken, 'test-token');
+    });
+
+    test('updateGroup sends PATCH request with groupImage and updates state', () async {
+      final initial = BuyingGroup(
+        id: 'fddsf',
+        name: 'Old Group Name',
+        productName: 'Old Product',
+        category: 'vegetables',
+        targetQuantity: 500,
+        filledQuantity: 100,
+        pricePerKg: 20,
+        deliveryLocation: 'Uttara, Dhaka',
+        createdBy: 'u_tester',
+        members: [
+          GroupMember(
+            userId: 'u_tester',
+            name: 'Tester',
+            contributionQuantity: 100,
+          ),
+        ],
+        messages: const [],
+        expiryDate: DateTime.utc(2026, 12, 1, 18, 0, 0),
+      );
+      mockRepo.openGroups = [initial];
+      mockRepo.myGroups = [initial];
+      provider.setGroups([initial]);
+
+      final request = UpdateGroupRequestModel(
+        name: 'Dhaka Potato Bulk Buy',
+        productName: 'Potatoes (Diamant)',
+        category: 'vegetables',
+        targetQuantity: 1000,
+        pricePerKg: 25,
+        deliveryLocation: 'Mirpur-10, Dhaka',
+        expiryDate: DateTime.utc(2026, 12, 1, 18, 0, 0),
+        status: 'open',
+        groupImage: 'https://cdn.example.com/groups/potato-group.jpg',
+      );
+
+      final updated = await provider.updateGroup(
+        groupId: 'fddsf',
+        request: request,
+      );
+
+      expect(mockRepo.lastUpdatedGroupId, 'fddsf');
+      expect(mockRepo.lastUpdateRequest?.groupImage, 'https://cdn.example.com/groups/potato-group.jpg');
+      expect(updated.name, 'Dhaka Potato Bulk Buy');
+      expect(updated.groupImage, 'https://cdn.example.com/groups/potato-group.jpg');
+      expect(updated.members.length, 1);
+      expect(provider.getGroupById('fddsf')?.groupImage, 'https://cdn.example.com/groups/potato-group.jpg');
     });
 
     test('joinGroup calls repository and updates membership', () async {
@@ -907,6 +1058,146 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(mockRepo.lastConvertedGroupId, '66d1f893-cf97-4e66-97fa-54d2bcc69fac');
+    });
+
+    testWidgets('GroupsListScreen create group sheet fills cURL preset including groupImage and creates group', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      authProvider.setCurrentUser(
+        AppUser(
+          id: 'u_test_user',
+          name: 'Test User',
+          phone: '01407070311',
+          role: UserRole.buyer,
+          isVerified: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: groupProvider),
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider.value(value: appStateProvider),
+          ],
+          child: const MaterialApp(
+            home: GroupsListScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Create Group'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Group Image (Optional)'), findsOneWidget);
+      expect(find.text('Camera'), findsOneWidget);
+      expect(find.text('Gallery'), findsOneWidget);
+      expect(find.text('URL'), findsOneWidget);
+
+      await tester.tap(find.text('⚡ Fill Dhaka Potato Bulk Buy (cURL Sample)'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('https://cdn.example.com/groups/potato-group.jpg'),
+        findsOneWidget,
+      );
+
+      final submitBtn = find
+          .widgetWithText(ElevatedButton, 'Create Buying Group')
+          .last;
+      await tester.ensureVisible(submitBtn);
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      expect(mockRepo.lastCreateRequest?.name, 'Dhaka Potato Bulk Buy');
+      expect(
+        mockRepo.lastCreateRequest?.groupImage,
+        'https://cdn.example.com/groups/potato-group.jpg',
+      );
+    });
+
+    testWidgets('GroupDetailScreen update group dialog submits groupImage via PATCH', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final sampleGroup = BuyingGroup(
+        id: 'fddsf',
+        name: 'Dhaka Potato Bulk Buy',
+        productName: 'Potatoes (Diamant)',
+        category: 'vegetables',
+        targetQuantity: 1000,
+        filledQuantity: 100,
+        pricePerKg: 25,
+        deliveryLocation: 'Mirpur-10, Dhaka',
+        createdBy: 'u_test_user',
+        members: [
+          GroupMember(
+            userId: 'u_test_user',
+            name: 'Leader',
+            contributionQuantity: 100,
+          ),
+        ],
+        messages: [],
+        expiryDate: DateTime.utc(2026, 12, 1, 18, 0, 0),
+        groupImage: 'https://cdn.example.com/groups/potato-group.jpg',
+      );
+      mockRepo.openGroups = [sampleGroup];
+      mockRepo.myGroups = [sampleGroup];
+
+      authProvider.setCurrentUser(
+        AppUser(
+          id: 'u_test_user',
+          name: 'Test User',
+          phone: '01407070311',
+          role: UserRole.buyer,
+          isVerified: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: groupProvider),
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider.value(value: appStateProvider),
+          ],
+          child: const MaterialApp(
+            home: GroupDetailScreen(groupId: 'fddsf'),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Update Group'), findsOneWidget);
+      expect(find.text('Group Image (Optional)'), findsOneWidget);
+      expect(
+        find.text('https://cdn.example.com/groups/potato-group.jpg'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Update'));
+      await tester.pumpAndSettle();
+
+      expect(mockRepo.lastUpdatedGroupId, 'fddsf');
+      expect(
+        mockRepo.lastUpdateRequest?.groupImage,
+        'https://cdn.example.com/groups/potato-group.jpg',
+      );
+      expect(mockRepo.lastUpdateRequest?.status, 'open');
     });
   });
 }

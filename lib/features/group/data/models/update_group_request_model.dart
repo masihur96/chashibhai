@@ -7,6 +7,7 @@ class UpdateGroupRequestModel {
   final String deliveryLocation;
   final DateTime expiryDate;
   final String status;
+  final String? groupImage;
 
   const UpdateGroupRequestModel({
     required this.name,
@@ -17,6 +18,7 @@ class UpdateGroupRequestModel {
     required this.deliveryLocation,
     required this.expiryDate,
     this.status = 'open',
+    this.groupImage,
   });
 
   Map<String, dynamic> toJson() {
@@ -28,6 +30,7 @@ class UpdateGroupRequestModel {
     final priceNum = pricePerKg == pricePerKg.roundToDouble()
         ? pricePerKg.toInt()
         : pricePerKg;
+    final trimmedImage = groupImage?.trim();
 
     return {
       'name': name.trim(),
@@ -43,6 +46,10 @@ class UpdateGroupRequestModel {
       'expiryDate': expiryUtc,
       'expiry_date': expiryUtc,
       'status': status.toLowerCase().trim(),
+      if (trimmedImage != null && trimmedImage.isNotEmpty) ...{
+        'groupImage': trimmedImage,
+        'group_image': trimmedImage,
+      },
     };
   }
 }

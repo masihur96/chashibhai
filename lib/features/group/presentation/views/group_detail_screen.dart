@@ -15,6 +15,7 @@ import '../../data/datasources/group_remote_data_source.dart';
 import '../../data/models/join_group_request_model.dart';
 import '../../data/models/update_group_request_model.dart';
 import '../state/group_provider.dart';
+import '../widgets/group_image_picker_section.dart';
 
 class GroupDetailScreen extends StatefulWidget {
   final String groupId;
@@ -2039,341 +2040,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
     );
     if (!ok || !context.mounted) return;
 
-    final formKey = GlobalKey<FormState>();
-    final nameCtrl = TextEditingController(text: group.name);
-    final productNameCtrl = TextEditingController(text: group.productName);
-    final categoryCtrl = TextEditingController(
-      text: group.category.isNotEmpty ? group.category : 'vegetables',
-    );
-    final targetQtyCtrl = TextEditingController(
-      text: group.targetQuantity.toStringAsFixed(
-        group.targetQuantity.truncateToDouble() == group.targetQuantity ? 0 : 1,
-      ),
-    );
-    final pricePerKgCtrl = TextEditingController(
-      text: group.pricePerKg.toStringAsFixed(
-        group.pricePerKg.truncateToDouble() == group.pricePerKg ? 0 : 1,
-      ),
-    );
-    final locationCtrl = TextEditingController(text: group.deliveryLocation);
-
-    DateTime selectedExpiry = group.expiryDate.toLocal();
-    String selectedStatus = group.status.name;
-    bool isSubmitting = false;
-
     await showDialog<void>(
       context: context,
-      barrierDismissible: !isSubmitting,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            Future<void> pickExpiryDateTime() async {
-              final now = DateTime.now();
-              final initialDate = selectedExpiry.isBefore(now)
-                  ? now
-                  : selectedExpiry;
-              final date = await showDatePicker(
-                context: ctx,
-                initialDate: initialDate,
-                firstDate: DateTime(2024),
-                lastDate: DateTime(2035),
-              );
-              if (date == null || !ctx.mounted) return;
-              final time = await showTimePicker(
-                context: ctx,
-                initialTime: TimeOfDay.fromDateTime(selectedExpiry),
-              );
-              if (time == null) return;
-              setDialogState(() {
-                selectedExpiry = DateTime(
-                  date.year,
-                  date.month,
-                  date.day,
-                  time.hour,
-                  time.minute,
-                );
-              });
-            }
-
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: Text(
-                'Update Group',
-                style: GoogleFonts.outfit(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: SingleChildScrollView(
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextFormField(
-                          controller: nameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Group Name',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Enter group name'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: productNameCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Product Name',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Enter product name'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: categoryCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Category',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty)
-                                    ? 'Enter category'
-                                    : null,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: selectedStatus,
-                                decoration: const InputDecoration(
-                                  labelText: 'Status',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'open',
-                                    child: Text('Open'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'active',
-                                    child: Text('Active'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'fulfilled',
-                                    child: Text('Fulfilled'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'cancelled',
-                                    child: Text('Cancelled'),
-                                  ),
-                                ],
-                                onChanged: isSubmitting
-                                    ? null
-                                    : (val) {
-                                        if (val != null) {
-                                          setDialogState(
-                                            () => selectedStatus = val,
-                                          );
-                                        }
-                                      },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: targetQtyCtrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Target Qty (KG)',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                validator: (v) {
-                                  final parsed = double.tryParse(
-                                    v?.trim() ?? '',
-                                  );
-                                  if (parsed == null || parsed <= 0) {
-                                    return 'Invalid qty';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextFormField(
-                                controller: pricePerKgCtrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Price (৳/KG)',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                validator: (v) {
-                                  final parsed = double.tryParse(
-                                    v?.trim() ?? '',
-                                  );
-                                  if (parsed == null || parsed <= 0) {
-                                    return 'Invalid price';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: locationCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Delivery Location',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Enter delivery location'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        InkWell(
-                          onTap: isSubmitting ? null : pickExpiryDateTime,
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: 'Expiry Date',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                              suffixIcon: Icon(
-                                Icons.calendar_today_rounded,
-                                size: 18,
-                              ),
-                            ),
-                            child: Text(
-                              DateFormat(
-                                'yyyy-MM-dd HH:mm',
-                              ).format(selectedExpiry),
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSubmitting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2E7D32),
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: isSubmitting
-                      ? null
-                      : () async {
-                          if (!formKey.currentState!.validate()) return;
-                          setDialogState(() => isSubmitting = true);
-
-                          final messenger = ScaffoldMessenger.of(context);
-                          final groupProvider = context.read<GroupProvider>();
-
-                          try {
-                            final token = await _resolveUpdateDeleteToken();
-                            final request = UpdateGroupRequestModel(
-                              name: nameCtrl.text.trim(),
-                              productName: productNameCtrl.text.trim(),
-                              category: categoryCtrl.text.trim(),
-                              targetQuantity: double.parse(
-                                targetQtyCtrl.text.trim(),
-                              ),
-                              pricePerKg: double.parse(
-                                pricePerKgCtrl.text.trim(),
-                              ),
-                              deliveryLocation: locationCtrl.text.trim(),
-                              expiryDate: selectedExpiry,
-                              status: selectedStatus,
-                            );
-
-                            await groupProvider.updateGroup(
-                              groupId: group.id,
-                              request: request,
-                              token: token,
-                            );
-
-                            if (dialogContext.mounted) {
-                              Navigator.of(dialogContext).pop();
-                            }
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('Group updated successfully'),
-                                backgroundColor: Color(0xFF2E7D32),
-                              ),
-                            );
-                          } catch (e) {
-                            setDialogState(() => isSubmitting = false);
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  e.toString().replaceFirst('Exception: ', ''),
-                                ),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
-                          }
-                        },
-                  child: isSubmitting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Update'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _UpdateGroupDialog(
+        group: group,
+        resolveToken: _resolveUpdateDeleteToken,
+      ),
     );
-
-    nameCtrl.dispose();
-    productNameCtrl.dispose();
-    categoryCtrl.dispose();
-    targetQtyCtrl.dispose();
-    pricePerKgCtrl.dispose();
-    locationCtrl.dispose();
   }
 
   Future<void> _confirmDeleteGroup(
@@ -2470,6 +2143,360 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           },
         );
       },
+    );
+  }
+}
+
+class _UpdateGroupDialog extends StatefulWidget {
+  final BuyingGroup group;
+  final Future<String> Function() resolveToken;
+
+  const _UpdateGroupDialog({
+    required this.group,
+    required this.resolveToken,
+  });
+
+  @override
+  State<_UpdateGroupDialog> createState() => _UpdateGroupDialogState();
+}
+
+class _UpdateGroupDialogState extends State<_UpdateGroupDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _productNameCtrl;
+  late final TextEditingController _categoryCtrl;
+  late final TextEditingController _targetQtyCtrl;
+  late final TextEditingController _pricePerKgCtrl;
+  late final TextEditingController _locationCtrl;
+
+  late DateTime _selectedExpiry;
+  late String _selectedStatus;
+  late String _groupImageUrl;
+  bool _isUploadingImage = false;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final group = widget.group;
+    _nameCtrl = TextEditingController(text: group.name);
+    _productNameCtrl = TextEditingController(text: group.productName);
+    _categoryCtrl = TextEditingController(
+      text: group.category.isNotEmpty ? group.category : 'vegetables',
+    );
+    _targetQtyCtrl = TextEditingController(
+      text: group.targetQuantity.toStringAsFixed(
+        group.targetQuantity.truncateToDouble() == group.targetQuantity ? 0 : 1,
+      ),
+    );
+    _pricePerKgCtrl = TextEditingController(
+      text: group.pricePerKg.toStringAsFixed(
+        group.pricePerKg.truncateToDouble() == group.pricePerKg ? 0 : 1,
+      ),
+    );
+    _locationCtrl = TextEditingController(text: group.deliveryLocation);
+    _selectedExpiry = group.expiryDate.toLocal();
+    _selectedStatus = group.status.name;
+    _groupImageUrl = group.groupImage ?? '';
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _productNameCtrl.dispose();
+    _categoryCtrl.dispose();
+    _targetQtyCtrl.dispose();
+    _pricePerKgCtrl.dispose();
+    _locationCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickExpiryDateTime() async {
+    final now = DateTime.now();
+    final initialDate = _selectedExpiry.isBefore(now) ? now : _selectedExpiry;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(2024),
+      lastDate: DateTime(2035),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedExpiry),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _selectedExpiry = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  Future<void> _submitUpdate() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSubmitting = true);
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final groupProvider = context.read<GroupProvider>();
+
+    try {
+      final token = await widget.resolveToken();
+      final request = UpdateGroupRequestModel(
+        name: _nameCtrl.text.trim(),
+        productName: _productNameCtrl.text.trim(),
+        category: _categoryCtrl.text.trim(),
+        targetQuantity: double.parse(_targetQtyCtrl.text.trim()),
+        pricePerKg: double.parse(_pricePerKgCtrl.text.trim()),
+        deliveryLocation: _locationCtrl.text.trim(),
+        expiryDate: _selectedExpiry,
+        status: _selectedStatus,
+        groupImage: _groupImageUrl.trim().isNotEmpty
+            ? _groupImageUrl.trim()
+            : null,
+      );
+
+      await groupProvider.updateGroup(
+        groupId: widget.group.id,
+        request: request,
+        token: token,
+      );
+
+      if (mounted) {
+        navigator.pop();
+      }
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Group updated successfully'),
+          backgroundColor: Color(0xFF2E7D32),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _isSubmitting || _isUploadingImage;
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        'Update Group',
+        style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 18),
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  controller: _nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Group Name',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Enter group name'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _productNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Product Name',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Enter product name'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _categoryCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Enter category'
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _selectedStatus,
+                        decoration: const InputDecoration(
+                          labelText: 'Status',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'open', child: Text('Open')),
+                          DropdownMenuItem(
+                            value: 'active',
+                            child: Text('Active'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'fulfilled',
+                            child: Text('Fulfilled'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'cancelled',
+                            child: Text('Cancelled'),
+                          ),
+                        ],
+                        onChanged: _isSubmitting
+                            ? null
+                            : (val) {
+                                if (val != null) {
+                                  setState(() => _selectedStatus = val);
+                                }
+                              },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _targetQtyCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Target Qty (KG)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        validator: (v) {
+                          final parsed = double.tryParse(v?.trim() ?? '');
+                          if (parsed == null || parsed <= 0) {
+                            return 'Invalid qty';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _pricePerKgCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Price (৳/KG)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        validator: (v) {
+                          final parsed = double.tryParse(v?.trim() ?? '');
+                          if (parsed == null || parsed <= 0) {
+                            return 'Invalid price';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _locationCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Delivery Location',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Enter delivery location'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: _isSubmitting ? null : _pickExpiryDateTime,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Expiry Date',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                      suffixIcon: Icon(Icons.calendar_today_rounded, size: 18),
+                    ),
+                    child: Text(
+                      DateFormat('yyyy-MM-dd HH:mm').format(_selectedExpiry),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GroupImagePickerSection(
+                  imageUrl: _groupImageUrl,
+                  enabled: !_isSubmitting,
+                  resolveToken: widget.resolveToken,
+                  onImageUrlChanged: (url) {
+                    if (!mounted) return;
+                    setState(() => _groupImageUrl = url);
+                  },
+                  onUploadingChanged: (uploading) {
+                    if (!mounted) return;
+                    setState(() => _isUploadingImage = uploading);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF2E7D32),
+            foregroundColor: Colors.white,
+          ),
+          onPressed: busy ? null : _submitUpdate,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Update'),
+        ),
+      ],
     );
   }
 }

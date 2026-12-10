@@ -610,6 +610,13 @@ class GroupProvider extends ChangeNotifier {
         filledQuantity: updated.filledQuantity > 0
             ? updated.filledQuantity
             : existing?.filledQuantity,
+        groupImage: (updated.groupImage != null &&
+                updated.groupImage!.trim().isNotEmpty)
+            ? updated.groupImage
+            : (request.groupImage != null &&
+                    request.groupImage!.trim().isNotEmpty
+                ? request.groupImage
+                : existing?.groupImage),
       );
 
       final gIdx = _groups.indexWhere((g) => g.id == groupId);

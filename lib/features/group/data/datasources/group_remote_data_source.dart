@@ -1203,6 +1203,7 @@ class GroupRemoteDataSourceImpl implements GroupRemoteDataSource {
           messages: const [],
           expiryDate: request.expiryDate,
           status: parsedStatus,
+          groupImage: request.groupImage,
         );
       } else {
         final errorMsg = decodedJson is Map && decodedJson['error'] != null
