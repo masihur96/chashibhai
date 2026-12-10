@@ -8,6 +8,7 @@ import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../state/negotiation_provider.dart';
+import 'negotiation_details_screen.dart';
 
 class NegotiationsListScreen extends StatefulWidget {
   const NegotiationsListScreen({super.key});
@@ -37,8 +38,7 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchNegotiations() async {
-    if (!mounted) return;
+  Future<String> _resolveToken() async {
     final authProvider = context.read<AuthProvider>();
     String? token = authProvider.token;
     if (token == null || token.isEmpty) {
@@ -47,8 +47,14 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
       } catch (_) {}
     }
     if (token == null || token.isEmpty) {
-      token = _defaultCurlToken;
+      return _defaultCurlToken;
     }
+    return token;
+  }
+
+  Future<void> _fetchNegotiations() async {
+    if (!mounted) return;
+    final token = await _resolveToken();
 
     if (!mounted) return;
     final provider = context.read<NegotiationProvider>();
@@ -355,215 +361,287 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
   Widget _buildNegotiationCard(Negotiation neg, NumberFormat currencyFormat) {
     final statusColor = _getStatusColor(neg.status);
     final statusText = _getStatusLabel(neg.status);
+    final counterpartLabel = (neg.farmerName?.isNotEmpty == true)
+        ? neg.farmerName!
+        : (neg.buyerName?.isNotEmpty == true ? neg.buyerName! : 'Trade Partner');
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => NegotiationDetailsScreen(
+                negotiationId: neg.id,
+                initialNegotiation: neg,
+              ),
+            ),
+          );
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade200),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top row: Product image, Product name, Farmer, and Status badge
-            Row(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: SizedBox(
-                    width: 54,
-                    height: 54,
-                    child: ProductImageView(
-                      imageUrl: neg.productImageUrl ?? 'assets/images/potato.png',
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        neg.productName ?? 'Agricultural Supply',
-                        style: GoogleFonts.outfit(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                // Top row: Product image, Product name, Counterpart, and Status badge
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 54,
+                        height: 54,
+                        child: ProductImageView(
+                          imageUrl: neg.productImageUrl ?? '',
+                          fit: BoxFit.cover,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
-                      Row(
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.person_outline, size: 14, color: Colors.grey.shade600),
-                          const SizedBox(width: 4),
                           Text(
-                            neg.farmerName ?? 'Farmer Abdul',
+                            neg.productName ?? 'Agricultural Supply',
+                            style: GoogleFonts.outfit(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Icon(Icons.person_outline, size: 14, color: Colors.grey.shade600),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  counterpartLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade700,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        statusText,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // Price Breakdown Box
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8F9FA),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'YOUR OFFER',
                             style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade700,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey.shade600,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            neg.offerPrice != null
+                                ? currencyFormat.format(neg.offerPrice)
+                                : '৳-',
+                            style: GoogleFonts.outfit(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF2E7D32),
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    statusText,
-                    style: TextStyle(
-                      color: statusColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Price Breakdown Box
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8F9FA),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'YOUR OFFER',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey.shade600,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        neg.offerPrice != null
-                            ? currencyFormat.format(neg.offerPrice)
-                            : '৳-',
-                        style: GoogleFonts.outfit(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF2E7D32),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (neg.counterPrice != null) ...[
-                    const Icon(Icons.arrow_forward, size: 16, color: Colors.grey),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          'FARMER COUNTER',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue.shade800,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          currencyFormat.format(neg.counterPrice),
-                          style: GoogleFonts.outfit(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue.shade800,
-                          ),
+                      if (neg.counterPrice != null) ...[
+                        const Icon(Icons.arrow_forward, size: 16, color: Colors.grey),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              'COUNTER OFFER',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.blue.shade800,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              currencyFormat.format(neg.counterPrice),
+                              style: GoogleFonts.outfit(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.blue.shade800,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                    ],
+                  ),
+                ),
 
-            // Message / Note Preview (if available)
-            if (neg.message != null && neg.message!.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.chat_bubble_outline_rounded, size: 14, color: Colors.grey.shade600),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      neg.message!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontStyle: FontStyle.italic,
-                        color: Colors.grey.shade700,
+                // Message / Note Preview (if available)
+                if (neg.message != null && neg.message!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.chat_bubble_outline_rounded, size: 14, color: Colors.grey.shade600),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          neg.message!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontStyle: FontStyle.italic,
+                            color: Colors.grey.shade700,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
-              ),
-            ],
 
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 10),
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
 
-            // Footer: Timestamp & Action Buttons
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _formatDate(neg.createdAt ?? DateTime.now()),
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                // Footer: Timestamp & Action Buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _formatDate(neg.createdAt ?? DateTime.now()),
+                      style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                    ),
+                    Flexible(child: _buildActionButtons(neg)),
+                  ],
                 ),
-                _buildActionButtons(neg),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
+  Future<void> _acceptDeal(Negotiation neg) async {
+    try {
+      final token = await _resolveToken();
+      if (!mounted) return;
+      await context.read<NegotiationProvider>().acceptNegotiationDeal(
+            negotiationId: neg.id,
+            token: token,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Counter offer of ৳${(neg.counterPrice ?? neg.offerPrice ?? 0).toStringAsFixed(0)} accepted!',
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectDeal(Negotiation neg) async {
+    try {
+      final token = await _resolveToken();
+      if (!mounted) return;
+      await context.read<NegotiationProvider>().rejectNegotiationDeal(
+            negotiationId: neg.id,
+            token: token,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Offer declined.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
   Widget _buildActionButtons(Negotiation neg) {
-    final provider = context.read<NegotiationProvider>();
+    final isSubmitting = context.watch<NegotiationProvider>().isActionSubmitting;
 
     if (neg.status == NegotiationStatus.countered) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        alignment: WrapAlignment.end,
         children: [
           OutlinedButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Offer declined.')),
-              );
-              provider.rejectNegotiation(neg.id);
-            },
+            onPressed: isSubmitting ? null : () => _rejectDeal(neg),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               minimumSize: const Size(0, 32),
@@ -571,17 +649,8 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
             ),
             child: const Text('Decline', style: TextStyle(fontSize: 12)),
           ),
-          const SizedBox(width: 8),
           ElevatedButton(
-            onPressed: () {
-              provider.acceptCounterOffer(neg.id);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('🎉 Counter offer of ৳${neg.counterPrice?.toStringAsFixed(0)} accepted!'),
-                  backgroundColor: const Color(0xFF2E7D32),
-                ),
-              );
-            },
+            onPressed: isSubmitting ? null : () => _acceptDeal(neg),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2E7D32),
               foregroundColor: Colors.white,
@@ -595,12 +664,18 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
     } else if (neg.status == NegotiationStatus.accepted) {
       return ElevatedButton.icon(
         onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Proceeding to order fulfillment...')),
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => NegotiationDetailsScreen(
+                negotiationId: neg.id,
+                initialNegotiation: neg,
+              ),
+            ),
           );
         },
-        icon: const Icon(Icons.shopping_bag_outlined, size: 14),
-        label: const Text('Checkout', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+        icon: const Icon(Icons.visibility_outlined, size: 14),
+        label: const Text('Details', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF2E7D32),
           foregroundColor: Colors.white,
@@ -608,13 +683,47 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
           minimumSize: const Size(0, 32),
         ),
       );
+    } else if (neg.status == NegotiationStatus.pending) {
+      return Wrap(
+        spacing: 6,
+        alignment: WrapAlignment.end,
+        children: [
+          OutlinedButton(
+            onPressed: isSubmitting ? null : () => _rejectDeal(neg),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 32),
+              side: BorderSide(color: Colors.grey.shade400),
+            ),
+            child: const Text('Cancel', style: TextStyle(fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => NegotiationDetailsScreen(
+                    negotiationId: neg.id,
+                    initialNegotiation: neg,
+                  ),
+                ),
+              );
+            },
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              minimumSize: const Size(0, 32),
+            ),
+            child: const Text('Details', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      );
     } else {
       return Text(
-        'Waiting for response',
+        'Declined',
         style: TextStyle(
           fontSize: 11,
           fontStyle: FontStyle.italic,
-          color: Colors.grey.shade600,
+          color: Colors.red.shade400,
         ),
       );
     }

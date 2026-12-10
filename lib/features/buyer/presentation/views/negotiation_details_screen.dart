@@ -1,0 +1,740 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/product_image_view.dart';
+import '../../../../core/utils/storage_service.dart';
+import '../../../auth/presentation/state/auth_provider.dart';
+import '../state/negotiation_provider.dart';
+
+class NegotiationDetailsScreen extends StatefulWidget {
+  final String negotiationId;
+  final Negotiation? initialNegotiation;
+
+  const NegotiationDetailsScreen({
+    super.key,
+    required this.negotiationId,
+    this.initialNegotiation,
+  });
+
+  @override
+  State<NegotiationDetailsScreen> createState() =>
+      _NegotiationDetailsScreenState();
+}
+
+class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadDetails();
+    });
+  }
+
+  Future<String?> _resolveToken() async {
+    String? token;
+    try {
+      token = context.read<AuthProvider>().token;
+    } catch (_) {}
+    if (token == null || token.isEmpty) {
+      try {
+        token = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    return token;
+  }
+
+  Future<void> _loadDetails() async {
+    if (!mounted) return;
+    final token = await _resolveToken();
+    if (!mounted) return;
+    await context.read<NegotiationProvider>().fetchNegotiationById(
+          negotiationId: widget.negotiationId,
+          token: token,
+        );
+  }
+
+  Negotiation? _resolveDisplayedNegotiation(NegotiationProvider provider) {
+    final selected = provider.selectedNegotiation;
+    if (selected != null && selected.id == widget.negotiationId) {
+      return selected;
+    }
+    for (final item in provider.negotiations) {
+      if (item.id == widget.negotiationId) return item;
+    }
+    return widget.initialNegotiation;
+  }
+
+  String _formatAmount(double? amount) {
+    if (amount == null) return '৳-';
+    return amount % 1 == 0
+        ? '৳${amount.toStringAsFixed(0)}'
+        : '৳${amount.toStringAsFixed(2)}';
+  }
+
+  Future<void> _handleAccept(Negotiation neg) async {
+    try {
+      final token = await _resolveToken();
+      if (!mounted) return;
+      await context.read<NegotiationProvider>().acceptNegotiationDeal(
+            negotiationId: neg.id,
+            token: token,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Negotiation accepted!'),
+          backgroundColor: Color(0xFF2E7D32),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleReject(Negotiation neg) async {
+    try {
+      final token = await _resolveToken();
+      if (!mounted) return;
+      await context.read<NegotiationProvider>().rejectNegotiationDeal(
+            negotiationId: neg.id,
+            token: token,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Negotiation rejected.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showCounterOfferSheet(Negotiation neg) async {
+    final initialVal = neg.counterPrice ?? neg.offerPrice;
+    final amountController = TextEditingController(
+      text: initialVal != null
+          ? (initialVal % 1 == 0
+              ? initialVal.toStringAsFixed(0)
+              : initialVal.toStringAsFixed(2))
+          : '',
+    );
+    final noteController = TextEditingController();
+    bool submitting = false;
+    String? localError;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+            top: 24,
+            left: 20,
+            right: 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Submit Counter Offer',
+                    style: GoogleFonts.outfit(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed:
+                        submitting ? null : () => Navigator.pop(sheetCtx),
+                  ),
+                ],
+              ),
+              if (localError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  localError!,
+                  style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: amountController,
+                enabled: !submitting,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  prefixText: '৳ ',
+                  labelText: 'Offer Amount',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteController,
+                enabled: !submitting,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: 'Note (Optional)',
+                  hintText: 'e.g., Best price I can do is 44.50 BDT.',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          final parsed = double.tryParse(
+                            amountController.text.trim(),
+                          );
+                          if (parsed == null || parsed <= 0) {
+                            setSheetState(
+                              () => localError =
+                                  'Please enter a valid offer amount.',
+                            );
+                            return;
+                          }
+                          setSheetState(() {
+                            submitting = true;
+                            localError = null;
+                          });
+                          try {
+                            final token = await _resolveToken();
+                            if (!mounted) return;
+                            await context
+                                .read<NegotiationProvider>()
+                                .submitOffer(
+                                  negotiationId: neg.id,
+                                  amount: parsed,
+                                  note: noteController.text.trim(),
+                                  token: token,
+                                );
+                            await _loadDetails();
+                            if (!sheetCtx.mounted) return;
+                            Navigator.pop(sheetCtx);
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Counter offer of ${_formatAmount(parsed)} submitted!',
+                                ),
+                                backgroundColor: const Color(0xFF2E7D32),
+                              ),
+                            );
+                          } catch (e) {
+                            if (!sheetCtx.mounted) return;
+                            setSheetState(() {
+                              submitting = false;
+                              localError = e
+                                  .toString()
+                                  .replaceFirst('Exception: ', '');
+                            });
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2E7D32),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: submitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Submit Offer',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<NegotiationProvider>();
+    final negotiation = _resolveDisplayedNegotiation(provider);
+    final isLoading = provider.isDetailLoading;
+    final error = provider.detailError;
+    final isSubmitting = provider.isActionSubmitting;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8F9FA),
+      appBar: AppBar(
+        title: Text(
+          'Negotiation Details',
+          style: GoogleFonts.outfit(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        backgroundColor: const Color(0xFF2E7D32),
+        iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: isLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.refresh, color: Colors.white),
+            onPressed: isLoading ? null : _loadDetails,
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _loadDetails,
+        color: const Color(0xFF2E7D32),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _buildEndpointPill(),
+            const SizedBox(height: 14),
+            if (error != null && negotiation == null)
+              _buildErrorCard(error)
+            else if (isLoading && negotiation == null)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+                ),
+              )
+            else if (negotiation != null) ...[
+              if (error != null) ...[
+                _buildErrorCard(error),
+                const SizedBox(height: 12),
+              ],
+              _buildOverviewCard(negotiation),
+              const SizedBox(height: 16),
+              _buildOfferHistorySection(negotiation),
+              const SizedBox(height: 90),
+            ],
+          ],
+        ),
+      ),
+      bottomNavigationBar: negotiation != null &&
+              (negotiation.status == NegotiationStatus.pending ||
+                  negotiation.status == NegotiationStatus.countered)
+          ? SafeArea(
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 10,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed:
+                            isSubmitting ? null : () => _handleReject(negotiation),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red.shade700,
+                          side: BorderSide(color: Colors.red.shade300),
+                          minimumSize: const Size(0, 46),
+                        ),
+                        child: const Text('Reject'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isSubmitting
+                            ? null
+                            : () => _showCounterOfferSheet(negotiation),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.blue.shade700,
+                          side: BorderSide(color: Colors.blue.shade300),
+                          minimumSize: const Size(0, 46),
+                        ),
+                        child: const Text('Counter'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed:
+                            isSubmitting ? null : () => _handleAccept(negotiation),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2E7D32),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 46),
+                        ),
+                        child: isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Accept'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildEndpointPill() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2E7D32),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: const Text(
+              'GET',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 10,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '/api/v1/negotiations/${widget.negotiationId}',
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverviewCard(Negotiation neg) {
+    final statusColor = _statusColor(neg.status);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: ProductImageView(
+                  imageUrl: neg.productImageUrl ?? '',
+                  width: 56,
+                  height: 56,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      neg.productName ?? 'Negotiation #${neg.id}',
+                      style: GoogleFonts.outfit(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (neg.farmerName != null && neg.farmerName!.isNotEmpty)
+                      Text(
+                        'Farmer: ${neg.farmerName}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                    if (neg.buyerName != null && neg.buyerName!.isNotEmpty)
+                      Text(
+                        'Buyer: ${neg.buyerName}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  neg.status.name.toUpperCase(),
+                  style: TextStyle(
+                    color: statusColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8F9FA),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _priceColumn(
+                  'INITIAL / OFFER',
+                  _formatAmount(neg.offerPrice ?? neg.initialAmount),
+                  const Color(0xFF2E7D32),
+                ),
+                if (neg.counterPrice != null)
+                  _priceColumn(
+                    'COUNTER OFFER',
+                    _formatAmount(neg.counterPrice),
+                    Colors.blue.shade800,
+                    alignEnd: true,
+                  ),
+              ],
+            ),
+          ),
+          if (neg.message != null && neg.message!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              neg.message!,
+              style: TextStyle(
+                color: Colors.grey.shade800,
+                fontSize: 13.5,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _priceColumn(
+    String label,
+    String value,
+    Color color, {
+    bool alignEnd = false,
+  }) {
+    return Column(
+      crossAxisAlignment:
+          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            color: Colors.grey.shade600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: GoogleFonts.outfit(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOfferHistorySection(Negotiation neg) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Offer History',
+          style: GoogleFonts.outfit(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        if (neg.offers.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Text(
+              'No counter offers recorded yet.',
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+            ),
+          )
+        else
+          ...neg.offers.map(
+            (offer) => Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        offer.senderName?.isNotEmpty == true
+                            ? offer.senderName!
+                            : (offer.senderRole?.isNotEmpty == true
+                                ? offer.senderRole!.toUpperCase()
+                                : 'Participant'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      Text(
+                        _formatAmount(offer.amount),
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF2E7D32),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (offer.note != null && offer.note!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      offer.note!,
+                      style: TextStyle(
+                        color: Colors.grey.shade700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    DateFormat('dd MMM yyyy, hh:mm a').format(offer.createdAt),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildErrorCard(String error) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              error,
+              style: TextStyle(color: Colors.red.shade900, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _statusColor(NegotiationStatus status) {
+    switch (status) {
+      case NegotiationStatus.pending:
+        return const Color(0xFFFFA000);
+      case NegotiationStatus.countered:
+        return const Color(0xFF1976D2);
+      case NegotiationStatus.accepted:
+        return const Color(0xFF2E7D32);
+      case NegotiationStatus.rejected:
+        return const Color(0xFFD32F2F);
+    }
+  }
+}

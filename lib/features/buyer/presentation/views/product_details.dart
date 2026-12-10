@@ -10,8 +10,11 @@ import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../data/models/create_negotiation_request_model.dart';
 import '../state/demand_provider.dart';
+import '../state/negotiation_provider.dart';
 import '../state/product_provider.dart';
+import 'negotiation_details_screen.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   final Product product;
@@ -1084,7 +1087,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
       child: Row(
         children: [
-          if (widget.product.tradeType != TradeType.auction)
+          if (_product.tradeType != TradeType.auction)
             Expanded(
               child: OutlinedButton(
                 onPressed: () => _showNegotiationSheet(context),
@@ -1095,9 +1098,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 child: const Text('Negotiate'),
               ),
             ),
-          if (widget.product.tradeType == TradeType.both)
+          if (_product.tradeType == TradeType.both)
             const SizedBox(width: 16),
-          if (widget.product.tradeType != TradeType.negotiation)
+          if (_product.tradeType != TradeType.negotiation)
             Expanded(
               flex: 2,
               child: ElevatedButton(
@@ -1380,68 +1383,216 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
     if (!ok || !context.mounted) return;
 
+    final product = _product;
+    final defaultPrice = product.minimumPrice > 0
+        ? (product.minimumPrice % 1 == 0
+            ? product.minimumPrice.toStringAsFixed(0)
+            : product.minimumPrice.toStringAsFixed(2))
+        : '';
+    final amountController = TextEditingController(text: defaultPrice);
+    final noteController = TextEditingController();
+    bool isSubmitting = false;
+    String? localError;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          top: 20,
-          left: 20,
-          right: 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Direct Negotiation',
-              style: GoogleFonts.outfit(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (bottomSheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+              top: 24,
+              left: 20,
+              right: 20,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Farmer\'s asking price: ৳${widget.product.minimumPrice}',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Direct Negotiation',
+                      style: GoogleFonts.outfit(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => Navigator.pop(bottomSheetContext),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${product.productName} • Farmer asking: ৳${product.minimumPrice.toStringAsFixed(0)} / ${product.unit}',
+                  style: TextStyle(
+                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+                if (localError != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.red.shade200),
+                    ),
+                    child: Text(
+                      localError!,
+                      style: TextStyle(color: Colors.red.shade800, fontSize: 12),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: amountController,
+                  enabled: !isSubmitting,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: '৳ ',
+                    labelText: 'Your Offer (per ${product.unit})',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: noteController,
+                  enabled: !isSubmitting,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Note (Optional)',
+                    hintText:
+                        'e.g., Interested in buying in bulk for ${defaultPrice.isNotEmpty ? defaultPrice : '42'} taka/${product.unit.toLowerCase()}.',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            final parsedAmount = double.tryParse(
+                              amountController.text.trim(),
+                            );
+                            if (parsedAmount == null || parsedAmount <= 0) {
+                              setSheetState(
+                                () => localError =
+                                    'Please enter a valid offer amount.',
+                              );
+                              return;
+                            }
+
+                            setSheetState(() {
+                              isSubmitting = true;
+                              localError = null;
+                            });
+
+                            try {
+                              final authProvider = context.read<AuthProvider>();
+                              final negotiationProvider =
+                                  context.read<NegotiationProvider>();
+                              final token = await _resolveToken();
+
+                              final request = CreateNegotiationRequestModel(
+                                productId: product.id,
+                                farmerId: product.farmerId,
+                                buyerId: authProvider.currentUser?.id,
+                                amount: parsedAmount,
+                                note: noteController.text.trim(),
+                              );
+
+                              final created = await negotiationProvider
+                                  .createNegotiation(
+                                    request: request,
+                                    token: token,
+                                  );
+
+                              if (!bottomSheetContext.mounted) return;
+                              Navigator.pop(bottomSheetContext);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Negotiation started at ৳${parsedAmount.toStringAsFixed(parsedAmount % 1 == 0 ? 0 : 2)}!',
+                                  ),
+                                  backgroundColor: Colors.green.shade800,
+                                  action: SnackBarAction(
+                                    label: 'View',
+                                    textColor: Colors.white,
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              NegotiationDetailsScreen(
+                                                negotiationId: created.id,
+                                                initialNegotiation: created,
+                                              ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              );
+                            } catch (e) {
+                              if (!bottomSheetContext.mounted) return;
+                              setSheetState(() {
+                                isSubmitting = false;
+                                localError = e
+                                    .toString()
+                                    .replaceFirst('Exception: ', '');
+                              });
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2E7D32),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: isSubmitting
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Send Offer',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
-            const SizedBox(height: 20),
-            const TextField(
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                prefixText: '৳ ',
-                labelText: 'Your Offer',
-              ),
-            ),
-            const SizedBox(height: 20),
-            const TextField(
-              maxLines: 3,
-              decoration: InputDecoration(
-                labelText: 'Message (Optional)',
-                hintText: 'e.g., I need 500KG for my restaurant chain.',
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Negotiation offer sent!')),
-                  );
-                },
-                child: const Text('Send Offer'),
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

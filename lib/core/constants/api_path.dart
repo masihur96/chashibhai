@@ -60,7 +60,14 @@ class ApiPath {
   // Negotiations
   static String get negotiations => '$baseUrl/negotiations';
   static String get myNegotiations => '$baseUrl/negotiations/my';
-  static String negotiationById(String id) => '$baseUrl/negotiations/$id';
+  static String negotiationById(String id) =>
+      '$baseUrl/negotiations/${Uri.encodeComponent(id)}';
+  static String negotiationOffer(String id) =>
+      '$baseUrl/negotiations/${Uri.encodeComponent(id)}/offer';
+  static String acceptNegotiation(String id) =>
+      '$baseUrl/negotiations/${Uri.encodeComponent(id)}/accept';
+  static String rejectNegotiation(String id) =>
+      '$baseUrl/negotiations/${Uri.encodeComponent(id)}/reject';
 
   // Groups
   static String get groups => '$baseUrl/groups';

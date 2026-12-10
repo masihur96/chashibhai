@@ -1,19 +1,153 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:chashibhai/core/models/models.dart';
+import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
+import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
+import 'package:chashibhai/features/buyer/data/datasources/buyer_remote_data_source.dart';
+import 'package:chashibhai/features/buyer/data/models/create_negotiation_request_model.dart';
+import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
+import 'package:chashibhai/features/buyer/domain/usecases/get_my_negotiations_usecase.dart';
+import 'package:chashibhai/features/buyer/presentation/state/demand_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/state/negotiation_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/state/product_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/views/negotiation_details_screen.dart';
+import 'package:chashibhai/features/buyer/presentation/views/negotiations_list_screen.dart';
+import 'package:chashibhai/features/buyer/presentation/views/product_details.dart';
+import 'package:chashibhai/features/farmer/domain/repositories/farmer_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:chashibhai/core/models/models.dart';
-import 'package:chashibhai/core/services/upload_service.dart';
-import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
-import 'package:chashibhai/features/buyer/data/models/create_demand_request_model.dart';
-import 'package:chashibhai/features/buyer/data/models/create_bid_request_model.dart';
-import 'package:chashibhai/features/buyer/data/models/create_demand_offer_request_model.dart';
-import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
-import 'package:chashibhai/features/buyer/domain/usecases/get_my_negotiations_usecase.dart';
-import 'package:chashibhai/features/buyer/presentation/state/negotiation_provider.dart';
-import 'package:chashibhai/features/buyer/presentation/views/negotiations_list_screen.dart';
 
-class TestNegotiationsMockRepository implements BuyerRepository {
+class _MockNegotiationHttpHeaders implements HttpHeaders {
+  final Map<String, String> storage;
+  _MockNegotiationHttpHeaders(this.storage);
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    storage[name.toLowerCase()] = value.toString();
+  }
+
+  @override
+  int contentLength = 0;
+
+  Encoding encoding = utf8;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockNegotiationHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  @override
+  final int statusCode;
+  final String responseBody;
+
+  _MockNegotiationHttpClientResponse(this.statusCode, this.responseBody);
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return Stream.value(utf8.encode(responseBody)).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  int contentLength = 0;
+
+  Encoding encoding = utf8;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockNegotiationHttpClientRequest implements HttpClientRequest {
+  final _MockNegotiationHttpClient parent;
+
+  _MockNegotiationHttpClientRequest(this.parent);
+
+  @override
+  HttpHeaders get headers => _MockNegotiationHttpHeaders(parent.lastHeaders);
+
+  @override
+  void add(List<int> data) {
+    parent.lastBody = utf8.decode(data, allowMalformed: true);
+  }
+
+  @override
+  void write(Object? obj) {
+    if (obj != null) {
+      parent.lastBody = obj.toString();
+    }
+  }
+
+  @override
+  Future<HttpClientResponse> close() async {
+    return _MockNegotiationHttpClientResponse(
+      parent.statusCodeToReturn,
+      parent.responseBodyToReturn,
+    );
+  }
+
+  @override
+  int contentLength = 0;
+
+  @override
+  Encoding encoding = utf8;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockNegotiationHttpClient implements HttpClient {
+  String? lastMethod;
+  Uri? lastUri;
+  String? lastBody;
+  final Map<String, String> lastHeaders = {};
+  int statusCodeToReturn = 200;
+  String responseBodyToReturn = '{}';
+
+  @override
+  Duration? connectionTimeout;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #openUrl) {
+      lastMethod = invocation.positionalArguments[0] as String;
+      lastUri = invocation.positionalArguments[1] as Uri;
+      lastBody = null;
+      lastHeaders.clear();
+      return Future.value(_MockNegotiationHttpClientRequest(this));
+    }
+    if (invocation.memberName == #getUrl) {
+      lastMethod = 'GET';
+      lastUri = invocation.positionalArguments[0] as Uri;
+      lastBody = null;
+      lastHeaders.clear();
+      return Future.value(_MockNegotiationHttpClientRequest(this));
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
+class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
   String? lastToken;
+  CreateNegotiationRequestModel? lastCreateRequest;
+  String? lastDetailId;
+  String? lastOfferNegotiationId;
+  double? lastOfferAmount;
+  String? lastOfferNote;
+  String? lastAcceptedId;
+  String? lastRejectedId;
 
   final List<Negotiation> mockList = [
     Negotiation(
@@ -26,9 +160,22 @@ class TestNegotiationsMockRepository implements BuyerRepository {
       buyerId: '395e2439-099f-41da-a739-019f5a08e504',
       buyerName: 'Masihur Rahman',
       offerPrice: 72.0,
+      initialAmount: 72.0,
       counterPrice: 75.0,
       status: NegotiationStatus.countered,
       message: 'Can we settle on ৳72 for 150 KG?',
+      offers: [
+        NegotiationOffer(
+          id: 'off_1',
+          negotiationId: 'neg_test_01',
+          senderId: 'f1',
+          senderName: 'Farmer Abdul',
+          senderRole: 'farmer',
+          amount: 75.0,
+          note: 'Can do 75 BDT/kg.',
+          createdAt: DateTime(2026, 12, 10, 10, 0),
+        ),
+      ],
       createdAt: DateTime.now().subtract(const Duration(hours: 2)),
     ),
     Negotiation(
@@ -55,73 +202,285 @@ class TestNegotiationsMockRepository implements BuyerRepository {
   }
 
   @override
-  Future<List<Bid>> getBidsByProductId({required String productId, String? token}) async => [];
-
-  @override
-  Future<List<Bid>> getMyBids({String? token}) async => [];
-
-  @override
-  Future<Bid> createBid({required CreateBidRequestModel request, String? token}) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<DemandPost> createDemand({required CreateDemandRequestModel request, String? token}) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<List<Product>> getAvailableProducts({int page = 1, int limit = 20, String? category, String? search, String? token}) async => [];
-
-  @override
-  Future<List<DemandPost>> getMyDemands({int page = 1, int limit = 10, String? search, String? productName, double? minPrice, double? maxPrice, String? tradeType, String? status, String? token}) async => [];
-
-  @override
-  Future<List<DemandPost>> getDemands({int? page, int? limit, String? tradeType, String? status, String? search, String? token}) async => [];
-
-  @override
-  Future<DemandOffer> submitDemandOffer({
-    required String demandId,
-    required CreateDemandOfferRequestModel request,
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
     String? token,
   }) async {
-    return DemandOffer(
-      id: 'mock_neg_offer',
-      demandId: demandId,
-      farmerId: 'farmer_1',
-      offerPrice: request.offerPrice,
-      note: request.note,
+    lastCreateRequest = request;
+    lastToken = token;
+    return Negotiation(
+      id: 'neg_created_01',
+      productId: request.productId ?? '',
+      demandId: request.demandId,
+      buyerId: request.buyerId ?? 'buyer_1',
+      farmerId: request.farmerId ?? 'farmer_1',
+      status: NegotiationStatus.pending,
+      offerPrice: request.amount,
+      initialAmount: request.amount,
+      productName: 'Shalgom',
+      farmerName: 'Karim kaka',
+      message: request.note,
       createdAt: DateTime.now(),
     );
   }
 
   @override
-  Future<Product?> getProductById({required String id, String? token}) async => null;
+  Future<Negotiation> getNegotiationById({
+    required String negotiationId,
+    String? token,
+  }) async {
+    lastDetailId = negotiationId;
+    lastToken = token;
+    return mockList.firstWhere(
+      (n) => n.id == negotiationId,
+      orElse: () => mockList.first,
+    );
+  }
 
   @override
-  Future<List<String>> uploadImages({required List<UploadFileItem> files, String? token}) async => [];
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    String? note,
+    String? token,
+  }) async {
+    lastOfferNegotiationId = negotiationId;
+    lastOfferAmount = amount;
+    lastOfferNote = note;
+    lastToken = token;
+    final current = mockList.firstWhere(
+      (n) => n.id == negotiationId,
+      orElse: () => mockList.first,
+    );
+    return current.copyWith(
+      status: NegotiationStatus.countered,
+      counterPrice: amount,
+      message: note ?? current.message,
+      offers: [
+        ...current.offers,
+        NegotiationOffer(
+          id: 'off_new',
+          negotiationId: negotiationId,
+          senderId: current.buyerId,
+          senderName: 'Buyer',
+          senderRole: 'buyer',
+          amount: amount,
+          note: note,
+          createdAt: DateTime.now(),
+        ),
+      ],
+    );
+  }
 
   @override
-  Future<List<DemandOffer>> getDemandOffers({
-    required String demandId,
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    lastAcceptedId = negotiationId;
+    lastToken = token;
+    final current = mockList.firstWhere(
+      (n) => n.id == negotiationId,
+      orElse: () => mockList.first,
+    );
+    return current.copyWith(status: NegotiationStatus.accepted);
+  }
+
+  @override
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    lastRejectedId = negotiationId;
+    lastToken = token;
+    final current = mockList.firstWhere(
+      (n) => n.id == negotiationId,
+      orElse: () => mockList.first,
+    );
+    return current.copyWith(status: NegotiationStatus.rejected);
+  }
+
+  @override
+  Future<List<Bid>> getBidsByProductId({
+    required String productId,
     String? token,
   }) async => [];
+}
+
+class _FakeFarmerRepo extends Fake implements FarmerRepository {}
+
+class _FakeBuyerAuthProvider extends AuthProvider {
+  @override
+  bool get isAuthenticated => true;
 
   @override
-  Future<DemandPost> getDemandById({
-    required String demandId,
-    String? token,
-  }) async => throw UnimplementedError();
+  UserRole get userRole => UserRole.buyer;
 
   @override
-  Future<AcceptDemandOfferResult> acceptDemandOffer({
-    required String demandId,
-    required String offerId,
-    String? token,
-  }) async => throw UnimplementedError();
+  String? get token => 'test_token';
+
+  @override
+  AppUser? get currentUser => AppUser(
+    id: 'a149b5fa-14f7-4180-a612-8178cbe7754f',
+    name: 'Test Buyer',
+    role: UserRole.buyer,
+    phone: '+8801407070311',
+  );
 }
 
 void main() {
+  group('Negotiation Request & RemoteDataSource cURL Tests', () {
+    test('CreateNegotiationRequestModel serializes exact curl dual-case payload', () {
+      const model = CreateNegotiationRequestModel(
+        productId: 'c194b6fa-14f7-4180-a612-8178cbe7754f',
+        demandId: 'd294b6fa-14f7-4180-a612-8178cbe7754f',
+        farmerId: 'b149b5fa-14f7-4180-a612-8178cbe7754f',
+        buyerId: 'a149b5fa-14f7-4180-a612-8178cbe7754f',
+        amount: 42,
+        note: 'Interested in buying in bulk for 42 taka/kg.',
+      );
+
+      final json = model.toJson();
+      expect(json['productId'], 'c194b6fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['product_id'], 'c194b6fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['demandId'], 'd294b6fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['demand_id'], 'd294b6fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['farmerId'], 'b149b5fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['farmer_id'], 'b149b5fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['buyerId'], 'a149b5fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['buyer_id'], 'a149b5fa-14f7-4180-a612-8178cbe7754f');
+      expect(json['amount'], 42);
+      expect(json['initialAmount'], 42);
+      expect(json['initial_amount'], 42);
+      expect(json['note'], 'Interested in buying in bulk for 42 taka/kg.');
+    });
+
+    test('BuyerRemoteDataSourceImpl calls exact negotiation cURL endpoints and payloads', () async {
+      final mockClient = _MockNegotiationHttpClient();
+      final dataSource = BuyerRemoteDataSourceImpl(client: mockClient);
+
+      // 1. POST /api/v1/negotiations
+      mockClient.statusCodeToReturn = 201;
+      mockClient.responseBodyToReturn = jsonEncode({
+        'success': true,
+        'data': {
+          'id': 'neg_123',
+          'productId': 'c194b6fa-14f7-4180-a612-8178cbe7754f',
+          'farmerId': 'b149b5fa-14f7-4180-a612-8178cbe7754f',
+          'buyerId': 'a149b5fa-14f7-4180-a612-8178cbe7754f',
+          'amount': 42,
+          'initialAmount': 42,
+          'status': 'pending',
+          'note': 'Interested in buying in bulk for 42 taka/kg.',
+        },
+      });
+
+      final created = await dataSource.createNegotiation(
+        request: const CreateNegotiationRequestModel(
+          productId: 'c194b6fa-14f7-4180-a612-8178cbe7754f',
+          farmerId: 'b149b5fa-14f7-4180-a612-8178cbe7754f',
+          buyerId: 'a149b5fa-14f7-4180-a612-8178cbe7754f',
+          amount: 42,
+          note: 'Interested in buying in bulk for 42 taka/kg.',
+        ),
+        token: 'tok_1',
+      );
+      expect(mockClient.lastMethod, 'POST');
+      expect(mockClient.lastUri.toString(), endsWith('/api/v1/negotiations'));
+      expect(created.id, 'neg_123');
+      expect(created.offerPrice, 42.0);
+      final createBody = jsonDecode(mockClient.lastBody!) as Map<String, dynamic>;
+      expect(createBody['initialAmount'], 42);
+      expect(createBody['initial_amount'], 42);
+
+      // 2. GET /api/v1/negotiations/{id}
+      mockClient.statusCodeToReturn = 200;
+      mockClient.responseBodyToReturn = jsonEncode({
+        'success': true,
+        'data': {
+          'id': 'sdffsf',
+          'productId': 'p1',
+          'farmerId': 'f1',
+          'buyerId': 'b1',
+          'status': 'countered',
+          'offerPrice': 42,
+          'counterPrice': 44.5,
+          'offers': [
+            {
+              'id': 'off_1',
+              'negotiationId': 'sdffsf',
+              'senderId': 'f1',
+              'amount': 44.5,
+              'note': 'Best price I can do is 44.50 BDT.',
+              'createdAt': '2026-12-10T10:00:00.000Z',
+            },
+          ],
+        },
+      });
+      final detail = await dataSource.getNegotiationById(
+        negotiationId: 'sdffsf',
+        token: 'tok_1',
+      );
+      expect(mockClient.lastMethod, 'GET');
+      expect(
+        mockClient.lastUri.toString(),
+        endsWith('/api/v1/negotiations/sdffsf'),
+      );
+      expect(detail.offers.length, 1);
+      expect(detail.offers.first.amount, 44.5);
+
+      // 3. POST /api/v1/negotiations/{id}/offer
+      mockClient.statusCodeToReturn = 200;
+      final offered = await dataSource.submitNegotiationOffer(
+        negotiationId: 'fdsfsfs',
+        amount: 44.5,
+        note: 'Best price I can do is 44.50 BDT.',
+        token: 'tok_1',
+      );
+      expect(mockClient.lastMethod, 'POST');
+      expect(
+        mockClient.lastUri.toString(),
+        endsWith('/api/v1/negotiations/fdsfsfs/offer'),
+      );
+      final offerBody = jsonDecode(mockClient.lastBody!) as Map<String, dynamic>;
+      expect(offerBody['amount'], 44.5);
+      expect(offerBody['note'], 'Best price I can do is 44.50 BDT.');
+      expect(offered.status, NegotiationStatus.countered);
+
+      // 4. PATCH /api/v1/negotiations/{id}/accept
+      mockClient.responseBodyToReturn = jsonEncode({
+        'success': true,
+        'data': {'id': 'fdff', 'status': 'accepted'},
+      });
+      final accepted = await dataSource.acceptNegotiation(
+        negotiationId: 'fdff',
+        token: 'tok_1',
+      );
+      expect(mockClient.lastMethod, 'PATCH');
+      expect(
+        mockClient.lastUri.toString(),
+        endsWith('/api/v1/negotiations/fdff/accept'),
+      );
+      expect(accepted.status, NegotiationStatus.accepted);
+
+      // 5. PATCH /api/v1/negotiations/{id}/reject
+      mockClient.responseBodyToReturn = jsonEncode({
+        'success': true,
+        'data': {'id': 'fdsfsfs', 'status': 'rejected'},
+      });
+      final rejected = await dataSource.rejectNegotiation(
+        negotiationId: 'fdsfsfs',
+        token: 'tok_1',
+      );
+      expect(mockClient.lastMethod, 'PATCH');
+      expect(
+        mockClient.lastUri.toString(),
+        endsWith('/api/v1/negotiations/fdsfsfs/reject'),
+      );
+      expect(rejected.status, NegotiationStatus.rejected);
+    });
+  });
+
   group('Buyer Negotiations Feature Tests', () {
     late TestNegotiationsMockRepository mockRepository;
     late GetMyNegotiationsUseCase getMyNegotiationsUseCase;
@@ -162,7 +521,6 @@ void main() {
       expect(negotiationProvider.acceptedCount, 1);
       expect(negotiationProvider.pendingCount, 0);
 
-      // Test status filter
       negotiationProvider.setSelectedStatus('Countered');
       expect(negotiationProvider.filteredNegotiations.length, 1);
       expect(negotiationProvider.filteredNegotiations.first.id, 'neg_test_01');
@@ -180,13 +538,14 @@ void main() {
 
       negotiationProvider.acceptCounterOffer('neg_test_01');
 
-      final updated = negotiationProvider.negotiations.firstWhere((n) => n.id == 'neg_test_01');
+      final updated =
+          negotiationProvider.negotiations.firstWhere((n) => n.id == 'neg_test_01');
       expect(updated.status, NegotiationStatus.accepted);
       expect(updated.offerPrice, 75.0);
       expect(negotiationProvider.acceptedCount, 2);
     });
 
-    testWidgets('NegotiationsListScreen displays curl endpoint pill, summary cards, and negotiation list', (WidgetTester tester) async {
+    testWidgets('NegotiationsListScreen displays curl endpoint pill, summary cards, and accepts deal via API', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -206,29 +565,142 @@ void main() {
         ),
       );
 
-      // Settle frame for initial fetch
       await tester.pumpAndSettle();
 
-      // Verify header and endpoint chip
       expect(find.text('My Negotiations'), findsOneWidget);
       expect(find.text('/api/v1/negotiations/my'), findsOneWidget);
 
-      // Verify summary metrics
       expect(find.text('Pending'), findsWidgets);
       expect(find.text('Countered'), findsWidgets);
       expect(find.text('Accepted'), findsWidgets);
 
-      // Verify items from mock repository
       expect(find.text('Vine Ripened Tomatoes'), findsOneWidget);
       expect(find.text('Farmer Abdul'), findsWidgets);
       expect(find.text('Organic Potatoes'), findsOneWidget);
       expect(find.text('Accept Deal'), findsOneWidget);
 
-      // Tap Accept Deal
       await tester.tap(find.text('Accept Deal'));
       await tester.pumpAndSettle();
 
+      expect(mockRepository.lastAcceptedId, 'neg_test_01');
       expect(negotiationProvider.acceptedCount, 2);
+    });
+
+    testWidgets('ProductDetailsScreen creates negotiation via POST /api/v1/negotiations', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final authProvider = _FakeBuyerAuthProvider();
+      final product = Product(
+        id: 'c194b6fa-14f7-4180-a612-8178cbe7754f',
+        farmerId: 'b149b5fa-14f7-4180-a612-8178cbe7754f',
+        farmerName: 'Karim kaka',
+        farmerRating: 4.5,
+        productName: 'Shalgom',
+        imageUrl: '',
+        quantity: 300,
+        minimumPrice: 45,
+        tradeType: TradeType.negotiation,
+        startTime: DateTime(2026, 12, 10),
+        endTime: DateTime(2026, 12, 23),
+        category: 'vegetables',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<DemandProvider>(
+              create: (_) => DemandProvider(buyerRepository: mockRepository),
+            ),
+            ChangeNotifierProvider<ProductProvider>(
+              create: (_) => ProductProvider(
+                farmerRepository: _FakeFarmerRepo(),
+                buyerRepository: mockRepository,
+              ),
+            ),
+            ChangeNotifierProvider<ReviewProvider>(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider<NegotiationProvider>.value(value: negotiationProvider),
+          ],
+          child: MaterialApp(home: ProductDetailsScreen(product: product)),
+        ),
+      );
+
+      await tester.pump();
+      await tester.tap(find.text('Negotiate'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Direct Negotiation'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, '42');
+      await tester.enterText(
+        find.byType(TextField).last,
+        'Interested in buying in bulk for 42 taka/kg.',
+      );
+      await tester.tap(find.text('Send Offer'));
+      await tester.pumpAndSettle();
+
+      expect(
+        mockRepository.lastCreateRequest?.productId,
+        'c194b6fa-14f7-4180-a612-8178cbe7754f',
+      );
+      expect(
+        mockRepository.lastCreateRequest?.farmerId,
+        'b149b5fa-14f7-4180-a612-8178cbe7754f',
+      );
+      expect(mockRepository.lastCreateRequest?.amount, 42.0);
+      expect(
+        mockRepository.lastCreateRequest?.note,
+        'Interested in buying in bulk for 42 taka/kg.',
+      );
+    });
+
+    testWidgets('NegotiationDetailsScreen loads details and submits counter offer via API', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final authProvider = _FakeBuyerAuthProvider();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<NegotiationProvider>.value(value: negotiationProvider),
+          ],
+          child: const MaterialApp(
+            home: NegotiationDetailsScreen(negotiationId: 'neg_test_01'),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(mockRepository.lastDetailId, 'neg_test_01');
+      expect(find.text('/api/v1/negotiations/neg_test_01'), findsOneWidget);
+      expect(find.text('Offer History'), findsOneWidget);
+      expect(find.text('Can do 75 BDT/kg.'), findsOneWidget);
+
+      await tester.tap(find.text('Counter'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '44.5');
+      await tester.enterText(
+        find.byType(TextField).last,
+        'Best price I can do is 44.50 BDT.',
+      );
+      await tester.tap(find.text('Submit Offer'));
+      await tester.pumpAndSettle();
+
+      expect(mockRepository.lastOfferNegotiationId, 'neg_test_01');
+      expect(mockRepository.lastOfferAmount, 44.5);
+      expect(
+        mockRepository.lastOfferNote,
+        'Best price I can do is 44.50 BDT.',
+      );
     });
   });
 }

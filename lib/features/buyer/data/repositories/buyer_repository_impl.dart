@@ -6,6 +6,7 @@ import '../models/create_demand_request_model.dart';
 import '../models/update_demand_request_model.dart';
 import '../models/create_bid_request_model.dart';
 import '../models/create_demand_offer_request_model.dart';
+import '../models/create_negotiation_request_model.dart';
 
 class BuyerRepositoryImpl implements BuyerRepository {
   final BuyerRemoteDataSource remoteDataSource;
@@ -215,6 +216,65 @@ class BuyerRepositoryImpl implements BuyerRepository {
   }) async {
     return await remoteDataSource.deleteDemand(
       demandId: demandId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
+    String? token,
+  }) async {
+    return await remoteDataSource.createNegotiation(
+      request: request,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Negotiation> getNegotiationById({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return await remoteDataSource.getNegotiationById(
+      negotiationId: negotiationId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    String? note,
+    String? token,
+  }) async {
+    return await remoteDataSource.submitNegotiationOffer(
+      negotiationId: negotiationId,
+      amount: amount,
+      note: note,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return await remoteDataSource.acceptNegotiation(
+      negotiationId: negotiationId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return await remoteDataSource.rejectNegotiation(
+      negotiationId: negotiationId,
       token: token,
     );
   }

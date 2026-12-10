@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
+import '../../data/models/create_negotiation_request_model.dart';
 import '../../data/repositories/buyer_repository_impl.dart';
 import '../../domain/repositories/buyer_repository.dart';
 import '../../domain/usecases/get_my_negotiations_usecase.dart';
 
 class NegotiationProvider extends ChangeNotifier {
   List<Negotiation> _negotiations = [];
+  Negotiation? _selectedNegotiation;
   bool _isLoading = false;
+  bool _isDetailLoading = false;
+  bool _isActionSubmitting = false;
   String? _errorMessage;
+  String? _detailError;
   String _selectedStatus = 'All';
   String _searchQuery = '';
 
@@ -22,8 +27,12 @@ class NegotiationProvider extends ChangeNotifier {
             GetMyNegotiationsUseCase(buyerRepository ?? BuyerRepositoryImpl());
 
   List<Negotiation> get negotiations => _negotiations;
+  Negotiation? get selectedNegotiation => _selectedNegotiation;
   bool get isLoading => _isLoading;
+  bool get isDetailLoading => _isDetailLoading;
+  bool get isActionSubmitting => _isActionSubmitting;
   String? get errorMessage => _errorMessage;
+  String? get detailError => _detailError;
   String get selectedStatus => _selectedStatus;
   String get searchQuery => _searchQuery;
   BuyerRepository get buyerRepository => _buyerRepository;
@@ -104,5 +113,200 @@ class NegotiationProvider extends ChangeNotifier {
       );
       notifyListeners();
     }
+  }
+
+  /// Creates a negotiation via POST /api/v1/negotiations
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
+    String? token,
+  }) async {
+    _isActionSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final created = await _buyerRepository.createNegotiation(
+        request: request,
+        token: token,
+      );
+      _upsertNegotiation(created);
+      _selectedNegotiation = created;
+      _isActionSubmitting = false;
+      notifyListeners();
+      return created;
+    } catch (e) {
+      _isActionSubmitting = false;
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Fetches full negotiation details via GET /api/v1/negotiations/{id}
+  Future<Negotiation?> fetchNegotiationById({
+    required String negotiationId,
+    String? token,
+  }) async {
+    _isDetailLoading = true;
+    _detailError = null;
+    notifyListeners();
+
+    try {
+      final detail = await _buyerRepository.getNegotiationById(
+        negotiationId: negotiationId,
+        token: token,
+      );
+      final merged = _mergeWithExisting(detail);
+      _selectedNegotiation = merged;
+      _upsertNegotiation(merged);
+      _isDetailLoading = false;
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _isDetailLoading = false;
+      _detailError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Submits a counter offer via POST /api/v1/negotiations/{id}/offer
+  Future<Negotiation> submitOffer({
+    required String negotiationId,
+    required double amount,
+    String? note,
+    String? token,
+  }) async {
+    _isActionSubmitting = true;
+    _detailError = null;
+    notifyListeners();
+
+    try {
+      final updated = await _buyerRepository.submitNegotiationOffer(
+        negotiationId: negotiationId,
+        amount: amount,
+        note: note,
+        token: token,
+      );
+      final existingIdx = _negotiations.indexWhere((n) => n.id == negotiationId);
+      final base = existingIdx != -1 ? _negotiations[existingIdx] : _selectedNegotiation;
+      Negotiation merged = _mergeWithExisting(updated, base: base);
+      if (merged.counterPrice == null && updated.counterPrice == null) {
+        merged = merged.copyWith(counterPrice: amount);
+      }
+      if (note != null && note.trim().isNotEmpty && updated.message == null) {
+        merged = merged.copyWith(message: note.trim());
+      }
+      _selectedNegotiation = merged;
+      _upsertNegotiation(merged);
+      _isActionSubmitting = false;
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _isActionSubmitting = false;
+      _detailError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Accepts a negotiation via PATCH /api/v1/negotiations/{id}/accept
+  Future<Negotiation> acceptNegotiationDeal({
+    required String negotiationId,
+    String? token,
+  }) async {
+    _isActionSubmitting = true;
+    _detailError = null;
+    notifyListeners();
+
+    try {
+      final updated = await _buyerRepository.acceptNegotiation(
+        negotiationId: negotiationId,
+        token: token,
+      );
+      final existingIdx = _negotiations.indexWhere((n) => n.id == negotiationId);
+      final base = existingIdx != -1 ? _negotiations[existingIdx] : _selectedNegotiation;
+      var merged = _mergeWithExisting(updated, base: base);
+      if (merged.status != NegotiationStatus.accepted) {
+        merged = merged.copyWith(status: NegotiationStatus.accepted);
+      }
+      _selectedNegotiation = merged;
+      _upsertNegotiation(merged);
+      _isActionSubmitting = false;
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _isActionSubmitting = false;
+      _detailError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Rejects a negotiation via PATCH /api/v1/negotiations/{id}/reject
+  Future<Negotiation> rejectNegotiationDeal({
+    required String negotiationId,
+    String? token,
+  }) async {
+    _isActionSubmitting = true;
+    _detailError = null;
+    notifyListeners();
+
+    try {
+      final updated = await _buyerRepository.rejectNegotiation(
+        negotiationId: negotiationId,
+        token: token,
+      );
+      final existingIdx = _negotiations.indexWhere((n) => n.id == negotiationId);
+      final base = existingIdx != -1 ? _negotiations[existingIdx] : _selectedNegotiation;
+      var merged = _mergeWithExisting(updated, base: base);
+      if (merged.status != NegotiationStatus.rejected) {
+        merged = merged.copyWith(status: NegotiationStatus.rejected);
+      }
+      _selectedNegotiation = merged;
+      _upsertNegotiation(merged);
+      _isActionSubmitting = false;
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _isActionSubmitting = false;
+      _detailError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  void _upsertNegotiation(Negotiation negotiation) {
+    final idx = _negotiations.indexWhere((n) => n.id == negotiation.id);
+    if (idx != -1) {
+      _negotiations[idx] = negotiation;
+    } else {
+      _negotiations = [negotiation, ..._negotiations];
+    }
+  }
+
+  Negotiation _mergeWithExisting(Negotiation incoming, {Negotiation? base}) {
+    final idx = _negotiations.indexWhere((n) => n.id == incoming.id);
+    final existing = base ?? (idx != -1 ? _negotiations[idx] : null);
+    if (existing == null) return incoming;
+    return existing.copyWith(
+      id: incoming.id,
+      productId: incoming.productId.isNotEmpty ? incoming.productId : existing.productId,
+      demandId: incoming.demandId ?? existing.demandId,
+      buyerId: incoming.buyerId.isNotEmpty ? incoming.buyerId : existing.buyerId,
+      farmerId: incoming.farmerId.isNotEmpty ? incoming.farmerId : existing.farmerId,
+      status: incoming.status,
+      offerPrice: incoming.offerPrice ?? existing.offerPrice,
+      initialAmount: incoming.initialAmount ?? existing.initialAmount,
+      counterPrice: incoming.counterPrice ?? existing.counterPrice,
+      productName: incoming.productName ?? existing.productName,
+      productImageUrl: incoming.productImageUrl ?? existing.productImageUrl,
+      farmerName: incoming.farmerName ?? existing.farmerName,
+      buyerName: incoming.buyerName ?? existing.buyerName,
+      message: incoming.message ?? existing.message,
+      offers: incoming.offers.isNotEmpty ? incoming.offers : existing.offers,
+      createdAt: incoming.createdAt ?? existing.createdAt,
+      updatedAt: incoming.updatedAt ?? DateTime.now(),
+    );
   }
 }

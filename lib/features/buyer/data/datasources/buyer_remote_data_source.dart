@@ -11,6 +11,7 @@ import '../models/create_demand_request_model.dart';
 import '../models/update_demand_request_model.dart';
 import '../models/create_bid_request_model.dart';
 import '../models/create_demand_offer_request_model.dart';
+import '../models/create_negotiation_request_model.dart';
 
 abstract class BuyerRemoteDataSource {
   Future<DemandPost> createDemand({
@@ -105,6 +106,33 @@ abstract class BuyerRemoteDataSource {
 
   Future<bool> deleteDemand({
     required String demandId,
+    String? token,
+  });
+
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
+    String? token,
+  });
+
+  Future<Negotiation> getNegotiationById({
+    required String negotiationId,
+    String? token,
+  });
+
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    String? note,
+    String? token,
+  });
+
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  });
+
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
     String? token,
   });
 }
@@ -2384,6 +2412,257 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
       if (e is! Exception) {
         ApiLogger.logError(
           method: 'DELETE',
+          uri: uri,
+          duration: stopwatch.elapsed,
+          error: e,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
+    String? token,
+  }) async {
+    return await _sendNegotiationRequest(
+      method: 'POST',
+      endpoint: ApiPath.negotiations,
+      body: request.toJson(),
+      token: token,
+      defaultErrorMessage: 'Failed to create negotiation',
+    );
+  }
+
+  @override
+  Future<Negotiation> getNegotiationById({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return await _sendNegotiationRequest(
+      method: 'GET',
+      endpoint: ApiPath.negotiationById(negotiationId),
+      fallbackId: negotiationId,
+      token: token,
+      defaultErrorMessage: 'Failed to fetch negotiation details',
+    );
+  }
+
+  @override
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    String? note,
+    String? token,
+  }) async {
+    final payload = <String, dynamic>{
+      'amount': amount,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    };
+    return await _sendNegotiationRequest(
+      method: 'POST',
+      endpoint: ApiPath.negotiationOffer(negotiationId),
+      body: payload,
+      fallbackId: negotiationId,
+      fallbackStatus: NegotiationStatus.countered,
+      token: token,
+      defaultErrorMessage: 'Failed to submit counter offer',
+    );
+  }
+
+  @override
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return await _sendNegotiationRequest(
+      method: 'PATCH',
+      endpoint: ApiPath.acceptNegotiation(negotiationId),
+      fallbackId: negotiationId,
+      fallbackStatus: NegotiationStatus.accepted,
+      token: token,
+      defaultErrorMessage: 'Failed to accept negotiation',
+    );
+  }
+
+  @override
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return await _sendNegotiationRequest(
+      method: 'PATCH',
+      endpoint: ApiPath.rejectNegotiation(negotiationId),
+      fallbackId: negotiationId,
+      fallbackStatus: NegotiationStatus.rejected,
+      token: token,
+      defaultErrorMessage: 'Failed to reject negotiation',
+    );
+  }
+
+  Future<Negotiation> _sendNegotiationRequest({
+    required String method,
+    required String endpoint,
+    Map<String, dynamic>? body,
+    String? fallbackId,
+    NegotiationStatus? fallbackStatus,
+    String? token,
+    required String defaultErrorMessage,
+    bool allowRetry = true,
+  }) async {
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+
+    String? resolvedToken = token;
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      try {
+        resolvedToken = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      resolvedToken = defaultFallbackToken;
+    }
+
+    final headers = <String, String>{
+      'accept': '*/*',
+      if (body != null) 'Content-Type': 'application/json',
+      if (resolvedToken.isNotEmpty) 'Authorization': 'Bearer $resolvedToken',
+    };
+
+    ApiLogger.logRequest(
+      method: method,
+      uri: uri,
+      headers: headers,
+      body: body,
+    );
+
+    try {
+      final httpRequest = await _client.openUrl(method, uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      if (body != null) {
+        final bodyBytes = utf8.encode(jsonEncode(body));
+        httpRequest.contentLength = bodyBytes.length;
+        httpRequest.add(bodyBytes);
+      }
+
+      final httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        ApiLogger.logResponse(
+          method: method,
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+
+        Map<String, dynamic>? negotiationMap;
+        if (decodedJson is Map<String, dynamic>) {
+          final inner = decodedJson['data'] ??
+              decodedJson['negotiation'] ??
+              decodedJson['result'];
+          if (inner is Map<String, dynamic>) {
+            negotiationMap = inner;
+          } else if (decodedJson.containsKey('id') ||
+              decodedJson.containsKey('_id') ||
+              decodedJson.containsKey('status')) {
+            negotiationMap = decodedJson;
+          }
+        }
+
+        if (negotiationMap != null &&
+            (negotiationMap.containsKey('id') ||
+                negotiationMap.containsKey('_id') ||
+                negotiationMap.containsKey('status'))) {
+          final parsed = Negotiation.fromJson(negotiationMap);
+          if (fallbackId != null &&
+              parsed.id.startsWith('n_') &&
+              negotiationMap['id'] == null &&
+              negotiationMap['_id'] == null) {
+            return parsed.copyWith(id: fallbackId);
+          }
+          return parsed;
+        }
+
+        return Negotiation(
+          id: fallbackId ?? 'n_${DateTime.now().millisecondsSinceEpoch}',
+          productId: body?['productId']?.toString() ?? '',
+          demandId: body?['demandId']?.toString(),
+          buyerId: body?['buyerId']?.toString() ?? '',
+          farmerId: body?['farmerId']?.toString() ?? '',
+          status: fallbackStatus ?? NegotiationStatus.pending,
+          offerPrice: (body?['amount'] as num?)?.toDouble(),
+          initialAmount: (body?['initialAmount'] as num?)?.toDouble(),
+          message: body?['note']?.toString(),
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
+      } else if (httpResponse.statusCode == 401 && allowRetry) {
+        final refreshToken = await StorageService().getRefreshToken();
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          final refreshedToken = await _attemptRefreshToken(refreshToken);
+          if (refreshedToken != null && refreshedToken.isNotEmpty) {
+            return await _sendNegotiationRequest(
+              method: method,
+              endpoint: endpoint,
+              body: body,
+              fallbackId: fallbackId,
+              fallbackStatus: fallbackStatus,
+              token: refreshedToken,
+              defaultErrorMessage: defaultErrorMessage,
+              allowRetry: false,
+            );
+          }
+        }
+      }
+
+      String errorMessage =
+          '$defaultErrorMessage (Status code ${httpResponse.statusCode})';
+      if (decodedJson is Map<String, dynamic>) {
+        errorMessage = decodedJson['message']?.toString() ??
+            decodedJson['error']?.toString() ??
+            decodedJson['detail']?.toString() ??
+            errorMessage;
+      } else if (responseBody.isNotEmpty) {
+        errorMessage = responseBody;
+      }
+
+      ApiLogger.logError(
+        method: method,
+        uri: uri,
+        statusCode: httpResponse.statusCode,
+        duration: stopwatch.elapsed,
+        error: errorMessage,
+        body: decodedJson ?? responseBody,
+      );
+
+      throw Exception(errorMessage);
+    } on SocketException catch (e) {
+      stopwatch.stop();
+      final err = 'Cannot connect to server at ${uri.host}:${uri.port} ($e)';
+      ApiLogger.logError(
+        method: method,
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw Exception(err);
+    } catch (e) {
+      if (stopwatch.isRunning) stopwatch.stop();
+      if (e is! Exception) {
+        ApiLogger.logError(
+          method: method,
           uri: uri,
           duration: stopwatch.elapsed,
           error: e,

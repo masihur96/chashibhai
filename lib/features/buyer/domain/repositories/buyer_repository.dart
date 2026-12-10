@@ -4,6 +4,7 @@ import '../../data/models/create_demand_request_model.dart';
 import '../../data/models/update_demand_request_model.dart';
 import '../../data/models/create_bid_request_model.dart';
 import '../../data/models/create_demand_offer_request_model.dart';
+import '../../data/models/create_negotiation_request_model.dart';
 
 abstract class BuyerRepository {
   Future<DemandPost> createDemand({
@@ -98,6 +99,33 @@ abstract class BuyerRepository {
 
   Future<bool> deleteDemand({
     required String demandId,
+    String? token,
+  });
+
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
+    String? token,
+  });
+
+  Future<Negotiation> getNegotiationById({
+    required String negotiationId,
+    String? token,
+  });
+
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    String? note,
+    String? token,
+  });
+
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  });
+
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
     String? token,
   });
 }
