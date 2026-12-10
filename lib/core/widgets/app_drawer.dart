@@ -24,7 +24,6 @@ import '../theme/app_colors.dart';
 import '../utils/auth_guard.dart';
 import '../utils/localization.dart';
 import 'language_toggle_button.dart';
-import 'role_mode_switcher.dart';
 
 class AppDrawer extends StatelessWidget {
   final String? userName;
@@ -144,27 +143,6 @@ class AppDrawer extends StatelessWidget {
               );
             },
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  languageCode == 'bn'
-                      ? 'ভিউ পরিবর্তন'
-                      : 'Switch Marketplace UI',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const RoleModeSwitcher(onDarkBackground: false),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 6),

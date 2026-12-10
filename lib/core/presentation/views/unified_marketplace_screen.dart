@@ -30,7 +30,6 @@ import '../../utils/localization.dart';
 import '../../utils/storage_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/language_toggle_button.dart';
-import '../../widgets/role_mode_switcher.dart';
 import '../widgets/demand_card.dart';
 import '../widgets/product_image_view.dart';
 
@@ -529,34 +528,13 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         tooltip: 'Menu',
         onPressed: widget.onOpenDrawer,
       ),
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'ChaShiBhai',
-            style: GoogleFonts.outfit(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              isSellerMode ? 'Seller' : 'Buyer',
-              style: GoogleFonts.outfit(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
+      title: Text(
+        'ChaShiBhai',
+        style: GoogleFonts.outfit(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 18,
+        ),
       ),
       actions: [
         Consumer<NotificationProvider>(
@@ -686,8 +664,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              const RoleModeSwitcher(onDarkBackground: true),
             ],
           ),
         ),
