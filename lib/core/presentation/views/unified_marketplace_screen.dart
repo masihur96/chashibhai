@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../../../features/account/presentation/state/app_state_provider.dart';
 import '../../../features/account/presentation/views/profile_screen.dart';
-import '../../../features/admin/presentation/views/analytics_screen.dart';
 import '../../../features/auth/presentation/state/auth_provider.dart';
 import '../../../features/buyer/presentation/state/demand_provider.dart';
 import '../../../features/buyer/presentation/state/product_provider.dart';
@@ -57,9 +56,7 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = context.watch<AuthProvider>();
     final languageCode = context.watch<AppStateProvider>().appLocale;
-    final isSellerMode = authProvider.browseRole == UserRole.farmer;
 
     return Scaffold(
       key: _scaffoldKey,
@@ -76,11 +73,11 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           const DemandMarketplaceScreen(),
           const CategoryProductsScreen(category: 'All'),
           const GroupsListScreen(),
-          isSellerMode ? const AnalyticsScreen() : const BuyerOrdersScreen(),
+          const BuyerOrdersScreen(),
           const ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: _buildBottomNav(languageCode, isSellerMode),
+      bottomNavigationBar: _buildBottomNav(languageCode),
       floatingActionButton: _buildTabFab(context),
     );
   }
@@ -93,7 +90,7 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
     Scaffold.maybeOf(context)?.openDrawer();
   }
 
-  Widget _buildBottomNav(String languageCode, bool isSellerMode) {
+  Widget _buildBottomNav(String languageCode) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -162,20 +159,13 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
               label: 'Groups',
             ),
             NavigationDestination(
-              icon: Icon(
-                isSellerMode
-                    ? Icons.bar_chart_outlined
-                    : Icons.receipt_long_outlined,
-                size: 22,
-              ),
-              selectedIcon: Icon(
-                isSellerMode
-                    ? Icons.bar_chart_rounded
-                    : Icons.receipt_long_rounded,
+              icon: const Icon(Icons.receipt_long_outlined, size: 22),
+              selectedIcon: const Icon(
+                Icons.receipt_long_rounded,
                 color: AppColors.primary,
                 size: 22,
               ),
-              label: isSellerMode ? 'Analytics' : 'orders'.tr(languageCode),
+              label: 'orders'.tr(languageCode),
             ),
             NavigationDestination(
               icon: const Icon(Icons.person_outline_rounded, size: 22),
