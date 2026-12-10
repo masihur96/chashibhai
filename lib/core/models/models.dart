@@ -76,6 +76,11 @@ class Product {
   final DateTime endTime;
   final String category;
   final String status;
+  final String? farmerName;
+  final String? farmerPhone;
+  final double? farmerRating;
+  final String? farmerAvatarUrl;
+  final String? farmerDistrict;
 
   Product({
     required this.id,
@@ -91,6 +96,11 @@ class Product {
     required this.endTime,
     required this.category,
     this.status = 'active',
+    this.farmerName,
+    this.farmerPhone,
+    this.farmerRating,
+    this.farmerAvatarUrl,
+    this.farmerDistrict,
   });
 
   Product copyWith({
@@ -107,6 +117,11 @@ class Product {
     DateTime? endTime,
     String? category,
     String? status,
+    String? farmerName,
+    String? farmerPhone,
+    double? farmerRating,
+    String? farmerAvatarUrl,
+    String? farmerDistrict,
   }) {
     return Product(
       id: id ?? this.id,
@@ -122,6 +137,11 @@ class Product {
       endTime: endTime ?? this.endTime,
       category: category ?? this.category,
       status: status ?? this.status,
+      farmerName: farmerName ?? this.farmerName,
+      farmerPhone: farmerPhone ?? this.farmerPhone,
+      farmerRating: farmerRating ?? this.farmerRating,
+      farmerAvatarUrl: farmerAvatarUrl ?? this.farmerAvatarUrl,
+      farmerDistrict: farmerDistrict ?? this.farmerDistrict,
     );
   }
 
@@ -154,6 +174,23 @@ class Product {
       return [];
     }
 
+    double? parseNullableDouble(dynamic val) {
+      if (val == null) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString());
+    }
+
+    String? parseOptionalString(dynamic val) {
+      if (val == null) return null;
+      final str = val.toString().trim();
+      if (str.isEmpty || str.toLowerCase() == 'null') return null;
+      return str;
+    }
+
+    final farmerMap = json['farmer'] is Map
+        ? Map<String, dynamic>.from(json['farmer'] as Map)
+        : null;
+
     final parsedUrls = parseUrls(json['imageUrls'] ?? json['image_urls'] ?? json['images']);
     final primaryImg = (json['imageUrl'] ??
             json['image_url'] ??
@@ -164,7 +201,13 @@ class Product {
 
     return Product(
       id: (json['id'] ?? json['_id'] ?? 'p_${DateTime.now().millisecondsSinceEpoch}').toString(),
-      farmerId: (json['farmerId'] ?? json['farmer_id'] ?? json['userId'] ?? json['user_id'] ?? '').toString(),
+      farmerId: (json['farmerId'] ??
+              json['farmer_id'] ??
+              json['userId'] ??
+              json['user_id'] ??
+              farmerMap?['id'] ??
+              '')
+          .toString(),
       productName: (json['productName'] ?? json['product_name'] ?? json['name'] ?? '').toString(),
       imageUrl: primaryImg,
       imageUrls: parsedUrls.isNotEmpty ? parsedUrls : (primaryImg.isNotEmpty ? [primaryImg] : const []),
@@ -176,6 +219,24 @@ class Product {
       endTime: parseDate(json['endTime'] ?? json['end_time'], DateTime.now().add(const Duration(days: 7))),
       category: (json['category'] ?? '').toString(),
       status: (json['status'] ?? 'active').toString(),
+      farmerName: parseOptionalString(
+        farmerMap?['name'] ?? json['farmerName'] ?? json['farmer_name'],
+      ),
+      farmerPhone: parseOptionalString(
+        farmerMap?['phone'] ?? json['farmerPhone'] ?? json['farmer_phone'],
+      ),
+      farmerRating: parseNullableDouble(
+        farmerMap?['rating'] ?? json['farmerRating'] ?? json['farmer_rating'],
+      ),
+      farmerAvatarUrl: parseOptionalString(
+        farmerMap?['avatarUrl'] ??
+            farmerMap?['avatar_url'] ??
+            json['farmerAvatarUrl'] ??
+            json['farmer_avatar_url'],
+      ),
+      farmerDistrict: parseOptionalString(
+        farmerMap?['district'] ?? json['farmerDistrict'] ?? json['farmer_district'],
+      ),
     );
   }
 
@@ -194,6 +255,11 @@ class Product {
     }
 
     final effectiveUrls = imageUrls.isNotEmpty ? imageUrls : (imageUrl.isNotEmpty ? [imageUrl] : <String>[]);
+    final hasFarmerMeta = farmerName != null ||
+        farmerPhone != null ||
+        farmerRating != null ||
+        farmerAvatarUrl != null ||
+        farmerDistrict != null;
 
     return {
       'id': id,
@@ -218,6 +284,15 @@ class Product {
       'image_urls': effectiveUrls,
       'images': effectiveUrls,
       'status': status,
+      if (hasFarmerMeta)
+        'farmer': {
+          'id': farmerId,
+          if (farmerName != null) 'name': farmerName,
+          if (farmerPhone != null) 'phone': farmerPhone,
+          if (farmerRating != null) 'rating': farmerRating,
+          if (farmerAvatarUrl != null) 'avatarUrl': farmerAvatarUrl,
+          if (farmerDistrict != null) 'district': farmerDistrict,
+        },
     };
   }
 }

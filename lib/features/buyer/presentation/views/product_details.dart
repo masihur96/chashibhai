@@ -11,6 +11,7 @@ import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../state/demand_provider.dart';
+import '../state/product_provider.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   final Product product;
@@ -23,6 +24,9 @@ class ProductDetailsScreen extends StatefulWidget {
 
 class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   bool _showAllBids = false;
+  Product? _fetchedProduct;
+
+  Product get _product => _fetchedProduct ?? widget.product;
 
   /// Default bearer token from user curl specification
   static const String _defaultCurlToken =
@@ -32,30 +36,80 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fetchBids();
+      _loadInitialData();
     });
   }
 
-  Future<void> _fetchBids({bool force = false}) async {
-    if (!mounted) return;
-    if (widget.product.tradeType == TradeType.negotiation) return;
+  @override
+  void didUpdateWidget(covariant ProductDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.product.id != widget.product.id) {
+      _fetchedProduct = null;
+    }
+  }
 
-    final authProvider = context.read<AuthProvider>();
-    String? token = authProvider.token;
+  Future<void> _loadInitialData() async {
+    await Future.wait([
+      _fetchProductDetails(),
+      _fetchBids(),
+    ]);
+  }
+
+  Future<String> _resolveToken() async {
+    String? token;
+    try {
+      token = context.read<AuthProvider>().token;
+    } catch (_) {}
     if (token == null || token.isEmpty) {
       try {
         token = await StorageService().getAccessToken();
       } catch (_) {}
     }
     if (token == null || token.isEmpty) {
-      token = _defaultCurlToken;
+      return _defaultCurlToken;
     }
+    return token;
+  }
+
+  Future<void> _fetchProductDetails({bool force = false}) async {
+    if (!mounted) return;
+    if (!force &&
+        _product.farmerName != null &&
+        _product.farmerName!.isNotEmpty) {
+      return;
+    }
+
+    ProductProvider? productProvider;
+    try {
+      productProvider = context.read<ProductProvider>();
+    } catch (_) {
+      return;
+    }
+
+    final token = await _resolveToken();
+    if (!mounted) return;
+
+    final updated = await productProvider.fetchProductById(
+      id: _product.id,
+      token: token,
+    );
+    if (!mounted || updated == null) return;
+    setState(() {
+      _fetchedProduct = updated;
+    });
+  }
+
+  Future<void> _fetchBids({bool force = false}) async {
+    if (!mounted) return;
+    if (_product.tradeType == TradeType.negotiation) return;
+
+    final token = await _resolveToken();
 
     if (!mounted) return;
     final demandProvider = context.read<DemandProvider>();
     try {
       await demandProvider.fetchProductBids(
-        productId: widget.product.id,
+        productId: _product.id,
         token: token,
       );
     } catch (_) {
@@ -63,15 +117,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
   }
 
+  Future<void> _refreshAll() async {
+    await Future.wait([
+      _fetchProductDetails(force: true),
+      _fetchBids(force: true),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
     final demandProvider = context.watch<DemandProvider>();
-    final bids = demandProvider.getProductBids(widget.product.id);
+    final bids = demandProvider.getProductBids(_product.id);
 
     return Scaffold(
       body: RefreshIndicator(
-        onRefresh: () => _fetchBids(force: true),
+        onRefresh: _refreshAll,
         color: const Color(0xFF2E7D32),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -87,7 +148,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     const SizedBox(height: 24),
                     _buildFarmerInfo(context),
                     const SizedBox(height: 24),
-                    if (widget.product.tradeType != TradeType.negotiation)
+                    if (_product.tradeType != TradeType.negotiation)
                       _buildAuctionSection(
                         context,
                         bids,
@@ -120,9 +181,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
       flexibleSpace: FlexibleSpaceBar(
         background: Hero(
-          tag: widget.product.id,
+          tag: _product.id,
           child: ProductImageView(
-            imageUrl: widget.product.imageUrl,
+            imageUrl: _product.imageUrl,
             fit: BoxFit.cover,
           ),
         ),
@@ -139,7 +200,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           children: [
             Expanded(
               child: Text(
-                widget.product.productName,
+                _product.productName,
                 style: GoogleFonts.outfit(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
@@ -164,7 +225,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          '${widget.product.quantity} ${widget.product.unit} available for immediate trade',
+          '${_product.quantity} ${_product.unit} available for immediate trade',
           style: TextStyle(color: Colors.grey[600], fontSize: 16),
         ),
         const SizedBox(height: 16),
@@ -189,7 +250,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${currencyFormat.format(widget.product.minimumPrice)} / ${widget.product.unit}',
+                        '${currencyFormat.format(_product.minimumPrice)} / ${_product.unit}',
                         style: GoogleFonts.outfit(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
@@ -208,7 +269,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       const SizedBox(height: 2),
                       Text(
                         currencyFormat.format(
-                          widget.product.minimumPrice * widget.product.quantity,
+                          _product.minimumPrice * _product.quantity,
                         ),
                         style: GoogleFonts.outfit(
                           fontSize: 17,
@@ -229,13 +290,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 children: [
                   _infoChip(
                     Icons.category_outlined,
-                    widget.product.category.isNotEmpty
-                        ? widget.product.category
+                    _product.category.isNotEmpty
+                        ? _product.category
                         : 'General',
                   ),
                   _infoChip(
                     Icons.handshake_outlined,
-                    widget.product.tradeType
+                    _product.tradeType
                         .toString()
                         .split('.')
                         .last
@@ -243,7 +304,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                   _infoChip(
                     Icons.schedule_outlined,
-                    'Ends ${DateFormat('dd MMM').format(widget.product.endTime)}',
+                    'Ends ${DateFormat('dd MMM').format(_product.endTime)}',
                   ),
                 ],
               ),
@@ -259,7 +320,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Fresh ${widget.product.productName} (${widget.product.quantity.toStringAsFixed(0)} ${widget.product.unit}) listed under ${widget.product.category.isNotEmpty ? widget.product.category : 'General'} for direct B2B farm-to-buyer trade.',
+          'Fresh ${_product.productName} (${_product.quantity.toStringAsFixed(0)} ${_product.unit}) listed under ${_product.category.isNotEmpty ? _product.category : 'General'} for direct B2B farm-to-buyer trade.',
           style: TextStyle(color: Colors.grey[700], height: 1.5),
         ),
       ],
@@ -286,74 +347,217 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   Widget _buildFarmerInfo(BuildContext context) {
     final reviewProvider = context.watch<ReviewProvider>();
-    final farmerId = widget.product.farmerId;
-    final averageRating = reviewProvider.getAverageRating(farmerId);
+    final farmerId = _product.farmerId;
     final reviewsCount = reviewProvider.getReviewsForUser(farmerId).length;
+    final double? ratingValue = reviewsCount > 0
+        ? reviewProvider.getAverageRating(farmerId)
+        : _product.farmerRating;
 
-    return Card.outlined(
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        onTap: () {
-          showModalBottomSheet(
-            context: context,
-            isScrollControlled: true,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            builder: (context) => ReviewsListSheet(userId: farmerId),
-          );
-        },
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 25,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                child: Icon(
-                  Icons.person,
-                  color: Theme.of(context).colorScheme.onPrimary,
+    final farmerName = _product.farmerName;
+    final displayName = (farmerName != null && farmerName.isNotEmpty)
+        ? farmerName
+        : (farmerId.isNotEmpty
+            ? 'Verified Farmer (${farmerId.length > 8 ? farmerId.substring(0, 8) : farmerId})'
+            : 'Verified Farmer');
+    final avatarUrl = _product.farmerAvatarUrl;
+    final district = _product.farmerDistrict;
+    final phone = _product.farmerPhone;
+
+    final String ratingSubtitle;
+    if (reviewsCount > 0 && ratingValue != null) {
+      ratingSubtitle = '${ratingValue.toStringAsFixed(1)} ($reviewsCount reviews)';
+    } else if (ratingValue != null) {
+      ratingSubtitle = ratingValue > 0
+          ? '${ratingValue.toStringAsFixed(1)} • Farmer rating'
+          : '${ratingValue.toStringAsFixed(1)} • No reviews yet';
+    } else {
+      ratingSubtitle = 'No reviews yet';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Farmer Information',
+          style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        Card.outlined(
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            onTap: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                 ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.product.farmerId.isNotEmpty
-                          ? 'Verified Farmer (${widget.product.farmerId.length > 8 ? widget.product.farmerId.substring(0, 8) : widget.product.farmerId})'
-                          : 'Verified Farmer',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                builder: (context) => ReviewsListSheet(userId: farmerId),
+              );
+            },
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF2E7D32).withValues(alpha: 0.25),
+                        width: 1.5,
                       ),
                     ),
-                    Row(
+                    child: (avatarUrl != null && avatarUrl.isNotEmpty)
+                        ? ProductImageView(
+                            imageUrl: avatarUrl,
+                            width: 52,
+                            height: 52,
+                            fit: BoxFit.cover,
+                            borderRadius: BorderRadius.circular(26),
+                            fallbackIcon: Icons.person,
+                          )
+                        : CircleAvatar(
+                            radius: 25,
+                            backgroundColor:
+                                Theme.of(context).colorScheme.primary,
+                            child: Icon(
+                              Icons.person,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.star,
-                          color: Theme.of(context).colorScheme.secondary,
-                          size: 16,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                            if (ratingValue != null) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      color: Colors.amber,
+                                      size: 15,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      ratingValue.toStringAsFixed(1),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.amber.shade900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          reviewsCount > 0
-                              ? '${averageRating.toStringAsFixed(1)} ($reviewsCount reviews)'
-                              : 'No reviews yet',
-                          style: const TextStyle(fontSize: 12),
+                        if ((district != null && district.isNotEmpty) ||
+                            (phone != null && phone.isNotEmpty)) ...[
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              if (district != null && district.isNotEmpty)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.location_on_outlined,
+                                      size: 14,
+                                      color: Colors.grey[600],
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      district,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: Colors.grey[700],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              if (phone != null && phone.isNotEmpty)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.phone_outlined,
+                                      size: 14,
+                                      color: Colors.grey[600],
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      phone,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: Colors.grey[700],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.star,
+                              color: Theme.of(context).colorScheme.secondary,
+                              size: 15,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              ratingSubtitle,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[700],
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right, color: Colors.grey),
+                ],
               ),
-              const Icon(Icons.chevron_right, color: Colors.grey),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 

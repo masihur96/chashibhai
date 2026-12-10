@@ -12,6 +12,7 @@ class ProductImageView extends StatelessWidget {
   final double? height;
   final BoxFit fit;
   final BorderRadius? borderRadius;
+  final IconData fallbackIcon;
 
   const ProductImageView({
     super.key,
@@ -21,6 +22,7 @@ class ProductImageView extends StatelessWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.fallbackIcon = Icons.shopping_basket_outlined,
   });
 
   @override
@@ -31,7 +33,7 @@ class ProductImageView extends StatelessWidget {
       color: Colors.grey.shade100,
       child: Center(
         child: Icon(
-          Icons.shopping_basket_outlined,
+          fallbackIcon,
           color: Colors.grey.shade400,
           size: (height != null && height! < 50) ? 20 : 36,
         ),
