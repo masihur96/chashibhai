@@ -118,7 +118,10 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront_rounded, color: AppColors.primary),
+            selectedIcon: Icon(
+              Icons.storefront_rounded,
+              color: AppColors.primary,
+            ),
             label: 'Marketplace',
           ),
           const NavigationDestination(
@@ -142,7 +145,10 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline_rounded),
-            selectedIcon: const Icon(Icons.person_rounded, color: AppColors.primary),
+            selectedIcon: const Icon(
+              Icons.person_rounded,
+              color: AppColors.primary,
+            ),
             label: 'profile'.tr(languageCode),
           ),
         ],
@@ -516,7 +522,11 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                   ),
                 );
               },
-              icon: const Icon(Icons.login_rounded, color: Colors.white, size: 15),
+              icon: const Icon(
+                Icons.login_rounded,
+                color: Colors.white,
+                size: 15,
+              ),
               label: const Text(
                 'Login',
                 style: TextStyle(
@@ -527,7 +537,10 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               ),
               style: TextButton.styleFrom(
                 backgroundColor: Colors.white.withValues(alpha: 0.18),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(
@@ -538,7 +551,11 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
           ),
         if (!isSellerMode) ...[
           IconButton(
-            icon: const Icon(Icons.handshake_outlined, color: Colors.white, size: 21),
+            icon: const Icon(
+              Icons.handshake_outlined,
+              color: Colors.white,
+              size: 21,
+            ),
             tooltip: 'My Negotiations',
             onPressed: () async {
               final ok = await AuthGuard.ensureAuthenticated(
@@ -549,12 +566,18 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               if (!ok || !context.mounted) return;
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const NegotiationsListScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const NegotiationsListScreen(),
+                ),
               );
             },
           ),
           IconButton(
-            icon: const Icon(Icons.gavel_outlined, color: Colors.white, size: 21),
+            icon: const Icon(
+              Icons.gavel_outlined,
+              color: Colors.white,
+              size: 21,
+            ),
             tooltip: 'My Bids',
             onPressed: () async {
               final ok = await AuthGuard.ensureAuthenticated(
@@ -647,11 +670,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Color(0xFF1B5E20),
-                Color(0xFF2E7D32),
-                Color(0xFF388E3C),
-              ],
+              colors: [Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF388E3C)],
             ),
           ),
           alignment: Alignment.bottomCenter,
@@ -1681,7 +1700,11 @@ class _InlineErrorCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+          Icon(
+            Icons.error_outline_rounded,
+            color: Colors.red.shade700,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
