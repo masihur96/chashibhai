@@ -800,29 +800,37 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
             },
           )
         else
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: demands.length,
-            itemBuilder: (context, index) {
-              final demand = demands[index];
-              final isOwnDemand =
-                  currentUserId != null && demand.buyerId == currentUserId;
-              return DemandCard(
-                demand: demand,
-                currencyFormat: fmt,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => isOwnDemand
-                          ? DemandOffersScreen(demand: demand)
-                          : DemandDetailsScreen(demand: demand),
-                    ),
-                  ).then((_) => refreshAll());
-                },
-              );
-            },
+          SizedBox(
+            height: 396,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: demands.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final demand = demands[index];
+                final isOwnDemand =
+                    currentUserId != null && demand.buyerId == currentUserId;
+                return SizedBox(
+                  width: 304,
+                  child: DemandCard(
+                    demand: demand,
+                    currencyFormat: fmt,
+                    compact: true,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => isOwnDemand
+                              ? DemandOffersScreen(demand: demand)
+                              : DemandDetailsScreen(demand: demand),
+                        ),
+                      ).then((_) => refreshAll());
+                    },
+                  ),
+                );
+              },
+            ),
           ),
       ],
     );

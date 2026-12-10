@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:chashibhai/core/models/models.dart';
 import 'package:chashibhai/core/services/upload_service.dart';
@@ -9,6 +10,7 @@ import 'package:chashibhai/features/group/presentation/state/group_provider.dart
 import 'package:chashibhai/features/buyer/data/models/create_demand_request_model.dart';
 import 'package:chashibhai/features/buyer/data/models/create_bid_request_model.dart';
 import 'package:chashibhai/features/buyer/data/models/create_demand_offer_request_model.dart';
+import 'package:chashibhai/features/buyer/data/models/update_demand_request_model.dart';
 import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
 import 'package:chashibhai/features/buyer/domain/usecases/create_demand_usecase.dart';
 import 'package:chashibhai/features/buyer/presentation/state/demand_provider.dart';
@@ -182,6 +184,19 @@ class MockBuyerRepository implements BuyerRepository {
     required String offerId,
     String? token,
   }) async => throw UnimplementedError();
+
+  @override
+  Future<DemandPost> updateDemand({
+    required String demandId,
+    required UpdateDemandRequestModel request,
+    String? token,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<bool> deleteDemand({
+    required String demandId,
+    String? token,
+  }) async => true;
 }
 
 void main() {
@@ -438,6 +453,62 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('PostDemandScreen defaults expiry to +10 days and allows selecting a new date', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final authProvider = AuthProvider();
+      final groupProvider = GroupProvider();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<DemandProvider>.value(value: demandProvider),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<GroupProvider>.value(value: groupProvider),
+          ],
+          child: const MaterialApp(
+            home: PostDemandScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final expectedDefault = DateTime.now().add(const Duration(days: 10));
+      final expectedDatePrefix = DateFormat('MMM dd, yyyy').format(expectedDefault);
+      expect(find.textContaining('Expires on $expectedDatePrefix'), findsOneWidget);
+
+      // Tap Timeline tile to open date picker
+      final expiryTile = find.text('Demand Expiry');
+      await tester.ensureVisible(expiryTile);
+      await tester.tap(expiryTile);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+
+      // Pick a different day (+12 days) via the edit-date input or calendar day
+      final targetDate = DateTime.now().add(const Duration(days: 12));
+      if (targetDate.month != expectedDefault.month) {
+        await tester.tap(find.byTooltip('Next month'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('${targetDate.day}').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      // Confirm TimePickerDialog
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      final updatedDatePrefix = DateFormat('MMM dd, yyyy').format(targetDate);
+      expect(find.textContaining('Expires on $updatedDatePrefix'), findsOneWidget);
     });
   });
 }

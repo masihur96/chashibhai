@@ -11,6 +11,8 @@ class DemandCard extends StatefulWidget {
   final NumberFormat currencyFormat;
   final VoidCallback onTap;
   final VoidCallback? onOfferTap;
+  final EdgeInsetsGeometry? margin;
+  final bool compact;
 
   const DemandCard({
     super.key,
@@ -18,6 +20,8 @@ class DemandCard extends StatefulWidget {
     required this.currencyFormat,
     required this.onTap,
     this.onOfferTap,
+    this.margin,
+    this.compact = false,
   });
 
   @override
@@ -119,7 +123,7 @@ class _DemandCardState extends State<DemandCard> {
           curve: Curves.easeOut,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            margin: const EdgeInsets.only(bottom: 16),
+            margin: widget.margin ?? const EdgeInsets.only(bottom: 16),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
@@ -160,11 +164,17 @@ class _DemandCardState extends State<DemandCard> {
                       qtyFormatted: qtyFormatted,
                       statusMeta: statusMeta,
                       tradeMeta: tradeMeta,
+                      imageHeight: widget.compact ? 152 : 168,
                     ),
 
                     // ── Structured Information Body ──────────────────────────
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        widget.compact ? 12 : 14,
+                        16,
+                        widget.compact ? 12 : 14,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -176,12 +186,12 @@ class _DemandCardState extends State<DemandCard> {
                                 child: Text(
                                   demand.productName,
                                   style: GoogleFonts.outfit(
-                                    fontSize: 18,
+                                    fontSize: widget.compact ? 16.5 : 18,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.textPrimary,
                                     height: 1.2,
                                   ),
-                                  maxLines: 2,
+                                  maxLines: widget.compact ? 1 : 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -189,81 +199,137 @@ class _DemandCardState extends State<DemandCard> {
                               _ExpiryPill(meta: expiryMeta),
                             ],
                           ),
-                          const SizedBox(height: 10),
+                          SizedBox(height: widget.compact ? 8 : 10),
 
                           // Buyer & Delivery Location Row
-                          Wrap(
-                            spacing: 14,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (demand.buyerName != null &&
-                                  demand.buyerName!.trim().isNotEmpty)
+                          if (widget.compact)
+                            Row(
+                              children: [
+                                if (demand.buyerName != null &&
+                                    demand.buyerName!.trim().isNotEmpty) ...[
+                                  CircleAvatar(
+                                    radius: 10,
+                                    backgroundColor: AppColors.primary
+                                        .withValues(alpha: 0.12),
+                                    child: Text(
+                                      demand.buyerName!
+                                          .trim()[0]
+                                          .toUpperCase(),
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      demand.buyerName!.trim(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.grey.shade800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                ],
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 14,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  child: Text(
+                                    demand.deliveryLocation,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.outfit(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Wrap(
+                              spacing: 14,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (demand.buyerName != null &&
+                                    demand.buyerName!.trim().isNotEmpty)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 10,
+                                        backgroundColor: AppColors.primary
+                                            .withValues(alpha: 0.12),
+                                        child: Text(
+                                          demand.buyerName!
+                                              .trim()[0]
+                                              .toUpperCase(),
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.primaryDark,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 160,
+                                        ),
+                                        child: Text(
+                                          demand.buyerName!.trim(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.grey.shade800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    CircleAvatar(
-                                      radius: 10,
-                                      backgroundColor: AppColors.primary
-                                          .withValues(alpha: 0.12),
-                                      child: Text(
-                                        demand.buyerName!
-                                            .trim()[0]
-                                            .toUpperCase(),
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.primaryDark,
-                                        ),
-                                      ),
+                                    Icon(
+                                      Icons.location_on_outlined,
+                                      size: 15,
+                                      color: AppColors.primary,
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 4),
                                     ConstrainedBox(
                                       constraints: const BoxConstraints(
-                                        maxWidth: 160,
+                                        maxWidth: 200,
                                       ),
                                       child: Text(
-                                        demand.buyerName!.trim(),
+                                        demand.deliveryLocation,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: GoogleFonts.outfit(
                                           fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.grey.shade800,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.textSecondary,
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.location_on_outlined,
-                                    size: 15,
-                                    color: AppColors.primary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 200,
-                                    ),
-                                    child: Text(
-                                      demand.deliveryLocation,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
+                              ],
+                            ),
+                          SizedBox(height: widget.compact ? 10 : 12),
 
                           // Highlighted Price / Total / Expiry Strip
                           Container(
@@ -401,9 +467,10 @@ class _DemandCardState extends State<DemandCard> {
     required String qtyFormatted,
     required _StatusMeta statusMeta,
     required _TradeMeta tradeMeta,
+    required double imageHeight,
   }) {
     return SizedBox(
-      height: 168,
+      height: imageHeight,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
@@ -416,7 +483,7 @@ class _DemandCardState extends State<DemandCard> {
               child: ProductImageView(
                 imageUrl: demand.imageUrl,
                 width: double.infinity,
-                height: 168,
+                height: imageHeight,
                 fit: BoxFit.cover,
               ),
             ),

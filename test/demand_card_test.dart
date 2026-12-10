@@ -89,4 +89,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(tapped, true);
   });
+
+  testWidgets('DemandCard renders cleanly inside horizontal ListView on narrow viewport',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fmt = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              height: 396,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 3,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, index) => SizedBox(
+                  width: 304,
+                  child: DemandCard(
+                    demand: sampleDemand.copyWith(id: 'demand_$index'),
+                    currencyFormat: fmt,
+                    compact: true,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    onTap: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DemandCard), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 }

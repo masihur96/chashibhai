@@ -69,9 +69,11 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
     _imageUrl = 'https://cdn.example.com/demands/potato.jpg';
     _imageUrlController = TextEditingController(text: _imageUrl);
     _tradeType = TradeType.both;
-    _expiryDate = DateTime.tryParse('2026-11-30T18:00:00Z')?.toLocal() ??
-        DateTime(2026, 11, 30, 18, 0);
+    _expiryDate = _defaultExpiryDate();
   }
+
+  DateTime _defaultExpiryDate() =>
+      DateTime.now().add(const Duration(days: 10));
 
   @override
   void dispose() {
@@ -94,8 +96,7 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
       _selectedImages.clear();
       _imageSourceType = 'curl_default';
       _tradeType = TradeType.both;
-      _expiryDate = DateTime.tryParse('2026-11-30T18:00:00Z')?.toLocal() ??
-          DateTime(2026, 11, 30, 18, 0);
+      _expiryDate = _defaultExpiryDate();
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -849,11 +850,23 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
                 ),
                 trailing: const Icon(Icons.arrow_drop_down),
                 onTap: () async {
+                  final now = DateTime.now();
+                  final firstDate = DateTime(now.year, now.month, now.day);
+                  final lastDate = firstDate.add(const Duration(days: 365));
+                  final candidate = DateTime(
+                    _expiryDate.year,
+                    _expiryDate.month,
+                    _expiryDate.day,
+                  );
+                  final initialDate = candidate.isBefore(firstDate)
+                      ? firstDate
+                      : (candidate.isAfter(lastDate) ? lastDate : candidate);
+
                   final selectedDate = await showDatePicker(
                     context: context,
-                    initialDate: _expiryDate,
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
+                    initialDate: initialDate,
+                    firstDate: firstDate,
+                    lastDate: lastDate,
                   );
                   if (selectedDate != null) {
                     if (!context.mounted) return;
