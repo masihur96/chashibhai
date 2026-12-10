@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/product_image_view.dart';
+import '../../../../core/services/upload_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
@@ -883,6 +887,13 @@ class _GroupsListScreenState extends State<GroupsListScreen>
     String selectedCategory = 'Vegetables';
     DateTime selectedExpiry = DateTime.now().add(const Duration(days: 10));
 
+    final ImagePicker picker = ImagePicker();
+    UploadFileItem? selectedGroupImage;
+    String groupImageUrl = '';
+    String imageSourceType = 'none';
+    bool isUploadingImage = false;
+    String? uploadError;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -891,6 +902,173 @@ class _GroupsListScreenState extends State<GroupsListScreen>
         builder: (context, setSheetState) {
           final groupProvider = context.watch<GroupProvider>();
           final isCreating = groupProvider.isCreatingGroup;
+
+          Future<String?> resolveAuthToken() async {
+            String? token = this.context.read<AuthProvider>().token;
+            if (token == null || token.isEmpty) {
+              try {
+                token = await StorageService().getAccessToken();
+              } catch (_) {}
+            }
+            return token;
+          }
+
+          Future<bool> uploadSelectedGroupImage(UploadFileItem item) async {
+            if (!sheetContext.mounted) return false;
+            setSheetState(() {
+              isUploadingImage = true;
+              uploadError = null;
+            });
+
+            try {
+              final token = await resolveAuthToken();
+              if (!mounted) return false;
+              final uploadedUrls = await this.context
+                  .read<GroupProvider>()
+                  .uploadImages(files: [item], token: token);
+
+              if (!sheetContext.mounted) return false;
+              if (uploadedUrls.isNotEmpty) {
+                setSheetState(() {
+                  groupImageUrl = uploadedUrls.first;
+                  imageSourceType = 'uploaded';
+                  isUploadingImage = false;
+                  uploadError = null;
+                });
+                return true;
+              }
+
+              setSheetState(() {
+                isUploadingImage = false;
+                uploadError =
+                    'Upload completed but server did not return an image URL.';
+              });
+              return false;
+            } catch (e) {
+              if (!sheetContext.mounted) return false;
+              setSheetState(() {
+                isUploadingImage = false;
+                uploadError = e.toString().replaceFirst('Exception: ', '');
+              });
+              return false;
+            }
+          }
+
+          Future<void> showImageUrlDialog() async {
+            final urlController = TextEditingController(text: groupImageUrl);
+            final result = await showDialog<String>(
+              context: sheetContext,
+              builder: (dialogCtx) => AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                title: Text(
+                  'Group Image URL',
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: urlController,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(
+                        labelText: 'Image URL',
+                        hintText:
+                            'https://cdn.example.com/groups/potato-group.jpg',
+                        prefixIcon: Icon(Icons.link_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ActionChip(
+                      avatar: const Icon(Icons.bolt_rounded, size: 16),
+                      label: const Text('Use Potato Group Sample'),
+                      onPressed: () {
+                        urlController.text =
+                            'https://cdn.example.com/groups/potato-group.jpg';
+                      },
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogCtx),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2E7D32),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () =>
+                        Navigator.pop(dialogCtx, urlController.text.trim()),
+                    child: const Text('Apply'),
+                  ),
+                ],
+              ),
+            );
+            urlController.dispose();
+
+            if (result != null && result.isNotEmpty && sheetContext.mounted) {
+              setSheetState(() {
+                selectedGroupImage = null;
+                groupImageUrl = result;
+                imageSourceType = 'url';
+                uploadError = null;
+              });
+            }
+          }
+
+          Future<void> pickGroupImage(ImageSource source) async {
+            try {
+              final XFile? file = await picker.pickImage(
+                source: source,
+                maxWidth: 1024,
+                maxHeight: 1024,
+                imageQuality: 85,
+              );
+              if (file == null) return;
+
+              final uploadItem = await UploadFileItem.fromXFile(file);
+              if (!sheetContext.mounted) return;
+              setSheetState(() {
+                selectedGroupImage = uploadItem;
+                groupImageUrl = '';
+                imageSourceType =
+                    source == ImageSource.camera ? 'camera' : 'gallery';
+                uploadError = null;
+              });
+
+              await uploadSelectedGroupImage(uploadItem);
+            } on PlatformException catch (e) {
+              if (source == ImageSource.camera) {
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Camera unavailable on device. Opening Gallery instead...',
+                      ),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                }
+                await pickGroupImage(ImageSource.gallery);
+                return;
+              }
+              if (!sheetContext.mounted) return;
+              setSheetState(() {
+                uploadError =
+                    'Could not access photos (${e.code}): ${e.message ?? 'Permission or plugin error'}';
+              });
+            } catch (e) {
+              if (!sheetContext.mounted) return;
+              setSheetState(() {
+                uploadError = 'Failed to pick image: $e';
+              });
+            }
+          }
 
           void populateCurlPreset() {
             setSheetState(() {
@@ -902,6 +1080,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
               locationController.text = 'Mirpur-10, Dhaka';
               initialContribController.text = '100';
               selectedExpiry = DateTime.utc(2026, 12, 1, 18, 0, 0);
+              selectedGroupImage = null;
+              groupImageUrl = 'https://cdn.example.com/groups/potato-group.jpg';
+              imageSourceType = 'curl_preset';
+              uploadError = null;
             });
           }
 
@@ -1208,6 +1390,30 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                         ),
                       ),
                     ),
+                    const SizedBox(height: 16),
+
+                    // Group Image Picker & Upload Section
+                    _buildGroupImageSection(
+                      selectedImage: selectedGroupImage,
+                      imageUrl: groupImageUrl,
+                      sourceType: imageSourceType,
+                      isUploading: isUploadingImage,
+                      uploadError: uploadError,
+                      onPickCamera: () => pickGroupImage(ImageSource.camera),
+                      onPickGallery: () => pickGroupImage(ImageSource.gallery),
+                      onEnterUrl: showImageUrlDialog,
+                      onRetryUpload: selectedGroupImage != null
+                          ? () => uploadSelectedGroupImage(selectedGroupImage!)
+                          : null,
+                      onClear: () {
+                        setSheetState(() {
+                          selectedGroupImage = null;
+                          groupImageUrl = '';
+                          imageSourceType = 'none';
+                          uploadError = null;
+                        });
+                      },
+                    ),
                     const SizedBox(height: 20),
 
                     // Submit Button
@@ -1223,10 +1429,22 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                           ),
                           elevation: 2,
                         ),
-                        onPressed: isCreating
+                        onPressed: (isCreating || isUploadingImage)
                             ? null
                             : () async {
                                 if (formKey.currentState!.validate()) {
+                                  if (selectedGroupImage != null &&
+                                      groupImageUrl.isEmpty) {
+                                    final uploaded =
+                                        await uploadSelectedGroupImage(
+                                      selectedGroupImage!,
+                                    );
+                                    if (!uploaded) return;
+                                  }
+
+                                  final token = await resolveAuthToken();
+                                  if (!mounted) return;
+
                                   final request = CreateGroupRequestModel(
                                     name: nameController.text.trim(),
                                     productName: productController.text.trim(),
@@ -1245,15 +1463,18 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                           initialContribController.text.trim(),
                                         ) ??
                                         0,
+                                    groupImage: groupImageUrl.trim().isNotEmpty
+                                        ? groupImageUrl.trim()
+                                        : null,
                                   );
 
                                   final messenger = ScaffoldMessenger.of(
-                                    context,
+                                    this.context,
                                   );
                                   try {
-                                    await context
+                                    await this.context
                                         .read<GroupProvider>()
-                                        .createGroup(request);
+                                        .createGroup(request, token: token);
                                     if (sheetContext.mounted) {
                                       Navigator.pop(sheetContext);
                                     }
@@ -1302,7 +1523,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                   }
                                 }
                               },
-                        child: isCreating
+                        child: isUploadingImage
                             ? const Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -1315,16 +1536,32 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                     ),
                                   ),
                                   SizedBox(width: 10),
-                                  Text('Creating Group & Fetching /my...'),
+                                  Text('Uploading Group Image...'),
                                 ],
                               )
-                            : Text(
-                                'Create Buying Group',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
+                            : isCreating
+                                ? const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('Creating Group & Fetching /my...'),
+                                    ],
+                                  )
+                                : Text(
+                                    'Create Buying Group',
+                                    style: GoogleFonts.outfit(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                       ),
                     ),
                   ],
@@ -1383,6 +1620,265 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
           ),
       validator: validator,
+    );
+  }
+
+  Widget _buildGroupImageSection({
+    required UploadFileItem? selectedImage,
+    required String imageUrl,
+    required String sourceType,
+    required bool isUploading,
+    required String? uploadError,
+    required VoidCallback onPickCamera,
+    required VoidCallback onPickGallery,
+    required VoidCallback onEnterUrl,
+    required VoidCallback? onRetryUpload,
+    required VoidCallback onClear,
+  }) {
+    final hasImage = selectedImage != null || imageUrl.trim().isNotEmpty;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FAFB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: uploadError != null
+              ? AppColors.error
+              : hasImage
+                  ? const Color(0xFF2E7D32)
+                  : Colors.grey.shade300,
+          width: hasImage || uploadError != null ? 1.4 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.add_photo_alternate_outlined,
+                size: 18,
+                color: Color(0xFF2E7D32),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Group Image (Optional)',
+                style: GoogleFonts.outfit(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              if (isUploading)
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF2E7D32),
+                      ),
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'Uploading...',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF2E7D32),
+                      ),
+                    ),
+                  ],
+                )
+              else if (imageUrl.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2E7D32).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    sourceType == 'uploaded' ? 'Uploaded' : 'Ready',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2E7D32),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (hasImage) ...[
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    color: Colors.grey.shade200,
+                    child: selectedImage != null
+                        ? Image.memory(
+                            selectedImage.bytes,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.broken_image_outlined),
+                          )
+                        : ProductImageView(
+                            imageUrl: imageUrl,
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.cover,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isUploading
+                            ? 'Uploading to server...'
+                            : imageUrl.isNotEmpty
+                                ? 'Image URL attached'
+                                : (selectedImage?.name ?? 'Image selected'),
+                        style: GoogleFonts.outfit(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        imageUrl.isNotEmpty
+                            ? imageUrl
+                            : selectedImage != null
+                                ? '${(selectedImage.bytes.length / 1024).toStringAsFixed(1)} KB • ${selectedImage.mimeType}'
+                                : '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove group image',
+                  onPressed: isUploading ? null : onClear,
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: Colors.red,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (uploadError != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline,
+                    size: 16,
+                    color: AppColors.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      uploadError,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ),
+                  if (onRetryUpload != null && !isUploading)
+                    TextButton(
+                      onPressed: onRetryUpload,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'Retry',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: isUploading ? null : onPickCamera,
+                  icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                  label: const Text('Camera', style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF2E7D32),
+                    side: BorderSide(color: Colors.grey.shade300),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: isUploading ? null : onPickGallery,
+                  icon: const Icon(Icons.photo_library_outlined, size: 16),
+                  label: const Text('Gallery', style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF2E7D32),
+                    side: BorderSide(color: Colors.grey.shade300),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: isUploading ? null : onEnterUrl,
+                icon: const Icon(Icons.link_rounded, size: 16),
+                label: const Text('URL', style: TextStyle(fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.grey.shade700,
+                  side: BorderSide(color: Colors.grey.shade300),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1468,22 +1964,32 @@ class _GroupCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Product Icon / Initial
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
+                    // Group Image or Product Icon
+                    if (group.groupImage != null &&
+                        group.groupImage!.trim().isNotEmpty)
+                      ProductImageView(
+                        imageUrl: group.groupImage!.trim(),
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
                         borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.eco_rounded,
-                          color: Color(0xFF2E7D32),
-                          size: 24,
+                      )
+                    else
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            Icons.eco_rounded,
+                            color: Color(0xFF2E7D32),
+                            size: 24,
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(width: 12),
 
                     // Title & Product Name

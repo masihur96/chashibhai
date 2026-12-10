@@ -1081,25 +1081,47 @@ class _GroupCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              group.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 14.5,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${group.productName} • ${group.deliveryLocation}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 11.5,
-                color: AppColors.textSecondary,
-              ),
+            Row(
+              children: [
+                if (group.groupImage != null &&
+                    group.groupImage!.trim().isNotEmpty) ...[
+                  ProductImageView(
+                    imageUrl: group.groupImage!.trim(),
+                    width: 38,
+                    height: 38,
+                    fit: BoxFit.cover,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        group.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.outfit(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${group.productName} • ${group.deliveryLocation}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.outfit(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             ClipRRect(

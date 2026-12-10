@@ -7,6 +7,7 @@ class CreateGroupRequestModel {
   final String deliveryLocation;
   final DateTime expiryDate;
   final double initialContribution;
+  final String? groupImage;
 
   const CreateGroupRequestModel({
     required this.name,
@@ -17,6 +18,7 @@ class CreateGroupRequestModel {
     required this.deliveryLocation,
     required this.expiryDate,
     required this.initialContribution,
+    this.groupImage,
   });
 
   Map<String, dynamic> toJson() {
@@ -31,6 +33,7 @@ class CreateGroupRequestModel {
     final initContribNum = initialContribution == initialContribution.roundToDouble()
         ? initialContribution.toInt()
         : initialContribution;
+    final trimmedImage = groupImage?.trim();
 
     return {
       'name': name.trim(),
@@ -47,6 +50,10 @@ class CreateGroupRequestModel {
       'expiry_date': expiryUtc,
       'initialContribution': initContribNum,
       'initial_contribution': initContribNum,
+      if (trimmedImage != null && trimmedImage.isNotEmpty) ...{
+        'groupImage': trimmedImage,
+        'group_image': trimmedImage,
+      },
     };
   }
 }

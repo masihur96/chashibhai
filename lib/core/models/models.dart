@@ -1167,6 +1167,7 @@ class BuyingGroup {
   final GroupBuyStatus status;
   final String? linkedDemandId;
   final double initialContribution;
+  final String? groupImage;
   final DateTime? createdAt;
 
   BuyingGroup({
@@ -1185,6 +1186,7 @@ class BuyingGroup {
     this.status = GroupBuyStatus.open,
     this.linkedDemandId,
     this.initialContribution = 0.0,
+    this.groupImage,
     this.createdAt,
   });
 
@@ -1195,6 +1197,7 @@ class BuyingGroup {
     GroupBuyStatus? status,
     String? linkedDemandId,
     double? initialContribution,
+    String? groupImage,
     DateTime? createdAt,
   }) {
     return BuyingGroup(
@@ -1213,6 +1216,7 @@ class BuyingGroup {
       status: status ?? this.status,
       linkedDemandId: linkedDemandId ?? this.linkedDemandId,
       initialContribution: initialContribution ?? this.initialContribution,
+      groupImage: groupImage ?? this.groupImage,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -1278,6 +1282,7 @@ class BuyingGroup {
           json['demandId']?.toString() ??
           json['demand_id']?.toString(),
       initialContribution: initContrib,
+      groupImage: json['groupImage']?.toString() ?? json['group_image']?.toString(),
       createdAt: json['createdAt'] != null || json['created_at'] != null
           ? parseDate(json['createdAt'] ?? json['created_at'], DateTime.now())
           : null,
@@ -1300,6 +1305,7 @@ class BuyingGroup {
     'status': status.name,
     'linkedDemandId': linkedDemandId,
     'initialContribution': initialContribution,
+    'groupImage': groupImage,
     'createdAt': createdAt?.toIso8601String(),
   };
 }

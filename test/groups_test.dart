@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:chashibhai/core/models/models.dart';
+import 'package:chashibhai/core/services/upload_service.dart';
 import 'package:chashibhai/features/account/presentation/state/app_state_provider.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
 import 'package:chashibhai/features/group/data/models/create_group_request_model.dart';
@@ -20,6 +23,26 @@ import 'package:chashibhai/features/group/domain/usecases/send_group_message_use
 import 'package:chashibhai/features/group/presentation/state/group_provider.dart';
 import 'package:chashibhai/features/group/presentation/views/group_detail_screen.dart';
 import 'package:chashibhai/features/group/presentation/views/groups_list_screen.dart';
+
+class _FakeUploadService extends UploadService {
+  final List<String> returnedUrls;
+  List<UploadFileItem>? lastItems;
+  String? lastToken;
+
+  _FakeUploadService({required this.returnedUrls});
+
+  @override
+  Future<List<String>> uploadFiles({
+    required List<UploadFileItem> items,
+    String? token,
+    String? customUrl,
+    int retryCount = 0,
+  }) async {
+    lastItems = items;
+    lastToken = token;
+    return returnedUrls;
+  }
+}
 
 class MockGroupRepository implements GroupRepository {
   List<BuyingGroup> openGroups = [];
@@ -56,6 +79,7 @@ class MockGroupRepository implements GroupRepository {
       messages: [],
       expiryDate: request.expiryDate,
       initialContribution: request.initialContribution,
+      groupImage: request.groupImage,
     );
     myGroups.insert(0, created);
     openGroups.insert(0, created);
@@ -251,6 +275,28 @@ void main() {
       expect(json['expiry_date'], '2026-12-01T18:00:00.000Z');
       expect(json['initialContribution'], 100);
       expect(json['initial_contribution'], 100);
+      expect(json.containsKey('groupImage'), false);
+      expect(json.containsKey('group_image'), false);
+    });
+
+    test('CreateGroupRequestModel includes groupImage and group_image when provided', () {
+      final expiry = DateTime.utc(2026, 12, 1, 18, 0, 0);
+      final model = CreateGroupRequestModel(
+        name: 'Dhaka Potato Bulk Buy',
+        productName: 'Potatoes (Diamant)',
+        category: 'vegetables',
+        targetQuantity: 1000,
+        pricePerKg: 25,
+        deliveryLocation: 'Mirpur-10, Dhaka',
+        expiryDate: expiry,
+        initialContribution: 100,
+        groupImage: 'https://cdn.example.com/groups/potato-group.jpg',
+      );
+
+      final json = model.toJson();
+
+      expect(json['groupImage'], 'https://cdn.example.com/groups/potato-group.jpg');
+      expect(json['group_image'], 'https://cdn.example.com/groups/potato-group.jpg');
     });
 
     test('JoinGroupRequestModel outputs exact keys matching join cURL specification', () {
@@ -276,6 +322,7 @@ void main() {
         'status': 'open',
         'expiry_date': '2026-12-01T18:00:00.000Z',
         'initial_contribution': 100,
+        'group_image': 'https://cdn.example.com/groups/potato-group.jpg',
         'members': [
           {
             'user_id': '395e2439-099f-41da-a739-019f5a08e504',
@@ -295,6 +342,7 @@ void main() {
       expect(group.filledQuantity, 100.0);
       expect(group.pricePerKg, 25.0);
       expect(group.status, GroupBuyStatus.open);
+      expect(group.groupImage, 'https://cdn.example.com/groups/potato-group.jpg');
       expect(group.members.length, 1);
       expect(group.members.first.name, 'Buyer One');
       expect(group.members.first.contributionQuantity, 100.0);
@@ -369,14 +417,41 @@ void main() {
         deliveryLocation: 'Mirpur-10, Dhaka',
         expiryDate: DateTime.utc(2026, 12, 1, 18, 0, 0),
         initialContribution: 100,
+        groupImage: 'https://cdn.example.com/groups/potato-group.jpg',
       );
 
       final created = await provider.createGroup(request);
 
       expect(created.name, 'Dhaka Potato Bulk Buy');
+      expect(created.groupImage, 'https://cdn.example.com/groups/potato-group.jpg');
       expect(mockRepo.lastCreateRequest?.name, 'Dhaka Potato Bulk Buy');
+      expect(mockRepo.lastCreateRequest?.groupImage, 'https://cdn.example.com/groups/potato-group.jpg');
       expect(provider.myGroups.length, 1);
       expect(provider.myGroups.first.name, 'Dhaka Potato Bulk Buy');
+    });
+
+    test('uploadImages delegates to UploadService and returns uploaded URL', () async {
+      final fakeUploadService = _FakeUploadService(
+        returnedUrls: ['https://cdn.example.com/groups/uploaded-photo.jpg'],
+      );
+      final uploadProvider = GroupProvider(
+        groupRepository: mockRepo,
+        uploadService: fakeUploadService,
+      );
+      final item = UploadFileItem.fromBytes(
+        bytes: Uint8List.fromList([1, 2, 3, 4]),
+        name: 'group.jpg',
+        mimeType: 'image/jpeg',
+      );
+
+      final urls = await uploadProvider.uploadImages(
+        files: [item],
+        token: 'test-token',
+      );
+
+      expect(urls, ['https://cdn.example.com/groups/uploaded-photo.jpg']);
+      expect(fakeUploadService.lastItems?.length, 1);
+      expect(fakeUploadService.lastToken, 'test-token');
     });
 
     test('joinGroup calls repository and updates membership', () async {

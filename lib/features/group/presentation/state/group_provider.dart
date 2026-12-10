@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/services/upload_service.dart';
 import '../../data/datasources/group_remote_data_source.dart';
 import '../../data/models/create_group_request_model.dart';
 import '../../data/models/update_group_request_model.dart';
@@ -32,6 +33,7 @@ class GroupProvider extends ChangeNotifier {
   final PostDemandFromGroupUseCase _postDemandFromGroupUseCase;
   final UpdateGroupUseCase _updateGroupUseCase;
   final DeleteGroupUseCase _deleteGroupUseCase;
+  final UploadService _uploadService;
 
   /// Default cURL bearer token for group operations
   static const String defaultGroupCurlToken =
@@ -89,6 +91,7 @@ class GroupProvider extends ChangeNotifier {
     PostDemandFromGroupUseCase? postDemandFromGroupUseCase,
     UpdateGroupUseCase? updateGroupUseCase,
     DeleteGroupUseCase? deleteGroupUseCase,
+    UploadService? uploadService,
   })  : _groupRepository = groupRepository ?? GroupRepositoryImpl(),
         _createGroupUseCase = createGroupUseCase ??
             CreateGroupUseCase(groupRepository ?? GroupRepositoryImpl()),
@@ -111,7 +114,8 @@ class GroupProvider extends ChangeNotifier {
         _updateGroupUseCase = updateGroupUseCase ??
             UpdateGroupUseCase(groupRepository ?? GroupRepositoryImpl()),
         _deleteGroupUseCase = deleteGroupUseCase ??
-            DeleteGroupUseCase(groupRepository ?? GroupRepositoryImpl());
+            DeleteGroupUseCase(groupRepository ?? GroupRepositoryImpl()),
+        _uploadService = uploadService ?? UploadService();
 
   // Getters
   GroupRepository get groupRepository => _groupRepository;
@@ -188,6 +192,17 @@ class GroupProvider extends ChangeNotifier {
       final isMember = g.members.any((m) => m.userId == currentUserId);
       return isCreator || isMember;
     }).toList();
+  }
+
+  /// Uploads group image files via POST /api/v1/upload and returns server URLs.
+  Future<List<String>> uploadImages({
+    required List<UploadFileItem> files,
+    String? token,
+  }) async {
+    return await _uploadService.uploadFiles(
+      items: files,
+      token: token,
+    );
   }
 
   /// Creates a group using POST /api/v1/groups and immediately fetches user's groups via GET /api/v1/groups/my
