@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/models/models.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class TransactionCard extends StatelessWidget {
   final Transaction transaction;
@@ -17,36 +17,58 @@ class TransactionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isCredit = transaction.type == TransactionType.deposit || transaction.type == TransactionType.release;
+    final bool isCredit = transaction.type == TransactionType.deposit ||
+        transaction.type == TransactionType.release;
     final bool isEscrow = transaction.type == TransactionType.escrow;
 
-    Color iconColor;
-    IconData iconData;
-    Color bgColor;
+    final Color iconColor;
+    final IconData iconData;
+    final Color bgColor;
 
     if (isCredit) {
       iconColor = Colors.green.shade700;
-      iconData = Icons.arrow_downward;
+      iconData = Icons.arrow_downward_rounded;
       bgColor = Colors.green.shade50;
     } else if (isEscrow) {
       iconColor = Colors.orange.shade700;
-      iconData = Icons.lock_outline;
+      iconData = Icons.lock_outline_rounded;
       bgColor = Colors.orange.shade50;
     } else {
       iconColor = Colors.red.shade700;
-      iconData = Icons.arrow_upward;
+      iconData = Icons.arrow_upward_rounded;
       bgColor = Colors.red.shade50;
     }
 
+    final titleText = (transaction.note != null && transaction.note!.trim().isNotEmpty)
+        ? transaction.note!.trim()
+        : description;
+
+    final metaParts = <String>[
+      DateFormat('MMM dd, yyyy • hh:mm a').format(transaction.createdAt),
+      if (transaction.paymentMethod != null &&
+          transaction.paymentMethod!.trim().isNotEmpty)
+        transaction.paymentMethod!.toUpperCase(),
+      if (transaction.referenceId != null &&
+          transaction.referenceId!.trim().isNotEmpty)
+        transaction.referenceId!.trim(),
+    ];
+
+    final badgeText = isEscrow
+        ? 'IN ESCROW'
+        : (transaction.status != null && transaction.status!.trim().isNotEmpty
+            ? transaction.status!.trim().toUpperCase()
+            : null);
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
+      color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: Colors.grey.shade200),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         leading: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
@@ -56,14 +78,18 @@ class TransactionCard extends StatelessWidget {
           child: Icon(iconData, color: iconColor, size: 20),
         ),
         title: Text(
-          description,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 15),
+          titleText,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14.5),
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 4.0),
           child: Text(
-            DateFormat('MMM dd, yyyy • hh:mm a').format(transaction.createdAt),
-            style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+            metaParts.join(' • '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 11.5),
           ),
         ),
         trailing: Column(
@@ -78,15 +104,22 @@ class TransactionCard extends StatelessWidget {
                 fontSize: 15,
               ),
             ),
-            if (isEscrow)
+            if (badgeText != null)
               Container(
                 margin: const EdgeInsets.only(top: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade100,
+                  color: isEscrow ? Colors.orange.shade100 : bgColor,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: Text('IN ESCROW', style: TextStyle(fontSize: 9, color: Colors.orange.shade800, fontWeight: FontWeight.bold)),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: isEscrow ? Colors.orange.shade800 : iconColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
           ],
         ),

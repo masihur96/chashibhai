@@ -98,7 +98,26 @@ class ApiPath {
 
   // Wallet
   static String get wallet => '$baseUrl/wallet';
+  static String get walletBalance => '$baseUrl/wallet/balance';
+  static String get walletDeposit => '$baseUrl/wallet/deposit';
+  static String get walletWithdraw => '$baseUrl/wallet/withdraw';
   static String get transactions => '$baseUrl/wallet/transactions';
+  static String walletTransactions({
+    String? type,
+    int page = 1,
+    int limit = 10,
+  }) {
+    final params = <String, String>{
+      if (type != null && type.isNotEmpty && type.toLowerCase() != 'all')
+        'type': type,
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+    return Uri.parse(transactions).replace(queryParameters: params).toString();
+  }
+  static String get walletEscrow => '$baseUrl/wallet/escrow';
+  static String walletEscrowById(String id) =>
+      '$baseUrl/wallet/escrow/${Uri.encodeComponent(id)}';
 
   // Admin
   static String get adminDashboard => '$baseUrl/admin/dashboard';

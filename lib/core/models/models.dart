@@ -1103,6 +1103,12 @@ class Transaction {
   final TransactionType type;
   final double amount;
   final DateTime createdAt;
+  final String? paymentMethod;
+  final String? referenceId;
+  final String? note;
+  final String? status;
+  final double? balanceAfter;
+  final String? rawType;
 
   Transaction({
     required this.id,
@@ -1110,7 +1116,203 @@ class Transaction {
     required this.type,
     required this.amount,
     required this.createdAt,
+    this.paymentMethod,
+    this.referenceId,
+    this.note,
+    this.status,
+    this.balanceAfter,
+    this.rawType,
   });
+
+  factory Transaction.fromJson(Map<String, dynamic> json) {
+    TransactionType parseType(dynamic val) {
+      final s = val?.toString().toLowerCase().trim() ?? '';
+      if (s.contains('deposit') || s.contains('credit') || s.contains('topup') || s.contains('recharge')) {
+        return TransactionType.deposit;
+      }
+      if (s.contains('release') || s.contains('payout') || s.contains('refund')) {
+        return TransactionType.release;
+      }
+      if (s.contains('escrow') || s.contains('lock') || s.contains('hold')) {
+        return TransactionType.escrow;
+      }
+      return TransactionType.withdrawal;
+    }
+
+    double parseDouble(dynamic val) {
+      if (val == null) return 0.0;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString()) ?? 0.0;
+    }
+
+    double? parseNullableDouble(dynamic val) {
+      if (val == null) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString());
+    }
+
+    final rawTypeVal = json['type'] ?? json['transactionType'] ?? json['transaction_type'];
+
+    return Transaction(
+      id: (json['id'] ?? json['_id'] ?? 'tx_${DateTime.now().millisecondsSinceEpoch}').toString(),
+      userId: (json['userId'] ?? json['user_id'] ?? '').toString(),
+      type: parseType(rawTypeVal),
+      amount: parseDouble(json['amount']),
+      createdAt: DateTime.tryParse(
+            (json['createdAt'] ?? json['created_at'] ?? '').toString(),
+          ) ??
+          DateTime.now(),
+      paymentMethod: (json['paymentMethod'] ?? json['payment_method'])?.toString(),
+      referenceId: (json['referenceId'] ?? json['reference_id'])?.toString(),
+      note: (json['note'] ?? json['description'] ?? json['message'])?.toString(),
+      status: json['status']?.toString(),
+      balanceAfter: parseNullableDouble(json['balanceAfter'] ?? json['balance_after']),
+      rawType: rawTypeVal?.toString(),
+    );
+  }
+}
+
+class WalletBalance {
+  final double availableBalance;
+  final double lockedBalance;
+  final double totalBalance;
+  final String currency;
+
+  const WalletBalance({
+    required this.availableBalance,
+    this.lockedBalance = 0.0,
+    double? totalBalance,
+    this.currency = 'BDT',
+  }) : totalBalance = totalBalance ?? (availableBalance + lockedBalance);
+
+  factory WalletBalance.fromJson(Map<String, dynamic> json) {
+    double? parseNullableDouble(dynamic val) {
+      if (val == null) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString());
+    }
+
+    final available = parseNullableDouble(
+          json['availableBalance'] ??
+              json['available_balance'] ??
+              json['balance'] ??
+              json['walletBalance'] ??
+              json['wallet_balance'],
+        ) ??
+        0.0;
+    final locked = parseNullableDouble(
+          json['lockedBalance'] ??
+              json['locked_balance'] ??
+              json['escrowBalance'] ??
+              json['escrow_balance'] ??
+              json['locked'],
+        ) ??
+        0.0;
+    final total = parseNullableDouble(
+          json['totalBalance'] ?? json['total_balance'],
+        ) ??
+        (available + locked);
+
+    return WalletBalance(
+      availableBalance: available,
+      lockedBalance: locked,
+      totalBalance: total,
+      currency: (json['currency'] ?? 'BDT').toString(),
+    );
+  }
+}
+
+class EscrowRecord {
+  final String id;
+  final String orderId;
+  final double amount;
+  final String status;
+  final String? productName;
+  final String? buyerName;
+  final String? farmerName;
+  final String? note;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final List<Transaction> transactions;
+
+  const EscrowRecord({
+    required this.id,
+    required this.orderId,
+    required this.amount,
+    required this.status,
+    this.productName,
+    this.buyerName,
+    this.farmerName,
+    this.note,
+    this.createdAt,
+    this.updatedAt,
+    this.transactions = const [],
+  });
+
+  factory EscrowRecord.fromJson(Map<String, dynamic> json) {
+    double parseDouble(dynamic val) {
+      if (val == null) return 0.0;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString()) ?? 0.0;
+    }
+
+    final orderMap = json['order'] is Map
+        ? Map<String, dynamic>.from(json['order'] as Map)
+        : null;
+    final productMap = orderMap?['product'] is Map
+        ? Map<String, dynamic>.from(orderMap!['product'] as Map)
+        : (json['product'] is Map
+            ? Map<String, dynamic>.from(json['product'] as Map)
+            : null);
+    final buyerMap = json['buyer'] is Map
+        ? Map<String, dynamic>.from(json['buyer'] as Map)
+        : null;
+    final farmerMap = (json['farmer'] ?? json['seller']) is Map
+        ? Map<String, dynamic>.from((json['farmer'] ?? json['seller']) as Map)
+        : null;
+
+    final rawTxs = json['transactions'] ??
+        json['transactionHistory'] ??
+        json['transaction_history'] ??
+        json['history'];
+    final List<Transaction> parsedTxs = rawTxs is List
+        ? rawTxs
+            .whereType<Map>()
+            .map((e) => Transaction.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const [];
+
+    return EscrowRecord(
+      id: (json['id'] ?? json['_id'] ?? json['escrowId'] ?? '').toString(),
+      orderId: (json['orderId'] ??
+              json['order_id'] ??
+              orderMap?['id'] ??
+              '')
+          .toString(),
+      amount: parseDouble(
+        json['amount'] ?? json['lockedAmount'] ?? json['locked_amount'],
+      ),
+      status: (json['status'] ?? 'locked').toString(),
+      productName: (productMap?['productName'] ??
+              productMap?['name'] ??
+              json['productName'] ??
+              json['product_name'])
+          ?.toString(),
+      buyerName: (buyerMap?['name'] ?? json['buyerName'] ?? json['buyer_name'])
+          ?.toString(),
+      farmerName:
+          (farmerMap?['name'] ?? json['farmerName'] ?? json['farmer_name'])
+              ?.toString(),
+      note: (json['note'] ?? json['description'])?.toString(),
+      createdAt: DateTime.tryParse(
+        (json['createdAt'] ?? json['created_at'] ?? '').toString(),
+      ),
+      updatedAt: DateTime.tryParse(
+        (json['updatedAt'] ?? json['updated_at'] ?? '').toString(),
+      ),
+      transactions: parsedTxs,
+    );
+  }
 }
 
 enum GroupBuyStatus { open, active, fulfilled, cancelled }

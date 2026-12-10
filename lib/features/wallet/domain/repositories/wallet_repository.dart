@@ -1,0 +1,31 @@
+import '../../../../core/models/models.dart';
+import '../../data/models/deposit_request_model.dart';
+import '../../data/models/withdraw_request_model.dart';
+
+abstract class WalletRepository {
+  Future<WalletBalance> getBalance({String? token});
+
+  Future<Transaction> deposit({
+    required DepositRequestModel request,
+    String? token,
+  });
+
+  Future<Transaction> withdraw({
+    required WithdrawRequestModel request,
+    String? token,
+  });
+
+  Future<List<Transaction>> getTransactions({
+    String? type,
+    int page = 1,
+    int limit = 10,
+    String? token,
+  });
+
+  Future<List<EscrowRecord>> getEscrows({String? token});
+
+  Future<EscrowRecord> getEscrowById({
+    required String escrowId,
+    String? token,
+  });
+}

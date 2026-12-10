@@ -97,6 +97,12 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateWalletBalance(double balance) {
+    if (_currentUser == null) return;
+    _currentUser = _currentUser!.copyWith(walletBalance: balance);
+    notifyListeners();
+  }
+
   void setBiometricEnabled(bool enabled) {
     _biometricEnabled = enabled;
     notifyListeners();
