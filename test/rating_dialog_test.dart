@@ -274,21 +274,23 @@ void main() {
       expect(mockClient.lastBody, contains('Fair Price 💰 ভালো দাম'));
     });
 
-    test('ReviewProvider submitReview falls back gracefully on network error',
+    test('ReviewProvider submitReview throws and records submitError on network failure',
         () async {
       final provider = ReviewProvider();
 
-      final review = await provider.submitReview(
-        reviewerId: 'u1',
-        revieweeId: 'd3b07384-d113-49fb-9400-ee481d6f5822',
-        orderId: 'offline_order',
-        rating: 4.5,
-        comment: 'Locally persisted test review',
+      await expectLater(
+        () => provider.submitReview(
+          reviewerId: 'u1',
+          revieweeId: 'd3b07384-d113-49fb-9400-ee481d6f5822',
+          orderId: 'offline_order',
+          rating: 4.5,
+          comment: 'Locally persisted test review',
+        ),
+        throwsException,
       );
 
-      expect(review.rating, 4.5);
-      expect(review.orderId, 'offline_order');
-      expect(provider.reviews.any((r) => r.orderId == 'offline_order'), true);
+      expect(provider.submitError, isNotNull);
+      expect(provider.isSubmitting, false);
     });
   });
 

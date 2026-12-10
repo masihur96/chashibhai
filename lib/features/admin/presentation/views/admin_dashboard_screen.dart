@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/bangla_text_renderer.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -113,11 +112,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           const SizedBox(height: 28),
 
                           // ── Operational Controls & System Health ──
-                          _buildSystemHealthSection(isBangla),
+                          _buildSystemHealthSection(dashboardProvider, isBangla),
                           const SizedBox(height: 28),
 
-                          // ── Recent Platform Activity / Audit Log ──
-                          _buildRecentActivitySection(isBangla),
+                          // ── Server Snapshot Summary ──
+                          _buildRecentActivitySection(data, isBangla),
                           const SizedBox(height: 40),
                         ],
                       ),
@@ -816,35 +815,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // ─── Operational System Health ──────────────────────────────────────────────
 
-  Widget _buildSystemHealthSection(bool isBangla) {
+  Widget _buildSystemHealthSection(
+    AdminDashboardProvider provider,
+    bool isBangla,
+  ) {
+    final isConnected = provider.hasData && provider.errorMessage == null;
+    final statusLabel = provider.isLoading
+        ? (isBangla ? 'সিঙ্ক হচ্ছে...' : 'Syncing...')
+        : isConnected
+            ? (isBangla ? 'সার্ভার সংযুক্ত' : 'Server Connected')
+            : (isBangla ? 'সংযোগ সমস্যা' : 'Attention Needed');
+    final statusColor = provider.errorMessage != null
+        ? const Color(0xFFD97706)
+        : const Color(0xFF16A34A);
+
     final healthItems = [
       {
         'title': isBangla ? 'ব্যাকএন্ড এপিআই গেটওয়ে' : 'Backend REST API',
-        'status': isBangla ? 'সক্রিয় • ২৫মি.সে.' : 'Operational • 25ms',
-        'health': 1.0,
-        'color': const Color(0xFF16A34A),
+        'status': statusLabel,
+        'color': statusColor,
         'icon': Icons.dns_rounded,
       },
       {
-        'title': isBangla ? 'জেডাব্লিউটি অথ ও সেশন' : 'JWT Auth Service',
-        'status': isBangla ? 'এনক্রিপ্ট করা • স্বাভাবিক' : 'Secured • Nominal',
-        'health': 0.95,
+        'title': isBangla ? 'সর্বশেষ সার্ভার সিঙ্ক' : 'Last Server Sync',
+        'status': provider.lastUpdated != null
+            ? DateFormat('hh:mm:ss a').format(provider.lastUpdated!)
+            : (isBangla ? 'এখনও সিঙ্ক হয়নি' : 'Not synced yet'),
         'color': const Color(0xFF2563EB),
-        'icon': Icons.vpn_key_rounded,
-      },
-      {
-        'title': isBangla ? 'পোস্টগ্রেস ডেটাবেস' : 'PostgreSQL Database',
-        'status': isBangla ? 'সংযুক্ত • পুল স্বাস্থ্যকর' : 'Connected • Pool Healthy',
-        'health': 0.88,
-        'color': const Color(0xFF7C3AED),
-        'icon': Icons.storage_rounded,
-      },
-      {
-        'title': isBangla ? 'এসক্রো লেনদেন ইঞ্জিন' : 'Escrow Vault Engine',
-        'status': isBangla ? '১০০% লকড ও সুরক্ষিত' : '100% Protected Float',
-        'health': 1.0,
-        'color': const Color(0xFF0D9488),
-        'icon': Icons.lock_clock_rounded,
+        'icon': Icons.sync_rounded,
       },
     ];
 
@@ -896,11 +894,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  isBangla ? 'সব ব্যবস্থা স্বাভাবিক' : 'All Systems Nominal',
+                  statusLabel,
                   style: GoogleFonts.outfit(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: const Color(0xFF16A34A),
+                    color: statusColor,
                   ),
                 ),
               ),
@@ -978,39 +976,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
-  // ─── Recent Activity Section ────────────────────────────────────────────────
+  // ─── Server Summary Section ────────────────────────────────────────────────
 
-  Widget _buildRecentActivitySection(bool isBangla) {
-    final activities = [
-      {
-        'title': isBangla ? 'নতুন ব্যবহারকারী নিবন্ধন (কৃষক)' : 'New Farmer Account Registered',
-        'subtitle': isBangla ? 'বগুড়া সদর • ফোন: ০১৭৪০৭... • কেওয়াইসি সম্পন্ন' : 'Bogura Sadar • Phone: 017407... • Verified',
-        'time': isBangla ? '১০ মিনিট আগে' : '10m ago',
-        'icon': Icons.person_add_rounded,
-        'color': const Color(0xFF16A34A),
-      },
-      {
-        'title': isBangla ? 'নতুন পণ্য তালিকাভুক্ত করা হয়েছে' : 'New Product Listing Added',
-        'subtitle': isBangla ? 'আলু (ডায়মন্ড) • ৫০০ কেজি • নিলামের জন্য প্রস্তুত' : 'Diamond Potato • 500 KG • Ready for Auction',
-        'time': isBangla ? '২৫ মিনিট আগে' : '25m ago',
-        'icon': Icons.add_shopping_cart_rounded,
-        'color': const Color(0xFFD97706),
-      },
-      {
-        'title': isBangla ? 'এসক্রো ডিপোজিট সফল' : 'Escrow Deposit Received',
-        'subtitle': isBangla ? 'অর্ডার #১০৮২ • তহবিল ভল্টে লক করা হয়েছে' : 'Order #1082 • Funds secured in platform vault',
-        'time': isBangla ? '১ ঘণ্টা আগে' : '1h ago',
-        'icon': Icons.security_rounded,
-        'color': const Color(0xFF2563EB),
-      },
-      {
-        'title': isBangla ? 'সিস্টেম হেলথ চেক সফল' : 'Automated System Check Passed',
-        'subtitle': isBangla ? 'সমস্ত ব্যাকএন্ড গেটওয়ে ও ডাটাবেস স্বাভাবিক' : 'REST endpoints & PostgreSQL connection nominal',
-        'time': isBangla ? '২ ঘণ্টা আগে' : '2h ago',
-        'icon': Icons.check_circle_outline_rounded,
-        'color': const Color(0xFF4F46E5),
-      },
-    ];
+  Widget _buildRecentActivitySection(AdminDashboardModel? data, bool isBangla) {
+    final summaryItems = data == null
+        ? <Map<String, dynamic>>[]
+        : [
+            {
+              'title': isBangla ? 'নিবন্ধিত ব্যবহারকারী' : 'Registered Platform Accounts',
+              'subtitle': isBangla
+                  ? '${data.totalFarmers} জন কৃষক • ${data.totalBuyers} জন ক্রেতা'
+                  : '${data.totalFarmers} farmers • ${data.totalBuyers} buyers',
+              'trailing': '${data.totalUsers}',
+              'icon': Icons.people_outline_rounded,
+              'color': const Color(0xFF16A34A),
+            },
+            {
+              'title': isBangla ? 'সক্রিয় পণ্য ও অর্ডার' : 'Active Listings & Orders',
+              'subtitle': isBangla
+                  ? '${data.activeProducts}টি সক্রিয় পণ্য • ${data.activeOrders}টি সক্রিয় অর্ডার'
+                  : '${data.activeProducts} active products • ${data.activeOrders} active orders',
+              'trailing': '${data.activeProducts + data.activeOrders}',
+              'icon': Icons.inventory_2_outlined,
+              'color': const Color(0xFFD97706),
+            },
+            {
+              'title': isBangla ? 'বকেয়া কেওয়াইসি যাচাই' : 'Pending KYC Reviews',
+              'subtitle': isBangla
+                  ? 'যাচাইয়ের অপেক্ষায় থাকা অ্যাকাউন্ট'
+                  : 'Accounts awaiting verification on server',
+              'trailing': '${data.pendingKyc}',
+              'icon': Icons.verified_user_outlined,
+              'color': const Color(0xFF2563EB),
+            },
+          ];
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -1020,7 +1019,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         border: Border.all(color: Colors.grey.shade200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.02),
+            color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -1030,97 +1029,96 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF4F46E5).withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.history_rounded, size: 20, color: Color(0xFF4F46E5)),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    isBangla ? 'সাম্প্রতিক প্ল্যাটফর্ম কার্যক্রম' : 'Recent Platform Activity',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4F46E5).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.summarize_outlined, size: 20, color: Color(0xFF4F46E5)),
               ),
+              const SizedBox(width: 12),
               Text(
-                isBangla ? 'অডিট লগ' : 'Audit Logs',
+                isBangla ? 'সার্ভার সারাংশ' : 'Server Platform Summary',
                 style: GoogleFonts.outfit(
-                  fontSize: 12,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: const Color(0xFF4F46E5),
+                  color: const Color(0xFF0F172A),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: activities.length,
-            separatorBuilder: (_, __) => Divider(height: 1, indent: 52, color: Colors.grey.shade100),
-            itemBuilder: (context, index) {
-              final a = activities[index];
-              final color = a['color'] as Color;
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: color.withOpacity(0.1),
-                        shape: BoxShape.circle,
+          if (summaryItems.isEmpty)
+            Text(
+              isBangla
+                  ? 'সার্ভার থেকে ড্যাশবোর্ড ডেটা এখনও লোড হয়নি।'
+                  : 'No dashboard metrics loaded from server yet.',
+              style: GoogleFonts.outfit(fontSize: 13, color: Colors.grey.shade600),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: summaryItems.length,
+              separatorBuilder: (_, __) => Divider(height: 1, indent: 52, color: Colors.grey.shade100),
+              itemBuilder: (context, index) {
+                final a = summaryItems[index];
+                final color = a['color'] as Color;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(a['icon'] as IconData, size: 18, color: color),
                       ),
-                      child: Icon(a['icon'] as IconData, size: 18, color: color),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  a['title'] as String,
-                                  style: GoogleFonts.outfit(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                    color: const Color(0xFF0F172A),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    a['title'] as String,
+                                    style: GoogleFonts.outfit(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      color: const Color(0xFF0F172A),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Text(
-                                a['time'] as String,
-                                style: GoogleFonts.outfit(fontSize: 11, color: Colors.grey.shade500),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            a['subtitle'] as String,
-                            style: GoogleFonts.outfit(fontSize: 12, color: Colors.grey.shade600),
-                          ),
-                        ],
+                                Text(
+                                  a['trailing'] as String,
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: color,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              a['subtitle'] as String,
+                              style: GoogleFonts.outfit(fontSize: 12, color: Colors.grey.shade600),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

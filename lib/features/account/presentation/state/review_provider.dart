@@ -161,25 +161,10 @@ class ReviewProvider with ChangeNotifier {
       return reviewResult;
     } catch (e) {
       debugPrint('[ReviewProvider] Error submitting review: $e');
-
-      final localFallbackReview = Review(
-        id: const Uuid().v4(),
-        reviewerId: reviewerId,
-        revieweeId: revieweeId,
-        orderId: orderId,
-        rating: rating,
-        comment: comment,
-        createdAt: DateTime.now(),
-      );
-
-      _reviews.removeWhere((r) =>
-          orderId != null && r.orderId == orderId && r.reviewerId == reviewerId);
-      _reviews.insert(0, localFallbackReview);
-
       _isSubmitting = false;
-      _submitError = e.toString();
+      _submitError = e.toString().replaceFirst('Exception: ', '');
       notifyListeners();
-      return localFallbackReview;
+      rethrow;
     }
   }
 

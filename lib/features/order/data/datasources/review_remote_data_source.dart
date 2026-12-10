@@ -90,16 +90,6 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
       body: requestPayload,
     );
 
-    final localFallbackReview = Review(
-      id: 'rev_${DateTime.now().millisecondsSinceEpoch}',
-      reviewerId: request.reviewerId ?? '395e2439-099f-41da-a739-019f5a08e504',
-      revieweeId: request.revieweeId,
-      orderId: request.orderId,
-      rating: request.rating,
-      comment: request.comment,
-      createdAt: DateTime.now(),
-    );
-
     try {
       final httpRequest = await _client.postUrl(uri);
       headers.forEach((key, value) => httpRequest.headers.set(key, value));
@@ -136,7 +126,7 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
                   : decodedJson);
           return Review.fromJson(reviewMap);
         }
-        return localFallbackReview;
+        throw Exception('Unexpected response format when creating review');
       } else if (httpResponse.statusCode == 401) {
         // Attempt refresh
         final refreshToken = await StorageService().getRefreshToken();
@@ -166,8 +156,7 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
           body: decodedJson ?? responseBody,
         );
 
-        // Graceful fallback so user is never blocked
-        return localFallbackReview;
+        throw Exception(errorMessage);
       } else if (httpResponse.statusCode == 404) {
         String errorMessage = 'Order not found on server';
         if (decodedJson is Map<String, dynamic>) {
@@ -185,8 +174,7 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
           body: decodedJson ?? responseBody,
         );
 
-        // Fallback: persist review locally so demo orders don't block user
-        return localFallbackReview;
+        throw Exception(errorMessage);
       } else {
         String errorMessage =
             'Failed to create review (Status code ${httpResponse.statusCode})';
@@ -209,24 +197,23 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
       }
     } on SocketException catch (e) {
       stopwatch.stop();
-      final err =
-          'Cannot connect to server at ${uri.host}:${uri.port} ($e). Persisting review locally.';
+      final err = 'Cannot connect to server at ${uri.host}:${uri.port} ($e).';
       ApiLogger.logError(
         method: 'POST',
         uri: uri,
         duration: stopwatch.elapsed,
         error: err,
       );
-      return localFallbackReview;
+      throw Exception(err);
     } catch (e) {
-      stopwatch.stop();
+      if (stopwatch.isRunning) stopwatch.stop();
       ApiLogger.logError(
         method: 'POST',
         uri: uri,
         duration: stopwatch.elapsed,
         error: e.toString(),
       );
-      return localFallbackReview;
+      rethrow;
     }
   }
 

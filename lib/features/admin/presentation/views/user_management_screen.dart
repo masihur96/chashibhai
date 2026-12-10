@@ -216,7 +216,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               final reason = reasonController.text.trim();
               Navigator.pop(dialogCtx);
               final token = context.read<AuthProvider>().token;
-              await context.read<AdminUserProvider>().verifyUser(
+              final userProvider = context.read<AdminUserProvider>();
+              final success = await userProvider.verifyUser(
                 userId: user.id,
                 isVerified: targetState,
                 reason: reason,
@@ -227,21 +228,26 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   SnackBar(
                     content: Row(
                       children: [
-                        const Icon(
-                          Icons.check_circle_rounded,
+                        Icon(
+                          success
+                              ? Icons.check_circle_rounded
+                              : Icons.error_outline,
                           color: Colors.white,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            targetState
-                                ? (isBangla
-                                      ? '${user.name} এর কেওয়াইসি অনুমোদিত হয়েছে ($reason)'
-                                      : '${user.name} verified: "$reason"')
-                                : (isBangla
-                                      ? '${user.name} এর যাচাইকরণ প্রত্যাহার করা হয়েছে'
-                                      : '${user.name} unverified: "$reason"'),
+                            success
+                                ? (targetState
+                                      ? (isBangla
+                                            ? '${user.name} এর কেওয়াইসি অনুমোদিত হয়েছে ($reason)'
+                                            : '${user.name} verified: "$reason"')
+                                      : (isBangla
+                                            ? '${user.name} এর যাচাইকরণ প্রত্যাহার করা হয়েছে'
+                                            : '${user.name} unverified: "$reason"'))
+                                : (userProvider.errorMessage ??
+                                      'Failed to update verification'),
                             style: GoogleFonts.outfit(
                               fontWeight: FontWeight.w500,
                             ),
@@ -249,7 +255,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         ),
                       ],
                     ),
-                    backgroundColor: const Color(0xFF2E7D32),
+                    backgroundColor: success
+                        ? const Color(0xFF2E7D32)
+                        : Colors.red.shade700,
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -452,7 +460,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               final reason = reasonController.text.trim();
               Navigator.pop(dialogCtx);
               final token = context.read<AuthProvider>().token;
-              await context.read<AdminUserProvider>().banUser(
+              final userProvider = context.read<AdminUserProvider>();
+              final success = await userProvider.banUser(
                 userId: user.id,
                 isBanned: targetState,
                 reason: reason,
@@ -464,22 +473,27 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                     content: Row(
                       children: [
                         Icon(
-                          targetState
-                              ? Icons.block_rounded
-                              : Icons.check_circle_rounded,
+                          !success
+                              ? Icons.error_outline
+                              : targetState
+                                  ? Icons.block_rounded
+                                  : Icons.check_circle_rounded,
                           color: Colors.white,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            targetState
-                                ? (isBangla
-                                      ? '${user.name} এর অ্যাকাউন্ট স্থগিত করা হয়েছে ($reason)'
-                                      : '${user.name} suspended: "$reason"')
-                                : (isBangla
-                                      ? '${user.name} এর স্থগিতাদেশ প্রত্যাহার করা হয়েছে ($reason)'
-                                      : '${user.name} unsuspended: "$reason"'),
+                            success
+                                ? (targetState
+                                      ? (isBangla
+                                            ? '${user.name} এর অ্যাকাউন্ট স্থগিত করা হয়েছে ($reason)'
+                                            : '${user.name} suspended: "$reason"')
+                                      : (isBangla
+                                            ? '${user.name} এর স্থগিতাদেশ প্রত্যাহার করা হয়েছে ($reason)'
+                                            : '${user.name} unsuspended: "$reason"'))
+                                : (userProvider.errorMessage ??
+                                      'Failed to update user status'),
                             style: GoogleFonts.outfit(
                               fontWeight: FontWeight.w500,
                             ),
@@ -487,7 +501,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         ),
                       ],
                     ),
-                    backgroundColor: targetState
+                    backgroundColor: !success
+                        ? Colors.red.shade700
+                        : targetState
                         ? Colors.red.shade700
                         : const Color(0xFF2E7D32),
                     behavior: SnackBarBehavior.floating,

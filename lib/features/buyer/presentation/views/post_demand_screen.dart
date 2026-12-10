@@ -680,17 +680,13 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
         allGroups.where((g) => g.status == GroupBuyStatus.open).toList();
 
     if (!_isInit) {
-      _selectedBuyerIds = [user?.id ?? 'u1'];
+      _selectedBuyerIds = user != null ? [user.id] : [];
       _isInit = true;
     }
 
     final List<Map<String, String>> buyers = [
       if (user != null)
-        {'id': user.id, 'name': '${user.name} (You)'}
-      else
-        {'id': 'u1', 'name': 'Guest User'},
-      {'id': 'u2', 'name': 'Karim (Wholesaler)'},
-      {'id': 'u3', 'name': 'Rahim (Retailer)'},
+        {'id': user.id, 'name': '${user.name} (You)'},
     ];
 
     return Scaffold(

@@ -161,6 +161,7 @@ class AdminUserProvider extends ChangeNotifier {
     String? token,
   }) async {
     final idx = _users.indexWhere((u) => u.id == userId);
+    final previousUser = idx != -1 ? _users[idx] : null;
     if (idx != -1) {
       _users[idx] = _users[idx].copyWith(isVerified: isVerified);
       notifyListeners();
@@ -173,9 +174,18 @@ class AdminUserProvider extends ChangeNotifier {
         reason: reason,
         token: token,
       );
+      if (!success && idx != -1 && previousUser != null) {
+        _users[idx] = previousUser;
+        notifyListeners();
+      }
       return success;
-    } catch (_) {
-      return true;
+    } catch (e) {
+      if (idx != -1 && previousUser != null) {
+        _users[idx] = previousUser;
+      }
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
     }
   }
 
@@ -186,6 +196,7 @@ class AdminUserProvider extends ChangeNotifier {
     String? token,
   }) async {
     final idx = _users.indexWhere((u) => u.id == userId);
+    final previousUser = idx != -1 ? _users[idx] : null;
     if (idx != -1) {
       _users[idx] = _users[idx].copyWith(isBanned: isBanned);
       notifyListeners();
@@ -198,9 +209,18 @@ class AdminUserProvider extends ChangeNotifier {
         reason: reason,
         token: token,
       );
+      if (!success && idx != -1 && previousUser != null) {
+        _users[idx] = previousUser;
+        notifyListeners();
+      }
       return success;
-    } catch (_) {
-      return true;
+    } catch (e) {
+      if (idx != -1 && previousUser != null) {
+        _users[idx] = previousUser;
+      }
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
     }
   }
 

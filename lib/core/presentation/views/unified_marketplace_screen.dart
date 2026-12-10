@@ -304,12 +304,10 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         page: 1,
         limit: 30,
         token: token,
-        fallbackToMock: true,
       ),
       demandProvider.fetchDemands(
         status: 'active',
         token: token,
-        fallbackToMock: true,
       ),
       groupProvider.fetchGroups(token: token),
     ];

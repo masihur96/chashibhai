@@ -37,8 +37,6 @@ class DemandOffersScreen extends StatefulWidget {
 }
 
 class _DemandOffersScreenState extends State<DemandOffersScreen> {
-  static const String fallbackDemandId = 'b93b37c9-64b8-4844-a3a0-95390974aeab';
-
   late String _effectiveDemandId;
   DemandPost? _currentDemand;
   OfferSortOption _sortOption = OfferSortOption.lowestPrice;
@@ -56,7 +54,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
   void initState() {
     super.initState();
     _currentDemand = widget.demand;
-    _effectiveDemandId = widget.demand?.id ?? widget.demandId ?? fallbackDemandId;
+    _effectiveDemandId = widget.demand?.id ?? widget.demandId ?? '';
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadData();
@@ -64,6 +62,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
   }
 
   Future<void> _loadData() async {
+    if (_effectiveDemandId.trim().isEmpty) return;
     final provider = context.read<DemandProvider>();
 
     // 1. Fetch offers from backend

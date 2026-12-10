@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../../core/models/mock_data.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../../farmer/data/models/create_product_request_model.dart';
@@ -115,14 +114,12 @@ class ProductProvider extends ChangeNotifier {
   }
 
   /// Fetches available products for buyers via GET /api/v1/products
-  /// and ensures target product ee9ac1a6-bb66-45d0-a6de-8e390702be0e is present.
   Future<List<Product>> fetchAvailableProducts({
     int page = 1,
     int limit = 20,
     String? category,
     String? search,
     String? token,
-    bool fallbackToMock = false,
   }) async {
     _isAvailableProductsLoading = true;
     _availableProductsError = null;
@@ -137,31 +134,13 @@ class ProductProvider extends ChangeNotifier {
         token: token,
       );
 
-      const targetId = 'ee9ac1a6-bb66-45d0-a6de-8e390702be0e';
-      if (!fetched.any((p) => p.id == targetId)) {
-        try {
-          final targetProd = await _buyerRepository.getProductById(id: targetId, token: token);
-          if (targetProd != null) {
-            fetched.insert(0, targetProd);
-          }
-        } catch (_) {}
-      }
-
       _products = fetched;
-      if (_products.isEmpty && fallbackToMock) {
-        _products = List<Product>.from(MockData.demoProducts);
-      }
       _isAvailableProductsLoading = false;
       notifyListeners();
       return _products;
     } catch (e) {
       _isAvailableProductsLoading = false;
-      if (fallbackToMock && _products.isEmpty) {
-        _products = List<Product>.from(MockData.demoProducts);
-        _availableProductsError = null;
-      } else {
-        _availableProductsError = e.toString().replaceFirst('Exception: ', '');
-      }
+      _availableProductsError = e.toString().replaceFirst('Exception: ', '');
       notifyListeners();
       return _products;
     }
