@@ -1,86 +1,248 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../../core/models/models.dart';
-import '../../../../core/utils/auth_guard.dart';
-import '../state/product_provider.dart';
-import '../../../../core/presentation/widgets/product_card.dart';
-import '../../../../core/presentation/widgets/empty_state_widget.dart';
-import './product_details.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
-class CategoryProductsScreen extends StatelessWidget {
+import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/custom_search_bar.dart';
+import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../../../core/presentation/widgets/product_card.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
+import '../state/product_provider.dart';
+import './product_details.dart';
+
+class CategoryProductsScreen extends StatefulWidget {
   final String category;
 
   const CategoryProductsScreen({super.key, required this.category});
 
   @override
+  State<CategoryProductsScreen> createState() => _CategoryProductsScreenState();
+}
+
+class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
+  late String _selectedCategory;
+  String _searchQuery = '';
+  String _selectedTradeType = 'All';
+
+  static const List<String> _categories = [
+    'All',
+    'Vegetables',
+    'Fruits',
+    'Grains',
+    'Rice',
+    'Spices',
+  ];
+
+  static const List<String> _tradeTypes = [
+    'All',
+    'Auction',
+    'Negotiation',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.category;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final products = context.watch<ProductProvider>().getProductsByCategory(category);
+    final categoryProducts = context
+        .watch<ProductProvider>()
+        .getProductsByCategory(_selectedCategory);
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
 
+    final filteredProducts = categoryProducts.where((p) {
+      final q = _searchQuery.trim().toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          p.productName.toLowerCase().contains(q) ||
+          p.category.toLowerCase().contains(q);
+      final matchesTradeType =
+          _selectedTradeType == 'All' ||
+          (_selectedTradeType == 'Auction' &&
+              (p.tradeType == TradeType.auction ||
+                  p.tradeType == TradeType.both)) ||
+          (_selectedTradeType == 'Negotiation' &&
+              (p.tradeType == TradeType.negotiation ||
+                  p.tradeType == TradeType.both));
+      return matchesQuery && matchesTradeType;
+    }).toList();
+
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F6F8),
       appBar: AppBar(
         title: Text(
-          category == 'All' ? 'All Products' : '$category Supplies',
+          _selectedCategory == 'All'
+              ? 'All Products'
+              : '$_selectedCategory Supplies',
           style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: const Color(0xFF2E7D32),
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
-      body: products.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: EmptyStateWidget(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'No Products in this Category',
-                  subtitle: category == 'All'
-                      ? 'No agricultural supplies are listed at this time. Check back later or refresh.'
-                      : 'There are currently no products listed under "$category". Try exploring other categories.',
+      body: Column(
+        children: [
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomSearchBar(
+                  hintText: 'Search products by name or category...',
+                  onChanged: (value) => setState(() => _searchQuery = value),
                 ),
-              ),
-            )
-          : GridView.builder(
-              padding: const EdgeInsets.all(16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.65,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: products.length,
-              itemBuilder: (context, index) {
-                return ProductCard(
-                  product: products[index],
-                  currencyFormat: currencyFormat,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ProductDetailsScreen(product: products[index]),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 34,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _categories.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final cat = _categories[index];
+                      final selected = _selectedCategory == cat;
+                      return ChoiceChip(
+                        label: Text(cat),
+                        selected: selected,
+                        onSelected: (_) =>
+                            setState(() => _selectedCategory = cat),
+                        selectedColor: AppColors.primary,
+                        backgroundColor: Colors.grey.shade100,
+                        side: BorderSide(
+                          color: selected
+                              ? AppColors.primary
+                              : Colors.grey.shade300,
+                        ),
+                        labelStyle: GoogleFonts.outfit(
+                          fontSize: 12,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: selected
+                              ? Colors.white
+                              : AppColors.textPrimary,
+                        ),
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(
+                      'Type:',
+                      style: GoogleFonts.outfit(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
                       ),
-                    );
-                  },
-                  onBidTap: products[index].tradeType != TradeType.negotiation
-                      ? () async {
-                          final ok = await AuthGuard.ensureAuthenticated(
-                            context,
-                            requiredRole: UserRole.buyer,
-                            actionName: 'place a bid',
-                          );
-                          if (!ok || !context.mounted) return;
+                    ),
+                    const SizedBox(width: 8),
+                    ..._tradeTypes.map((type) {
+                      final selected = _selectedTradeType == type;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          label: Text(type),
+                          selected: selected,
+                          onSelected: (_) =>
+                              setState(() => _selectedTradeType = type),
+                          selectedColor: AppColors.primary.withValues(
+                            alpha: 0.14,
+                          ),
+                          backgroundColor: Colors.white,
+                          side: BorderSide(
+                            color: selected
+                                ? AppColors.primary
+                                : Colors.grey.shade300,
+                          ),
+                          labelStyle: GoogleFonts.outfit(
+                            fontSize: 11.5,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: filteredProducts.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: EmptyStateWidget(
+                        icon: Icons.inventory_2_outlined,
+                        title: 'No Products Found',
+                        subtitle: _selectedCategory == 'All'
+                            ? 'No agricultural supplies match your current search or filters.'
+                            : 'No products found under "$_selectedCategory". Try another category.',
+                      ),
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          childAspectRatio: 0.65,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                    itemCount: filteredProducts.length,
+                    itemBuilder: (context, index) {
+                      final product = filteredProducts[index];
+                      return ProductCard(
+                        product: product,
+                        currencyFormat: currencyFormat,
+                        onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => ProductDetailsScreen(product: products[index]),
+                              builder: (context) =>
+                                  ProductDetailsScreen(product: product),
                             ),
                           );
-                        }
-                      : null,
-                );
-              },
-            ),
+                        },
+                        onBidTap: product.tradeType != TradeType.negotiation
+                            ? () async {
+                                final ok = await AuthGuard.ensureAuthenticated(
+                                  context,
+                                  requiredRole: UserRole.buyer,
+                                  actionName: 'place a bid',
+                                );
+                                if (!ok || !context.mounted) return;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        ProductDetailsScreen(product: product),
+                                  ),
+                                );
+                              }
+                            : null,
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

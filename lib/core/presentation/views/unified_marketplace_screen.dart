@@ -33,8 +33,6 @@ import '../../widgets/language_toggle_button.dart';
 import '../widgets/demand_card.dart';
 import '../widgets/product_image_view.dart';
 
-enum _MarketplaceSection { all, products, demands, groups }
-
 /// Unified single-screen Marketplace View shared by both Buyer and Farmer modes.
 /// Displays all active Buyer Demands, Farmer Products, and Buying Groups
 /// in one clean, professional, and informative layout.
@@ -266,17 +264,6 @@ class _MarketplaceTab extends StatefulWidget {
 
 class _MarketplaceTabState extends State<_MarketplaceTab> {
   final TextEditingController _searchController = TextEditingController();
-  _MarketplaceSection _activeSection = _MarketplaceSection.all;
-  String _selectedCategory = 'All';
-
-  static const List<String> _categories = [
-    'All',
-    'Vegetables',
-    'Fruits',
-    'Grains',
-    'Rice',
-    'Spices',
-  ];
 
   @override
   void initState() {
@@ -364,47 +351,30 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
 
   List<Product> _filterProducts(List<Product> source) {
     final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return source;
     return source.where((p) {
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-          p.category.toLowerCase() == _selectedCategory.toLowerCase() ||
-          p.productName.toLowerCase().contains(_selectedCategory.toLowerCase());
-      final matchesQuery =
-          q.isEmpty ||
-          p.productName.toLowerCase().contains(q) ||
+      return p.productName.toLowerCase().contains(q) ||
           p.category.toLowerCase().contains(q);
-      return matchesCategory && matchesQuery;
     }).toList();
   }
 
   List<DemandPost> _filterDemands(List<DemandPost> source) {
     final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return source;
     return source.where((d) {
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-          d.productName.toLowerCase().contains(_selectedCategory.toLowerCase());
-      final matchesQuery =
-          q.isEmpty ||
-          d.productName.toLowerCase().contains(q) ||
+      return d.productName.toLowerCase().contains(q) ||
           d.deliveryLocation.toLowerCase().contains(q) ||
           (d.buyerName?.toLowerCase().contains(q) ?? false);
-      return matchesCategory && matchesQuery;
     }).toList();
   }
 
   List<BuyingGroup> _filterGroups(List<BuyingGroup> source) {
     final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return source;
     return source.where((g) {
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-          g.category.toLowerCase() == _selectedCategory.toLowerCase() ||
-          g.productName.toLowerCase().contains(_selectedCategory.toLowerCase());
-      final matchesQuery =
-          q.isEmpty ||
-          g.name.toLowerCase().contains(q) ||
+      return g.name.toLowerCase().contains(q) ||
           g.productName.toLowerCase().contains(q) ||
           g.deliveryLocation.toLowerCase().contains(q);
-      return matchesCategory && matchesQuery;
     }).toList();
   }
 
@@ -439,61 +409,36 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildSearchBar(languageCode),
-                      const SizedBox(height: 14),
-                      _buildMarketplaceOverview(
-                        productsCount: products.length,
-                        demandsCount: demands.length,
-                        groupsCount: groups.length,
-                      ),
-                      const SizedBox(height: 14),
-                      _buildSectionSwitcher(
-                        productsCount: products.length,
-                        demandsCount: demands.length,
-                        groupsCount: groups.length,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildCategoryChips(),
                       const SizedBox(height: 20),
 
                       // ── Buying Groups Section ──────────────────────────────
-                      if (_activeSection == _MarketplaceSection.all ||
-                          _activeSection == _MarketplaceSection.groups) ...[
-                        _buildGroupsSection(
-                          context,
-                          groups,
-                          groupProvider,
-                          fmt,
-                          isFullView:
-                              _activeSection == _MarketplaceSection.groups,
-                        ),
-                        if (_activeSection == _MarketplaceSection.all)
-                          const SizedBox(height: 24),
-                      ],
+                      _buildGroupsSection(
+                        context,
+                        groups,
+                        groupProvider,
+                        fmt,
+                        isFullView: false,
+                      ),
+                      const SizedBox(height: 24),
 
                       // ── Buyer Demands Section ──────────────────────────────
-                      if (_activeSection == _MarketplaceSection.all ||
-                          _activeSection == _MarketplaceSection.demands) ...[
-                        _buildDemandsSection(
-                          context,
-                          demands,
-                          demandProvider,
-                          authProvider,
-                          fmt,
-                        ),
-                        if (_activeSection == _MarketplaceSection.all)
-                          const SizedBox(height: 24),
-                      ],
+                      _buildDemandsSection(
+                        context,
+                        demands,
+                        demandProvider,
+                        authProvider,
+                        fmt,
+                      ),
+                      const SizedBox(height: 24),
 
                       // ── Products / Supplies Section ────────────────────────
-                      if (_activeSection == _MarketplaceSection.all ||
-                          _activeSection == _MarketplaceSection.products)
-                        _buildProductsSection(
-                          context,
-                          products,
-                          productProvider,
-                          isSellerMode,
-                          fmt,
-                        ),
+                      _buildProductsSection(
+                        context,
+                        products,
+                        productProvider,
+                        isSellerMode,
+                        fmt,
+                      ),
                     ],
                   ),
                 ),
@@ -721,154 +666,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     );
   }
 
-  // ─── Marketplace Overview KPI Strip ─────────────────────────────────────────
-
-  Widget _buildMarketplaceOverview({
-    required int productsCount,
-    required int demandsCount,
-    required int groupsCount,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: _KpiTile(
-            label: 'Products',
-            value: '$productsCount',
-            subtitle: 'Available',
-            icon: Icons.inventory_2_outlined,
-            accent: AppColors.primary,
-            selected: _activeSection == _MarketplaceSection.products,
-            onTap: () => setState(() {
-              _activeSection = _activeSection == _MarketplaceSection.products
-                  ? _MarketplaceSection.all
-                  : _MarketplaceSection.products;
-            }),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _KpiTile(
-            label: 'Demands',
-            value: '$demandsCount',
-            subtitle: 'Open Calls',
-            icon: Icons.campaign_outlined,
-            accent: const Color(0xFFE65100),
-            selected: _activeSection == _MarketplaceSection.demands,
-            onTap: () => setState(() {
-              _activeSection = _activeSection == _MarketplaceSection.demands
-                  ? _MarketplaceSection.all
-                  : _MarketplaceSection.demands;
-            }),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _KpiTile(
-            label: 'Groups',
-            value: '$groupsCount',
-            subtitle: 'Bulk Pools',
-            icon: Icons.groups_outlined,
-            accent: const Color(0xFF1565C0),
-            selected: _activeSection == _MarketplaceSection.groups,
-            onTap: () => setState(() {
-              _activeSection = _activeSection == _MarketplaceSection.groups
-                  ? _MarketplaceSection.all
-                  : _MarketplaceSection.groups;
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ─── Section Segmented Filter ───────────────────────────────────────────────
-
-  Widget _buildSectionSwitcher({
-    required int productsCount,
-    required int demandsCount,
-    required int groupsCount,
-  }) {
-    final totalCount = productsCount + demandsCount + groupsCount;
-    final items = [
-      (_MarketplaceSection.all, 'All ($totalCount)'),
-      (_MarketplaceSection.products, 'Products ($productsCount)'),
-      (_MarketplaceSection.demands, 'Demands ($demandsCount)'),
-      (_MarketplaceSection.groups, 'Groups ($groupsCount)'),
-    ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: items.map((entry) {
-          final section = entry.$1;
-          final label = entry.$2;
-          final isSelected = _activeSection == section;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(label),
-              selected: isSelected,
-              onSelected: (_) => setState(() => _activeSection = section),
-              selectedColor: AppColors.primary,
-              backgroundColor: Colors.white,
-              side: BorderSide(
-                color: isSelected ? AppColors.primary : Colors.grey.shade300,
-              ),
-              labelStyle: GoogleFonts.outfit(
-                fontSize: 12.5,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                color: isSelected ? Colors.white : AppColors.textPrimary,
-              ),
-              showCheckmark: false,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  // ─── Category Filter Chips ──────────────────────────────────────────────────
-
-  Widget _buildCategoryChips() {
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _categories.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final cat = _categories[index];
-          final selected = _selectedCategory == cat;
-          return GestureDetector(
-            onTap: () => setState(() => _selectedCategory = cat),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.primary.withValues(alpha: 0.12)
-                    : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: selected ? AppColors.primary : Colors.grey.shade300,
-                ),
-              ),
-              child: Text(
-                cat,
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? AppColors.primary : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   // ─── Buying Groups Section ──────────────────────────────────────────────────
 
   Widget _buildGroupsSection(
@@ -1059,7 +856,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               context,
               MaterialPageRoute(
                 builder: (_) =>
-                    CategoryProductsScreen(category: _selectedCategory),
+                    CategoryProductsScreen(category: 'All'),
               ),
             ).then((_) => refreshAll());
           },
@@ -1125,91 +922,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
 // ─────────────────────────────────────────────────────────────────────────────
 // REUSABLE CLEAN UI COMPONENTS
 // ─────────────────────────────────────────────────────────────────────────────
-
-class _KpiTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final String subtitle;
-  final IconData icon;
-  final Color accent;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _KpiTile({
-    required this.label,
-    required this.value,
-    required this.subtitle,
-    required this.icon,
-    required this.accent,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: selected ? accent.withValues(alpha: 0.08) : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? accent : Colors.grey.shade200,
-            width: selected ? 1.5 : 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, size: 17, color: accent),
-                Text(
-                  value,
-                  style: GoogleFonts.outfit(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 10.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _SectionHeader extends StatelessWidget {
   final IconData icon;
