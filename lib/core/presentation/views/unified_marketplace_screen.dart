@@ -846,7 +846,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         _SectionHeader(
           icon: Icons.storefront_rounded,
           iconColor: AppColors.primary,
-          title: 'Marketplace Products',
+          title: 'Products',
           count: products.length,
           actionLabel: 'View all',
           onAction: () {
