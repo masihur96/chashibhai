@@ -16,6 +16,8 @@ import 'package:chashibhai/features/buyer/presentation/views/negotiation_details
 import 'package:chashibhai/features/buyer/presentation/views/negotiations_list_screen.dart';
 import 'package:chashibhai/features/buyer/presentation/views/product_details.dart';
 import 'package:chashibhai/features/farmer/domain/repositories/farmer_repository.dart';
+import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
+import 'package:chashibhai/features/wallet/presentation/views/wallet_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -310,11 +312,18 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
 class _FakeFarmerRepo extends Fake implements FarmerRepository {}
 
 class _FakeBuyerAuthProvider extends AuthProvider {
+  final double balance;
+
+  _FakeBuyerAuthProvider({this.balance = 50000.0});
+
   @override
   bool get isAuthenticated => true;
 
   @override
   UserRole get userRole => UserRole.buyer;
+
+  @override
+  double get walletBalance => balance;
 
   @override
   String? get token => 'test_token';
@@ -325,6 +334,7 @@ class _FakeBuyerAuthProvider extends AuthProvider {
     name: 'Test Buyer',
     role: UserRole.buyer,
     phone: '+8801407070311',
+    walletBalance: balance,
   );
 }
 
@@ -701,6 +711,79 @@ void main() {
         mockRepository.lastOfferNote,
         'Best price I can do is 44.50 BDT.',
       );
+    });
+
+    testWidgets('ProductDetailsScreen redirects logged user to WalletScreen when wallet balance is less than Est. Total Value', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Est. Total Value = 300 * 45 = 13500; user walletBalance = 500
+      final authProvider = _FakeBuyerAuthProvider(balance: 500.0);
+      final product = Product(
+        id: 'c194b6fa-14f7-4180-a612-8178cbe7754f',
+        farmerId: 'b149b5fa-14f7-4180-a612-8178cbe7754f',
+        farmerName: 'Karim kaka',
+        farmerRating: 4.5,
+        productName: 'Shalgom',
+        imageUrl: '',
+        quantity: 300,
+        minimumPrice: 45,
+        tradeType: TradeType.both,
+        startTime: DateTime(2026, 12, 10),
+        endTime: DateTime(2026, 12, 23),
+        category: 'vegetables',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<DemandProvider>(
+              create: (_) => DemandProvider(buyerRepository: mockRepository),
+            ),
+            ChangeNotifierProvider<ProductProvider>(
+              create: (_) => ProductProvider(
+                farmerRepository: _FakeFarmerRepo(),
+                buyerRepository: mockRepository,
+              ),
+            ),
+            ChangeNotifierProvider<ReviewProvider>(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider<NegotiationProvider>.value(value: negotiationProvider),
+            ChangeNotifierProvider<OrderProvider>(create: (_) => OrderProvider()),
+          ],
+          child: MaterialApp(home: ProductDetailsScreen(product: product)),
+        ),
+      );
+
+      await tester.pump();
+
+      // Low wallet notice visible on product details
+      expect(
+        find.textContaining('Wallet balance (৳500) is below Est. Total Value'),
+        findsOneWidget,
+      );
+
+      // Tapping Negotiate redirects to WalletScreen
+      await tester.tap(find.text('Negotiate'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WalletScreen), findsOneWidget);
+      expect(find.text('Recharge Wallet Required'), findsOneWidget);
+      expect(find.text('Direct Negotiation'), findsNothing);
+
+      // Go back, wait for snackbar dismissal, and verify tapping Place Bid also redirects to WalletScreen
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Place Bid'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WalletScreen), findsOneWidget);
+      expect(find.text('Place Your Bid'), findsNothing);
     });
   });
 }

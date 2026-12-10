@@ -10,6 +10,7 @@ import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../wallet/presentation/views/wallet_screen.dart';
 import '../../data/models/create_negotiation_request_model.dart';
 import '../state/demand_provider.dart';
 import '../state/negotiation_provider.dart';
@@ -310,6 +311,64 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     'Ends ${DateFormat('dd MMM').format(_product.endTime)}',
                   ),
                 ],
+              ),
+              Builder(
+                builder: (ctx) {
+                  final auth = ctx.watch<AuthProvider>();
+                  final estTotal = _product.minimumPrice * _product.quantity;
+                  if (!auth.isAuthenticated || auth.walletBalance >= estTotal) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => Navigator.push(
+                        ctx,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              WalletScreen(requiredAmount: estTotal),
+                        ),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.orange.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 16,
+                              color: Colors.orange.shade800,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Wallet balance (${currencyFormat.format(auth.walletBalance)}) is below Est. Total Value. Tap to recharge.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.orange.shade900,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 12,
+                              color: Colors.orange.shade800,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -1121,6 +1180,39 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
+  bool _ensureSufficientWalletBalance(BuildContext context) {
+    final authProvider = context.read<AuthProvider>();
+    if (!authProvider.isAuthenticated) return true;
+
+    final estTotalValue = _product.minimumPrice * _product.quantity;
+    final walletBalance = authProvider.walletBalance;
+    if (walletBalance < estTotalValue) {
+      final currencyFormat = NumberFormat.currency(
+        symbol: '৳',
+        decimalDigits: 0,
+      );
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text(
+              'Wallet balance (${currencyFormat.format(walletBalance)}) is less than Est. Total Value (${currencyFormat.format(estTotalValue)}). Redirecting to recharge wallet...',
+            ),
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WalletScreen(requiredAmount: estTotalValue),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _showBidSheet(BuildContext context) async {
     final ok = await AuthGuard.ensureAuthenticated(
       context,
@@ -1128,6 +1220,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       actionName: 'place a bid on this product',
     );
     if (!ok || !context.mounted) return;
+    if (!_ensureSufficientWalletBalance(context)) return;
 
     final demandProvider = context.read<DemandProvider>();
     final bids = demandProvider.getProductBids(widget.product.id);
@@ -1382,6 +1475,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       actionName: 'negotiate on this product',
     );
     if (!ok || !context.mounted) return;
+    if (!_ensureSufficientWalletBalance(context)) return;
 
     final product = _product;
     final defaultPrice = product.minimumPrice > 0

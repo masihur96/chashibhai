@@ -15,13 +15,16 @@ import './escrow_screen.dart';
 import './transactions_screen.dart';
 
 class WalletScreen extends StatelessWidget {
-  const WalletScreen({super.key});
+  final double? requiredAmount;
+
+  const WalletScreen({super.key, this.requiredAmount});
 
   @override
   Widget build(BuildContext context) {
     final balance = context.watch<AuthProvider>().walletBalance;
     final transactions = context.watch<OrderProvider>().transactions;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
+    final hasShortfall = requiredAmount != null && balance < requiredAmount!;
 
     return Scaffold(
       appBar: AppBar(
@@ -29,6 +32,76 @@ class WalletScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
+          if (hasShortfall)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.orange.shade300),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.orange.shade800,
+                      size: 24,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Recharge Wallet Required',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange.shade900,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Need ${currencyFormat.format(requiredAmount! - balance)} more to cover ${currencyFormat.format(requiredAmount!)} (Est. Total Value).',
+                            style: TextStyle(
+                              color: Colors.orange.shade900,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const DepositScreen(),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange.shade700,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        minimumSize: const Size(0, 34),
+                      ),
+                      child: const Text(
+                        'Recharge',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: WalletCard(
