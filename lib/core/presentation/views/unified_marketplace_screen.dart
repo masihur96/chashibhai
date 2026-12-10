@@ -7,15 +7,12 @@ import '../../../features/account/presentation/state/app_state_provider.dart';
 import '../../../features/account/presentation/views/profile_screen.dart';
 import '../../../features/admin/presentation/views/analytics_screen.dart';
 import '../../../features/auth/presentation/state/auth_provider.dart';
-import '../../../features/auth/presentation/views/login_screen.dart';
 import '../../../features/buyer/presentation/state/demand_provider.dart';
 import '../../../features/buyer/presentation/state/product_provider.dart';
 import '../../../features/buyer/presentation/views/buyer_orders_screen.dart';
 import '../../../features/buyer/presentation/views/category_products_screen.dart';
 import '../../../features/buyer/presentation/views/demand_offers_screen.dart';
-import '../../../features/buyer/presentation/views/my_bids_screen.dart';
 import '../../../features/buyer/presentation/views/my_demands_screen.dart';
-import '../../../features/buyer/presentation/views/negotiations_list_screen.dart';
 import '../../../features/buyer/presentation/views/post_demand_screen.dart';
 import '../../../features/buyer/presentation/views/product_details.dart';
 import '../../../features/farmer/presentation/views/add_product_screen.dart';
@@ -572,89 +569,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         ],
       ),
       actions: [
-        if (user == null)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: TextButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LoginScreen(returnToCaller: true),
-                  ),
-                );
-              },
-              icon: const Icon(
-                Icons.login_rounded,
-                color: Colors.white,
-                size: 15,
-              ),
-              label: const Text(
-                'Login',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                ),
-              ),
-              style: TextButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.18),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-            ),
-          ),
-        if (!isSellerMode) ...[
-          IconButton(
-            icon: const Icon(
-              Icons.handshake_outlined,
-              color: Colors.white,
-              size: 21,
-            ),
-            tooltip: 'My Negotiations',
-            onPressed: () async {
-              final ok = await AuthGuard.ensureAuthenticated(
-                context,
-                requiredRole: UserRole.buyer,
-                actionName: 'view your negotiations',
-              );
-              if (!ok || !context.mounted) return;
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const NegotiationsListScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(
-              Icons.gavel_outlined,
-              color: Colors.white,
-              size: 21,
-            ),
-            tooltip: 'My Bids',
-            onPressed: () async {
-              final ok = await AuthGuard.ensureAuthenticated(
-                context,
-                requiredRole: UserRole.buyer,
-                actionName: 'view your bids',
-              );
-              if (!ok || !context.mounted) return;
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MyBidsScreen()),
-              );
-            },
-          ),
-        ],
         Consumer<NotificationProvider>(
           builder: (context, notifProvider, _) {
             final count = notifProvider.unreadCount;
