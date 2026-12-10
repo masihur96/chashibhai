@@ -1,5 +1,6 @@
 import 'package:chashibhai/core/models/models.dart';
 import 'package:chashibhai/core/presentation/widgets/product_image_view.dart';
+import 'package:chashibhai/core/presentation/widgets/reviews_list_sheet.dart';
 import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
 import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
@@ -33,6 +34,8 @@ class _FakeBuyerRepository extends Fake implements BuyerRepository {
 
 class _FakeReviewRepository extends Fake implements ReviewRepository {
   final List<Review> userReviews;
+  bool getReviewsByOrderCalled = false;
+  String? lastFetchedUserId;
 
   _FakeReviewRepository({this.userReviews = const []});
 
@@ -40,7 +43,19 @@ class _FakeReviewRepository extends Fake implements ReviewRepository {
   Future<List<Review>> getReviewsByUser({
     required String userId,
     String? token,
-  }) async => userReviews;
+  }) async {
+    lastFetchedUserId = userId;
+    return userReviews;
+  }
+
+  @override
+  Future<List<Review>> getReviewsByOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    getReviewsByOrderCalled = true;
+    return [];
+  }
 }
 
 void main() {
@@ -287,6 +302,58 @@ void main() {
         expect(find.text('Karim kaka'), findsOneWidget);
         expect(find.text('4.5'), findsOneWidget);
         expect(find.text('4.5 (2 reviews)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ReviewsListSheet with only userId fetches user reviews without calling order reviews endpoint',
+      (tester) async {
+        final fakeReviewRepo = _FakeReviewRepository(
+          userReviews: [
+            Review(
+              id: 'r1',
+              orderId: 'order-123',
+              reviewerId: 'u1',
+              revieweeId: '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+              rating: 5,
+              comment: 'Excellent shalgom quality!',
+              createdAt: DateTime(2026, 12, 10),
+            ),
+          ],
+        );
+        final reviewProvider = ReviewProvider(repository: fakeReviewRepo);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider(create: (_) => AuthProvider()),
+              ChangeNotifierProvider<ReviewProvider>.value(
+                value: reviewProvider,
+              ),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(
+                body: ReviewsListSheet(
+                  userId: '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(fakeReviewRepo.getReviewsByOrderCalled, isFalse);
+        expect(
+          fakeReviewRepo.lastFetchedUserId,
+          '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+        );
+        expect(
+          find.text('/api/v1/reviews/user/07c84d99-67d9-4ea3-8c4b-946779870cf2'),
+          findsOneWidget,
+        );
+        expect(find.text('Verified Trade Reviews'), findsOneWidget);
+        expect(find.text('Excellent shalgom quality!'), findsOneWidget);
       },
     );
   });

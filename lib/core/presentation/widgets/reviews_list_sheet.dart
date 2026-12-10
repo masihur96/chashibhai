@@ -23,7 +23,9 @@ class ReviewsListSheet extends StatefulWidget {
 }
 
 class _ReviewsListSheetState extends State<ReviewsListSheet> {
-  String get effectiveOrderId => widget.orderId ?? ' rfs dfsd';
+  bool get _hasOrderId => widget.orderId != null && widget.orderId!.isNotEmpty;
+  bool get _hasUserId =>
+      widget.userId != null && widget.userId!.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -35,45 +37,49 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
 
   Future<void> _fetchReviews() async {
     final token = context.read<AuthProvider>().token;
-    // Fetch review(s) for the specified order using GET /api/v1/reviews/order/{orderId}
-    await context.read<ReviewProvider>().fetchReviewsForOrder(
-          orderId: effectiveOrderId,
-          token: token,
-        );
+    final reviewProvider = context.read<ReviewProvider>();
 
-    if (!mounted) return;
+    if (_hasOrderId) {
+      // Fetch review(s) for the specified order using GET /api/v1/reviews/order/{orderId}
+      await reviewProvider.fetchReviewsForOrder(
+        orderId: widget.orderId!,
+        token: token,
+      );
+      if (!mounted) return;
+    }
 
-    // If a userId was also provided, fetch their reviews in parallel
-    if (widget.userId != null && widget.userId!.isNotEmpty) {
-      await context.read<ReviewProvider>().fetchReviewsForUser(
-            widget.userId!,
-            token: token,
-          );
+    // Fetch reviews for the specified user when userId is provided
+    if (_hasUserId) {
+      await reviewProvider.fetchReviewsForUser(
+        widget.userId!,
+        token: token,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final rp = context.watch<ReviewProvider>();
-    final isLoading = rp.isLoadingOrderReviews;
-    final error = rp.orderReviewsError;
+    final isLoading = _hasOrderId ? rp.isLoadingOrderReviews : rp.isLoadingReviews;
+    final error = _hasOrderId ? rp.orderReviewsError : rp.reviewsError;
 
     // Order reviews fetched from GET /api/v1/reviews/order/{orderId}
-    final orderReviews = rp.orderReviews;
-    final userReviews = widget.userId != null
+    final orderReviews = _hasOrderId ? rp.orderReviews : const <Review>[];
+    final userReviews = _hasUserId
         ? rp.getReviewsForUser(widget.userId!)
-        : <Review>[];
+        : const <Review>[];
 
-    // Priority: order reviews from the API, else user reviews, else local reviews for this order
-    final reviews = orderReviews.isNotEmpty
-        ? orderReviews
-        : (userReviews.isNotEmpty
-            ? userReviews
-            : rp.getReviewsForOrder(effectiveOrderId));
+    final reviews = _hasOrderId
+        ? (orderReviews.isNotEmpty
+            ? orderReviews
+            : (rp.getReviewsForOrder(widget.orderId!).isNotEmpty
+                ? rp.getReviewsForOrder(widget.orderId!)
+                : userReviews))
+        : userReviews;
 
     final averageRating = reviews.isNotEmpty
         ? reviews.map((r) => r.rating).reduce((a, b) => a + b) / reviews.length
-        : (widget.userId != null ? rp.getAverageRating(widget.userId!) : 0.0);
+        : (_hasUserId ? rp.getAverageRating(widget.userId!) : 0.0);
 
     return Container(
       padding: EdgeInsets.only(
@@ -111,7 +117,7 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.orderId != null || widget.userId == null
+                      _hasOrderId
                           ? 'Order Reviews'
                           : 'Reviews',
                       style: GoogleFonts.outfit(
@@ -122,7 +128,9 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Order: $effectiveOrderId',
+                      _hasOrderId
+                          ? 'Order: ${widget.orderId}'
+                          : 'Verified Trade Reviews',
                       style: GoogleFonts.outfit(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -175,50 +183,53 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
             ],
           ),
 
-          // cURL Endpoint Pill / Query Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            margin: const EdgeInsets.only(top: 8, bottom: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF9FAFB),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    'GET',
-                    style: GoogleFonts.firaCode(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
+          // Endpoint Pill / Query Badge
+          if (_hasOrderId || _hasUserId)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              margin: const EdgeInsets.only(top: 8, bottom: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF9FAFB),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      'GET',
+                      style: GoogleFonts.firaCode(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '/api/v1/reviews/order/${Uri.encodeComponent(effectiveOrderId)}',
-                    style: GoogleFonts.firaCode(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _hasOrderId
+                          ? '/api/v1/reviews/order/${Uri.encodeComponent(widget.orderId!)}'
+                          : '/api/v1/reviews/user/${Uri.encodeComponent(widget.userId!)}',
+                      style: GoogleFonts.firaCode(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
 
           // Server error / notice banner
-          if (error != null && orderReviews.isEmpty) ...[
+          if (error != null && reviews.isEmpty) ...[
             Container(
               padding: const EdgeInsets.all(10),
               margin: const EdgeInsets.only(bottom: 12),
@@ -306,7 +317,9 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                         size: 44, color: Colors.grey.shade400),
                     const SizedBox(height: 10),
                     Text(
-                      'No reviews found for this order',
+                      _hasOrderId
+                          ? 'No reviews found for this order'
+                          : 'No reviews found',
                       style: GoogleFonts.outfit(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -315,7 +328,9 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Order #$effectiveOrderId has not received reviews yet.',
+                      _hasOrderId
+                          ? 'Order #${widget.orderId} has not received reviews yet.'
+                          : 'No reviews have been submitted yet.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.outfit(
                         color: AppColors.textSecondary,

@@ -241,14 +241,20 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
       if (resolvedToken.isNotEmpty) 'Authorization': 'Bearer $resolvedToken',
     };
 
+    ApiLogger.logRequest(
+      method: 'GET',
+      uri: uri,
+      headers: headers,
+    );
+
     try {
       final httpRequest = await _client.getUrl(uri);
       headers.forEach((key, value) => httpRequest.headers.set(key, value));
 
       final httpResponse = await httpRequest.close();
+      final responseBody = await httpResponse.transform(utf8.decoder).join();
       stopwatch.stop();
 
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
       dynamic decodedJson;
       try {
         decodedJson = jsonDecode(responseBody);
@@ -256,23 +262,51 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
         decodedJson = null;
       }
 
-      if (httpResponse.statusCode == 200) {
-        if (decodedJson is List) {
-          return decodedJson
-              .map((item) => Review.fromJson(item as Map<String, dynamic>))
-              .toList();
-        } else if (decodedJson is Map<String, dynamic>) {
-          final list = decodedJson['data'] ??
-              decodedJson['reviews'] ??
-              decodedJson['items'];
-          if (list is List) {
-            return list
-                .map((item) => Review.fromJson(item as Map<String, dynamic>))
-                .toList();
+      if (httpResponse.statusCode == 401) {
+        String? refreshToken;
+        try {
+          refreshToken = await StorageService().getRefreshToken();
+        } catch (_) {}
+
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          final refreshedToken = await _attemptRefreshToken(refreshToken);
+          if (refreshedToken != null && refreshedToken.isNotEmpty) {
+            return await getReviewsByUser(
+              userId: userId,
+              token: refreshedToken,
+            );
           }
         }
       }
-    } catch (_) {}
+
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        ApiLogger.logResponse(
+          method: 'GET',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+        return _parseReviewsList(decodedJson);
+      }
+
+      ApiLogger.logError(
+        method: 'GET',
+        uri: uri,
+        statusCode: httpResponse.statusCode,
+        duration: stopwatch.elapsed,
+        error: 'Status ${httpResponse.statusCode}',
+        body: decodedJson ?? responseBody,
+      );
+    } catch (e) {
+      if (stopwatch.isRunning) stopwatch.stop();
+      ApiLogger.logError(
+        method: 'GET',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: e.toString(),
+      );
+    }
     return [];
   }
 
@@ -431,8 +465,11 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
     if (decodedJson == null) return [];
 
     dynamic data = decodedJson;
-    if (decodedJson is Map<String, dynamic> && decodedJson.containsKey('data')) {
-      data = decodedJson['data'];
+    if (decodedJson is Map<String, dynamic>) {
+      data = decodedJson['data'] ??
+          decodedJson['reviews'] ??
+          decodedJson['items'] ??
+          decodedJson;
     }
 
     if (data is List) {
