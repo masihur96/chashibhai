@@ -74,17 +74,17 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           _MarketplaceTab(
             key: _marketplaceKey,
             onOpenDrawer: _openDrawer,
-            onSwitchToGroupsTab: () => setState(() => _currentIndex = 1),
+            onSwitchToGroupsTab: () => setState(() => _currentIndex = 3),
           ),
+          const DemandMarketplaceScreen(),
+          const CategoryProductsScreen(category: 'All'),
           const GroupsListScreen(),
           isSellerMode ? const AnalyticsScreen() : const BuyerOrdersScreen(),
           const ProfileScreen(),
         ],
       ),
       bottomNavigationBar: _buildBottomNav(languageCode, isSellerMode),
-      floatingActionButton: _currentIndex == 0
-          ? _buildContextualFab(context, isSellerMode)
-          : null,
+      floatingActionButton: _buildTabFab(context),
     );
   }
 
@@ -108,74 +108,101 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           ),
         ],
       ),
-      child: NavigationBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        selectedIndex: _currentIndex,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.12),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(
-              Icons.storefront_rounded,
-              color: AppColors.primary,
+      child: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return GoogleFonts.outfit(
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+            );
+          }),
+        ),
+        child: NavigationBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          selectedIndex: _currentIndex,
+          indicatorColor: AppColors.primary.withValues(alpha: 0.12),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: (index) =>
+              setState(() => _currentIndex = index),
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.storefront_outlined, size: 22),
+              selectedIcon: Icon(
+                Icons.storefront_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              label: 'Market',
             ),
-            label: 'Marketplace',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups_rounded, color: AppColors.primary),
-            label: 'Groups',
-          ),
-          NavigationDestination(
-            icon: Icon(
-              isSellerMode
-                  ? Icons.bar_chart_outlined
-                  : Icons.receipt_long_outlined,
+            const NavigationDestination(
+              icon: Icon(Icons.campaign_outlined, size: 22),
+              selectedIcon: Icon(
+                Icons.campaign_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              label: 'Demands',
             ),
-            selectedIcon: Icon(
-              isSellerMode
-                  ? Icons.bar_chart_rounded
-                  : Icons.receipt_long_rounded,
-              color: AppColors.primary,
+            const NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined, size: 22),
+              selectedIcon: Icon(
+                Icons.inventory_2_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              label: 'Products',
             ),
-            label: isSellerMode ? 'Analytics' : 'orders'.tr(languageCode),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline_rounded),
-            selectedIcon: const Icon(
-              Icons.person_rounded,
-              color: AppColors.primary,
+            const NavigationDestination(
+              icon: Icon(Icons.groups_outlined, size: 22),
+              selectedIcon: Icon(
+                Icons.groups_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              label: 'Groups',
             ),
-            label: 'profile'.tr(languageCode),
-          ),
-        ],
+            NavigationDestination(
+              icon: Icon(
+                isSellerMode
+                    ? Icons.bar_chart_outlined
+                    : Icons.receipt_long_outlined,
+                size: 22,
+              ),
+              selectedIcon: Icon(
+                isSellerMode
+                    ? Icons.bar_chart_rounded
+                    : Icons.receipt_long_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              label: isSellerMode ? 'Analytics' : 'orders'.tr(languageCode),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline_rounded, size: 22),
+              selectedIcon: const Icon(
+                Icons.person_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              label: 'profile'.tr(languageCode),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildContextualFab(BuildContext context, bool isSellerMode) {
-    return FloatingActionButton.extended(
-      heroTag: null,
-      elevation: 4,
-      backgroundColor: AppColors.primary,
-      foregroundColor: Colors.white,
-      onPressed: () async {
-        if (isSellerMode) {
-          final ok = await AuthGuard.ensureAuthenticated(
-            context,
-            requiredRole: UserRole.farmer,
-            actionName: 'add a new product listing',
-          );
-          if (!ok || !context.mounted) return;
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AddProductScreen()),
-          );
-          _marketplaceKey.currentState?.refreshAll();
-        } else {
+  Widget? _buildTabFab(BuildContext context) {
+    if (_currentIndex == 1) {
+      return FloatingActionButton.extended(
+        heroTag: null,
+        elevation: 4,
+        backgroundColor: const Color(0xFFE65100),
+        foregroundColor: Colors.white,
+        onPressed: () async {
           final ok = await AuthGuard.ensureAuthenticated(
             context,
             requiredRole: UserRole.buyer,
@@ -187,14 +214,49 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
             MaterialPageRoute(builder: (_) => const PostDemandScreen()),
           );
           _marketplaceKey.currentState?.refreshAll();
-        }
-      },
-      icon: Icon(isSellerMode ? Icons.add_box_rounded : Icons.campaign_rounded),
-      label: Text(
-        isSellerMode ? 'Add Product' : 'Post Demand',
-        style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
-      ),
-    );
+        },
+        icon: const Icon(Icons.campaign_rounded, size: 18),
+        label: Text(
+          'Post Demand',
+          style: GoogleFonts.outfit(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    if (_currentIndex == 2) {
+      return FloatingActionButton.extended(
+        heroTag: null,
+        elevation: 4,
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        onPressed: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            requiredRole: UserRole.farmer,
+            actionName: 'add a new product listing',
+          );
+          if (!ok || !context.mounted) return;
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AddProductScreen()),
+          );
+          _marketplaceKey.currentState?.refreshAll();
+        },
+        icon: const Icon(Icons.add_box_rounded, size: 18),
+        label: Text(
+          'Add Product',
+          style: GoogleFonts.outfit(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    return null;
   }
 }
 
