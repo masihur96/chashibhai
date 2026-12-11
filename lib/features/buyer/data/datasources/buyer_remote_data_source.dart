@@ -176,7 +176,7 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
 
   /// Default product negotiations token from curl specification
   static const String defaultProductNegotiationsToken =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI4NDlhYTExMC0xODU4LTQzMGItYWQzNi1kYWQ0NmNiZDU5Y2YiLCJwaG9uZSI6Ijg4MDE3NDA3MTkyMDQiLCJlbWFpbCI6IiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5Njk2OTEzMCwiZXhwIjoxNzk2OTcwMDMwfQ.2OG9Kzntwv7DcKkXw04EQmdrmxKDFHNVUIBO7lcFKwc';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwN2M4NGQ5OS02N2Q5LTRlYTMtOGM0Yi05NDY3Nzk4NzBjZjIiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTIiLCJlbWFpbCI6IiIsInJvbGUiOiJmYXJtZXIiLCJpYXQiOjE3OTY5NzYxODAsImV4cCI6MTc5Njk3NzA4MH0._L3AqcLT8PxV9mA34UIDyRIcUWwVBYIhXWBsyRCEpcY';
 
   BuyerRemoteDataSourceImpl({HttpClient? client, UploadService? uploadService})
       : _client = client ?? HttpClient(),
@@ -2481,6 +2481,7 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
       method: 'GET',
       endpoint: ApiPath.negotiationById(negotiationId),
       fallbackId: negotiationId,
+      fallbackToken: defaultProductNegotiationsToken,
       token: token,
       defaultErrorMessage: 'Failed to fetch negotiation details',
     );
@@ -2544,6 +2545,7 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
     Map<String, dynamic>? body,
     String? fallbackId,
     NegotiationStatus? fallbackStatus,
+    String? fallbackToken,
     String? token,
     required String defaultErrorMessage,
     bool allowRetry = true,
@@ -2558,7 +2560,7 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
       } catch (_) {}
     }
     if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultFallbackToken;
+      resolvedToken = fallbackToken ?? defaultFallbackToken;
     }
 
     final headers = <String, String>{

@@ -7,6 +7,7 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../data/datasources/buyer_remote_data_source.dart';
 import '../state/negotiation_provider.dart';
 
 class NegotiationDetailsScreen extends StatefulWidget {
@@ -42,6 +43,9 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
       try {
         token = await StorageService().getAccessToken();
       } catch (_) {}
+    }
+    if (token == null || token.isEmpty) {
+      return BuyerRemoteDataSourceImpl.defaultProductNegotiationsToken;
     }
     return token;
   }

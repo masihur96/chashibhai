@@ -145,6 +145,7 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
   String? lastToken;
   CreateNegotiationRequestModel? lastCreateRequest;
   String? lastDetailId;
+  String? lastProductNegotiationsId;
   String? lastOfferNegotiationId;
   double? lastOfferAmount;
   String? lastOfferNote;
@@ -300,6 +301,16 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
       orElse: () => mockList.first,
     );
     return current.copyWith(status: NegotiationStatus.rejected);
+  }
+
+  @override
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  }) async {
+    lastProductNegotiationsId = productId;
+    lastToken = token;
+    return mockList.where((n) => n.productId == productId).toList();
   }
 
   @override
@@ -784,6 +795,123 @@ void main() {
 
       expect(find.byType(WalletScreen), findsOneWidget);
       expect(find.text('Place Your Bid'), findsNothing);
+    });
+
+    test('BuyerRemoteDataSourceImpl fetches product negotiations and details with exact cURL', () async {
+      final client = _MockNegotiationHttpClient()
+        ..statusCodeToReturn = 200
+        ..responseBodyToReturn = jsonEncode({
+          'success': true,
+          'data': [
+            {
+              'id': 'fgfgdg',
+              'productId': 'fsdfs',
+              'buyerId': 'b1',
+              'farmerId': 'f1',
+              'status': 'pending',
+              'offerPrice': 42,
+            },
+          ],
+        });
+      final ds = BuyerRemoteDataSourceImpl(client: client);
+
+      final list = await ds.getNegotiationsByProductId(productId: 'fsdfs');
+      expect(client.lastMethod, 'GET');
+      expect(
+        client.lastUri.toString(),
+        'https://chashibhai-backend-production.up.railway.app/api/v1/negotiations/product/fsdfs',
+      );
+      expect(client.lastHeaders['accept'], '*/*');
+      expect(
+        client.lastHeaders['authorization'],
+        'Bearer ${BuyerRemoteDataSourceImpl.defaultProductNegotiationsToken}',
+      );
+      expect(list.length, 1);
+      expect(list.first.id, 'fgfgdg');
+
+      client.responseBodyToReturn = jsonEncode({
+        'success': true,
+        'data': {
+          'id': 'fgfgdg',
+          'productId': 'fsdfs',
+          'buyerId': 'b1',
+          'farmerId': 'f1',
+          'status': 'countered',
+          'offerPrice': 42,
+          'counterPrice': 45,
+        },
+      });
+      final detail = await ds.getNegotiationById(negotiationId: 'fgfgdg');
+      expect(client.lastMethod, 'GET');
+      expect(
+        client.lastUri.toString(),
+        'https://chashibhai-backend-production.up.railway.app/api/v1/negotiations/fgfgdg',
+      );
+      expect(client.lastHeaders['accept'], '*/*');
+      expect(
+        client.lastHeaders['authorization'],
+        'Bearer ${BuyerRemoteDataSourceImpl.defaultProductNegotiationsToken}',
+      );
+      expect(detail.id, 'fgfgdg');
+      expect(detail.counterPrice, 45.0);
+    });
+
+    testWidgets('ProductDetailsScreen fetches product negotiations and opens NegotiationDetailsScreen', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final product = Product(
+        id: 'p3',
+        farmerId: 'f1',
+        farmerName: 'Farmer Abdul',
+        productName: 'Vine Ripened Tomatoes',
+        imageUrl: '',
+        quantity: 150,
+        minimumPrice: 70,
+        tradeType: TradeType.negotiation,
+        startTime: DateTime(2026, 12, 10),
+        endTime: DateTime(2026, 12, 23),
+        category: 'vegetables',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>(create: (_) => AuthProvider()),
+            ChangeNotifierProvider<DemandProvider>(
+              create: (_) => DemandProvider(buyerRepository: mockRepository),
+            ),
+            ChangeNotifierProvider<ProductProvider>(
+              create: (_) => ProductProvider(
+                farmerRepository: _FakeFarmerRepo(),
+                buyerRepository: mockRepository,
+              ),
+            ),
+            ChangeNotifierProvider<ReviewProvider>(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider<NegotiationProvider>.value(value: negotiationProvider),
+            ChangeNotifierProvider<OrderProvider>(create: (_) => OrderProvider()),
+          ],
+          child: MaterialApp(home: ProductDetailsScreen(product: product)),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(mockRepository.lastProductNegotiationsId, 'p3');
+      expect(find.text('Negotiations'), findsOneWidget);
+      expect(find.text('Masihur Rahman'), findsOneWidget);
+      expect(find.text('COUNTERED'), findsOneWidget);
+      expect(find.text('৳75 / KG'), findsOneWidget);
+      expect(find.text('Can do 75 BDT/kg.'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('View Details →'));
+      await tester.tap(find.text('View Details →'));
+      await tester.pumpAndSettle();
+
+      expect(mockRepository.lastDetailId, 'neg_test_01');
+      expect(find.byType(NegotiationDetailsScreen), findsOneWidget);
     });
   });
 }
