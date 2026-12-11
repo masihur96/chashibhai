@@ -11,8 +11,8 @@ import '../../../auth/presentation/views/login_screen.dart';
 import '../../../auth/presentation/views/register_screen.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 
-class BuyerOrdersScreen extends StatelessWidget {
-  const BuyerOrdersScreen({super.key});
+class OrdersScreen extends StatelessWidget {
+  const OrdersScreen({super.key});
 
   @override
   Widget build(BuildContext context) {

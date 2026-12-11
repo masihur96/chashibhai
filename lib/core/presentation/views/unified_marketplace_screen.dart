@@ -8,7 +8,7 @@ import '../../../features/account/presentation/views/profile_screen.dart';
 import '../../../features/auth/presentation/state/auth_provider.dart';
 import '../../../features/buyer/presentation/state/demand_provider.dart';
 import '../../../features/buyer/presentation/state/product_provider.dart';
-import '../../../features/buyer/presentation/views/buyer_orders_screen.dart';
+import '../../../features/buyer/presentation/views/orders_screen.dart';
 import '../../../features/buyer/presentation/views/category_products_screen.dart';
 import '../../../features/buyer/presentation/views/demand_offers_screen.dart';
 import '../../../features/buyer/presentation/views/my_demands_screen.dart';

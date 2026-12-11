@@ -9,7 +9,7 @@ import '../../features/admin/presentation/views/analytics_screen.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/views/login_screen.dart';
 import '../../features/auth/presentation/views/register_screen.dart';
-import '../../features/buyer/presentation/views/buyer_orders_screen.dart';
+import '../../features/buyer/presentation/views/orders_screen.dart';
 import '../../features/buyer/presentation/views/my_bids_screen.dart';
 import '../../features/buyer/presentation/views/my_demands_screen.dart';
 import '../../features/buyer/presentation/views/negotiations_list_screen.dart';
