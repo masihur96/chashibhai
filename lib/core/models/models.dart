@@ -1151,6 +1151,109 @@ class AcceptDemandOfferResult {
   }
 }
 
+class OrderProductInfo {
+  final String id;
+  final String productName;
+  final String unit;
+  final String imageUrl;
+
+  const OrderProductInfo({
+    required this.id,
+    required this.productName,
+    this.unit = 'KG',
+    this.imageUrl = '',
+  });
+
+  factory OrderProductInfo.fromJson(Map<String, dynamic> json) {
+    return OrderProductInfo(
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      productName: (json['productName'] ??
+              json['product_name'] ??
+              json['name'] ??
+              'Agricultural Product')
+          .toString(),
+      unit: (json['unit'] ?? 'KG').toString(),
+      imageUrl: (json['imageUrl'] ?? json['image_url'] ?? json['image'] ?? '')
+          .toString(),
+    );
+  }
+}
+
+class OrderParticipantInfo {
+  final String id;
+  final String name;
+  final String? phone;
+  final String? district;
+  final String? avatarUrl;
+
+  const OrderParticipantInfo({
+    required this.id,
+    required this.name,
+    this.phone,
+    this.district,
+    this.avatarUrl,
+  });
+
+  factory OrderParticipantInfo.fromJson(Map<String, dynamic> json) {
+    String? cleanOpt(dynamic val) {
+      if (val == null) return null;
+      final str = val.toString().trim();
+      if (str.isEmpty || str.toLowerCase() == 'null') return null;
+      return str;
+    }
+
+    return OrderParticipantInfo(
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      name: cleanOpt(json['name'] ?? json['fullName']) ?? 'User',
+      phone: cleanOpt(json['phone']),
+      district: cleanOpt(json['district']),
+      avatarUrl: cleanOpt(json['avatarUrl'] ?? json['avatar_url'] ?? json['avatar']),
+    );
+  }
+}
+
+class OrdersPaginationMeta {
+  final int page;
+  final int limit;
+  final int total;
+  final int totalPages;
+
+  const OrdersPaginationMeta({
+    this.page = 1,
+    this.limit = 10,
+    this.total = 0,
+    this.totalPages = 1,
+  });
+
+  bool get hasMore => page < totalPages;
+
+  factory OrdersPaginationMeta.fromJson(Map<String, dynamic> json) {
+    int parseInt(dynamic val, int fallback) {
+      if (val == null) return fallback;
+      if (val is int) return val;
+      if (val is num) return val.toInt();
+      return int.tryParse(val.toString()) ?? fallback;
+    }
+
+    return OrdersPaginationMeta(
+      page: parseInt(json['page'], 1),
+      limit: parseInt(json['limit'], 10),
+      total: parseInt(json['total'], 0),
+      totalPages: parseInt(json['totalPages'] ?? json['total_pages'], 1),
+    );
+  }
+}
+
+class OrdersPageResult {
+  final List<Order> orders;
+  final OrdersPaginationMeta meta;
+
+  const OrdersPageResult({
+    required this.orders,
+    required this.meta,
+  });
+}
+
 class Order {
   final String id;
   final String? supplyId;
@@ -1160,7 +1263,14 @@ class Order {
   final double finalPrice;
   final double quantity;
   final double commission;
+  final double? totalAmount;
   final OrderStatus status;
+  final String rawStatus;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final OrderProductInfo? product;
+  final OrderParticipantInfo? buyer;
+  final OrderParticipantInfo? farmer;
 
   Order({
     required this.id,
@@ -1171,8 +1281,103 @@ class Order {
     required this.finalPrice,
     required this.quantity,
     required this.commission,
+    this.totalAmount,
     required this.status,
-  });
+    String? rawStatus,
+    this.createdAt,
+    this.updatedAt,
+    this.product,
+    this.buyer,
+    this.farmer,
+  }) : rawStatus = (rawStatus != null && rawStatus.trim().isNotEmpty)
+            ? rawStatus.trim()
+            : status.name;
+
+  double get effectiveTotal => totalAmount ?? finalPrice;
+
+  String get unitLabel => product?.unit ?? 'KG';
+
+  String get displayStatus {
+    final s = rawStatus.trim();
+    if (s.isEmpty) return status.name.toUpperCase();
+    return s[0].toUpperCase() + s.substring(1).toLowerCase();
+  }
+
+  factory Order.fromJson(Map<String, dynamic> json) {
+    double parseDouble(dynamic val) {
+      if (val == null) return 0.0;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString()) ?? 0.0;
+    }
+
+    double? parseNullableDouble(dynamic val) {
+      if (val == null) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString());
+    }
+
+    DateTime? parseDate(dynamic val) {
+      if (val == null) return null;
+      return DateTime.tryParse(val.toString());
+    }
+
+    final rawStatusStr = (json['status'] ?? 'pending').toString().trim();
+    final lowerStatus = rawStatusStr.toLowerCase();
+    OrderStatus parsedStatus;
+    if (lowerStatus == 'dispatched' ||
+        lowerStatus == 'shipped' ||
+        lowerStatus == 'in_transit') {
+      parsedStatus = OrderStatus.dispatched;
+    } else if (lowerStatus == 'delivered' || lowerStatus == 'completed') {
+      parsedStatus = OrderStatus.delivered;
+    } else if (lowerStatus == 'cancelled' ||
+        lowerStatus == 'canceled' ||
+        lowerStatus == 'rejected') {
+      parsedStatus = OrderStatus.cancelled;
+    } else {
+      parsedStatus = OrderStatus.pending;
+    }
+
+    final productMap = json['product'] is Map
+        ? Map<String, dynamic>.from(json['product'] as Map)
+        : null;
+    final buyerMap = json['buyer'] is Map
+        ? Map<String, dynamic>.from(json['buyer'] as Map)
+        : null;
+    final farmerMap = (json['farmer'] ?? json['seller']) is Map
+        ? Map<String, dynamic>.from((json['farmer'] ?? json['seller']) as Map)
+        : null;
+
+    return Order(
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      supplyId: (json['supplyId'] ?? json['supply_id'])?.toString(),
+      demandId: (json['demandId'] ?? json['demand_id'])?.toString(),
+      buyerId: (json['buyerId'] ??
+              json['buyer_id'] ??
+              buyerMap?['id'] ??
+              '')
+          .toString(),
+      farmerId: (json['farmerId'] ??
+              json['farmer_id'] ??
+              farmerMap?['id'] ??
+              '')
+          .toString(),
+      finalPrice: parseDouble(json['finalPrice'] ?? json['final_price']),
+      quantity: parseDouble(json['quantity']),
+      commission: parseDouble(json['commission']),
+      totalAmount: parseNullableDouble(
+        json['totalAmount'] ?? json['total_amount'],
+      ),
+      status: parsedStatus,
+      rawStatus: rawStatusStr,
+      createdAt: parseDate(json['createdAt'] ?? json['created_at']),
+      updatedAt: parseDate(json['updatedAt'] ?? json['updated_at']),
+      product: productMap != null ? OrderProductInfo.fromJson(productMap) : null,
+      buyer: buyerMap != null ? OrderParticipantInfo.fromJson(buyerMap) : null,
+      farmer:
+          farmerMap != null ? OrderParticipantInfo.fromJson(farmerMap) : null,
+    );
+  }
 }
 
 class Transaction {

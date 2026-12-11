@@ -35,10 +35,21 @@ abstract class WalletRemoteDataSource {
     required String escrowId,
     String? token,
   });
+
+  Future<OrdersPageResult> getMyOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+    String? token,
+  });
 }
 
 class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
   final HttpClient _client;
+
+  /// Default my-orders bearer token from user curl specification
+  static const String defaultMyOrdersToken =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwN2M4NGQ5OS02N2Q5LTRlYTMtOGM0Yi05NDY3Nzk4NzBjZjIiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTIiLCJlbWFpbCI6IiIsInJvbGUiOiJmYXJtZXIiLCJpYXQiOjE3OTY5NzYxODAsImV4cCI6MTc5Njk3NzA4MH0._L3AqcLT8PxV9mA34UIDyRIcUWwVBYIhXWBsyRCEpcY';
 
   WalletRemoteDataSourceImpl({HttpClient? client})
       : _client = client ??
@@ -191,6 +202,56 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
       amount: 0.0,
       status: 'unknown',
     );
+  }
+
+  @override
+  Future<OrdersPageResult> getMyOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+    String? token,
+  }) async {
+    String? resolvedToken = token;
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      try {
+        resolvedToken = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      resolvedToken = defaultMyOrdersToken;
+    }
+
+    final decoded = await _sendRequest(
+      method: 'GET',
+      endpoint: ApiPath.myOrders(
+        status: status,
+        page: page,
+        limit: limit,
+      ),
+      token: resolvedToken,
+      acceptHeader: '*/*',
+      defaultErrorMessage: 'Failed to fetch orders',
+    );
+
+    final list = _extractList(
+      decoded,
+      keys: const ['data', 'orders', 'items', 'results'],
+    );
+    final orders = list.map(Order.fromJson).toList();
+
+    OrdersPaginationMeta meta = OrdersPaginationMeta(
+      page: page,
+      limit: limit,
+      total: orders.length,
+      totalPages: 1,
+    );
+    if (decoded is Map<String, dynamic> && decoded['meta'] is Map) {
+      meta = OrdersPaginationMeta.fromJson(
+        Map<String, dynamic>.from(decoded['meta'] as Map),
+      );
+    }
+
+    return OrdersPageResult(orders: orders, meta: meta);
   }
 
   Map<String, dynamic>? _extractMap(

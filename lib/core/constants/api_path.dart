@@ -97,6 +97,20 @@ class ApiPath {
 
   // Orders
   static String get orders => '$baseUrl/orders';
+  static String myOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+  }) {
+    final normalizedStatus =
+        status.trim().isEmpty ? 'all' : status.trim().toLowerCase();
+    final params = <String, String>{
+      'status': normalizedStatus,
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+    return Uri.parse('$orders/my').replace(queryParameters: params).toString();
+  }
 
   // Wallet
   static String get wallet => '$baseUrl/wallet';

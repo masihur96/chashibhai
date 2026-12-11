@@ -18,15 +18,22 @@ class OrderProvider extends ChangeNotifier {
   List<EscrowRecord> _escrows = [];
   EscrowRecord? _selectedEscrow;
 
+  bool _isOrdersLoading = false;
   bool _isBalanceLoading = false;
   bool _isTransactionsLoading = false;
   bool _isEscrowsLoading = false;
   bool _isEscrowDetailLoading = false;
   bool _isSubmitting = false;
 
+  String? _ordersError;
   String? _walletError;
   String? _transactionsError;
   String? _escrowError;
+
+  String _selectedOrderStatus = 'all';
+  int _ordersPage = 1;
+  int _ordersTotal = 0;
+  int _ordersTotalPages = 1;
 
   String _selectedTxType = 'all';
   int _currentPage = 1;
@@ -38,15 +45,23 @@ class OrderProvider extends ChangeNotifier {
   List<EscrowRecord> get escrows => _escrows;
   EscrowRecord? get selectedEscrow => _selectedEscrow;
 
+  bool get isOrdersLoading => _isOrdersLoading;
   bool get isBalanceLoading => _isBalanceLoading;
   bool get isTransactionsLoading => _isTransactionsLoading;
   bool get isEscrowsLoading => _isEscrowsLoading;
   bool get isEscrowDetailLoading => _isEscrowDetailLoading;
   bool get isSubmitting => _isSubmitting;
 
+  String? get ordersError => _ordersError;
   String? get walletError => _walletError;
   String? get transactionsError => _transactionsError;
   String? get escrowError => _escrowError;
+
+  String get selectedOrderStatus => _selectedOrderStatus;
+  int get ordersPage => _ordersPage;
+  int get ordersTotal => _ordersTotal;
+  int get ordersTotalPages => _ordersTotalPages;
+  bool get hasMoreOrders => _ordersPage < _ordersTotalPages;
 
   String get selectedTxType => _selectedTxType;
   int get currentPage => _currentPage;
@@ -67,6 +82,55 @@ class OrderProvider extends ChangeNotifier {
   void setTransactions(List<Transaction> transactions) {
     _transactions = transactions;
     notifyListeners();
+  }
+
+  /// Fetches the authenticated user's orders via GET /api/v1/orders/my
+  Future<List<Order>> fetchMyOrders({
+    String? status,
+    int page = 1,
+    int limit = 10,
+    bool append = false,
+    String? token,
+  }) async {
+    final normalizedStatus =
+        (status ?? _selectedOrderStatus).trim().toLowerCase();
+    _selectedOrderStatus =
+        normalizedStatus.isEmpty ? 'all' : normalizedStatus;
+    _ordersPage = page;
+    _isOrdersLoading = true;
+    _ordersError = null;
+    notifyListeners();
+
+    try {
+      final result = await _walletRepository.getMyOrders(
+        status: _selectedOrderStatus,
+        page: page,
+        limit: limit,
+        token: token,
+      );
+      _ordersTotal = result.meta.total;
+      _ordersTotalPages = result.meta.totalPages;
+      _ordersPage = result.meta.page;
+
+      if (append && page > 1) {
+        final existingIds = _orders.map((o) => o.id).toSet();
+        _orders = [
+          ..._orders,
+          ...result.orders.where((o) => !existingIds.contains(o.id)),
+        ];
+      } else {
+        _orders = result.orders;
+      }
+
+      _isOrdersLoading = false;
+      notifyListeners();
+      return _orders;
+    } catch (e) {
+      _isOrdersLoading = false;
+      _ordersError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return _orders;
+    }
   }
 
   /// Fetches wallet balance via GET /api/v1/wallet/balance

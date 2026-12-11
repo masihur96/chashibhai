@@ -61,4 +61,19 @@ class WalletRepositoryImpl implements WalletRepository {
       token: token,
     );
   }
+
+  @override
+  Future<OrdersPageResult> getMyOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+    String? token,
+  }) async {
+    return await remoteDataSource.getMyOrders(
+      status: status,
+      page: page,
+      limit: limit,
+      token: token,
+    );
+  }
 }

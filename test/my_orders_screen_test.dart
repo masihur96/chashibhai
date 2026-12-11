@@ -1,0 +1,306 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:chashibhai/core/models/models.dart';
+import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
+import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/state/product_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/views/orders_screen.dart';
+import 'package:chashibhai/features/wallet/data/datasources/wallet_remote_data_source.dart';
+import 'package:chashibhai/features/wallet/domain/repositories/wallet_repository.dart';
+import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+class _MockOrdersHttpHeaders implements HttpHeaders {
+  final Map<String, String> storage;
+  _MockOrdersHttpHeaders(this.storage);
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    storage[name.toLowerCase()] = value.toString();
+  }
+
+  @override
+  int contentLength = 0;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockOrdersHttpResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  @override
+  final int statusCode;
+  final String responseBody;
+
+  _MockOrdersHttpResponse(this.statusCode, this.responseBody);
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return Stream.value(utf8.encode(responseBody)).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  int contentLength = 0;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockOrdersHttpRequest implements HttpClientRequest {
+  final _MockOrdersHttpClient parent;
+  _MockOrdersHttpRequest(this.parent);
+
+  @override
+  HttpHeaders get headers => _MockOrdersHttpHeaders(parent.lastHeaders);
+
+  @override
+  int contentLength = 0;
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _MockOrdersHttpResponse(parent.nextStatusCode, parent.nextResponseBody);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockOrdersHttpClient implements HttpClient {
+  Uri? lastUri;
+  String? lastMethod;
+  Map<String, String> lastHeaders = {};
+  int nextStatusCode = 200;
+  String nextResponseBody = '{}';
+
+  @override
+  Duration? connectionTimeout;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    lastMethod = method;
+    lastUri = url;
+    lastHeaders = {};
+    return _MockOrdersHttpRequest(this);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _FakeOrdersRepository extends Fake implements WalletRepository {
+  String? lastStatus;
+  int? lastPage;
+  int? lastLimit;
+
+  final List<Order> sampleOrders = [
+    Order.fromJson({
+      'id': '1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4',
+      'supplyId': '0d35b4ed-4f94-435e-afab-f0e45ac2866e',
+      'demandId': null,
+      'buyerId': '4e741556-0c8e-4c0d-acaa-039db546b76b',
+      'farmerId': '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+      'finalPrice': 40,
+      'quantity': 1,
+      'commission': 0.8,
+      'totalAmount': 40,
+      'status': 'confirmed',
+      'createdAt': '2026-12-11T06:45:50.358+00:00',
+      'updatedAt': '2026-12-11T06:45:50.359+00:00',
+      'product': {
+        'id': '0d35b4ed-4f94-435e-afab-f0e45ac2866e',
+        'productName': 'Shalgom',
+        'unit': 'KG',
+        'imageUrl': '',
+      },
+      'buyer': {
+        'id': '4e741556-0c8e-4c0d-acaa-039db546b76b',
+        'name': 'Eng. Shekh Sadi',
+        'phone': '+8801740719205',
+        'district': null,
+        'avatarUrl': '',
+      },
+      'farmer': {
+        'id': '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+        'name': 'Karim kaka',
+        'phone': '+8801407070312',
+        'district': 'Bogura',
+        'avatarUrl': '',
+      },
+    }),
+  ];
+
+  @override
+  Future<OrdersPageResult> getMyOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+    String? token,
+  }) async {
+    lastStatus = status;
+    lastPage = page;
+    lastLimit = limit;
+
+    final filtered = status == 'all'
+        ? sampleOrders
+        : sampleOrders
+            .where((o) => o.status.name == status || o.rawStatus == status)
+            .toList();
+
+    return OrdersPageResult(
+      orders: filtered,
+      meta: OrdersPaginationMeta(
+        page: page,
+        limit: limit,
+        total: filtered.length,
+        totalPages: 1,
+      ),
+    );
+  }
+}
+
+void main() {
+  test('WalletRemoteDataSourceImpl.getMyOrders matches cURL and parses payload',
+      () async {
+    final client = _MockOrdersHttpClient()
+      ..nextStatusCode = 200
+      ..nextResponseBody = jsonEncode({
+        'success': true,
+        'data': [
+          {
+            'id': '1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4',
+            'supplyId': '0d35b4ed-4f94-435e-afab-f0e45ac2866e',
+            'demandId': null,
+            'buyerId': '4e741556-0c8e-4c0d-acaa-039db546b76b',
+            'farmerId': '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+            'finalPrice': 40,
+            'quantity': 1,
+            'commission': 0.8,
+            'totalAmount': 40,
+            'status': 'confirmed',
+            'createdAt': '2026-12-11T06:45:50.358+00:00',
+            'updatedAt': '2026-12-11T06:45:50.359+00:00',
+            'product': {
+              'id': '0d35b4ed-4f94-435e-afab-f0e45ac2866e',
+              'productName': 'Shalgom',
+              'unit': 'KG',
+              'imageUrl': 'https://example.com/shalgom.png',
+            },
+            'buyer': {
+              'id': '4e741556-0c8e-4c0d-acaa-039db546b76b',
+              'name': 'Eng. Shekh Sadi',
+              'phone': '+8801740719205',
+              'district': null,
+            },
+            'farmer': {
+              'id': '07c84d99-67d9-4ea3-8c4b-946779870cf2',
+              'name': 'Karim kaka',
+              'phone': '+8801407070312',
+              'district': 'Bogura',
+            },
+          },
+        ],
+        'meta': {'page': 1, 'limit': 10, 'total': 1, 'totalPages': 1},
+      });
+
+    final ds = WalletRemoteDataSourceImpl(client: client);
+    final res = await ds.getMyOrders(
+      status: 'all',
+      page: 1,
+      limit: 10,
+      token: 'test_jwt',
+    );
+
+    expect(client.lastMethod, 'GET');
+    expect(
+      client.lastUri.toString(),
+      'https://chashibhai-backend-production.up.railway.app/api/v1/orders/my?status=all&page=1&limit=10',
+    );
+    expect(client.lastHeaders['accept'], '*/*');
+    expect(client.lastHeaders['authorization'], 'Bearer test_jwt');
+
+    expect(res.orders.length, 1);
+    final order = res.orders.first;
+    expect(order.product?.productName, 'Shalgom');
+    expect(order.product?.unit, 'KG');
+    expect(order.effectiveTotal, 40.0);
+    expect(order.commission, 0.8);
+    expect(order.rawStatus, 'confirmed');
+    expect(order.farmer?.name, 'Karim kaka');
+    expect(order.farmer?.district, 'Bogura');
+    expect(order.buyer?.name, 'Eng. Shekh Sadi');
+    expect(res.meta.total, 1);
+    expect(res.meta.totalPages, 1);
+  });
+
+  testWidgets('OrdersScreen renders fetched order info, filters, and details',
+      (tester) async {
+    final fakeRepo = _FakeOrdersRepository();
+    final orderProvider = OrderProvider(walletRepository: fakeRepo);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider.value(value: orderProvider),
+          ChangeNotifierProvider(create: (_) => ProductProvider()),
+          ChangeNotifierProvider(create: (_) => ReviewProvider()),
+        ],
+        child: const MaterialApp(home: OrdersScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.lastStatus, 'all');
+    expect(fakeRepo.lastPage, 1);
+    expect(fakeRepo.lastLimit, 10);
+
+    expect(find.text('My Orders'), findsOneWidget);
+    expect(find.text('Shalgom'), findsOneWidget);
+    expect(find.text('CONFIRMED'), findsOneWidget);
+    expect(find.text('Karim kaka'), findsOneWidget);
+    expect(find.text('Bogura'), findsOneWidget);
+    expect(find.text('Eng. Shekh Sadi'), findsOneWidget);
+    expect(find.text('1 KG'), findsOneWidget);
+    expect(find.text('৳40.00'), findsWidgets);
+
+    // Search filters locally
+    await tester.enterText(find.byType(TextField), 'Nonexistent');
+    await tester.pumpAndSettle();
+    expect(find.text('No Matching Orders'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Bogura');
+    await tester.pumpAndSettle();
+    expect(find.text('Shalgom'), findsOneWidget);
+
+    // Tap filter chip for Delivered
+    await tester.tap(find.widgetWithText(FilterChip, 'Delivered'));
+    await tester.pumpAndSettle();
+    expect(fakeRepo.lastStatus, 'delivered');
+
+    // Reset filters back to All
+    await tester.tap(find.text('Reset Filters'));
+    await tester.pumpAndSettle();
+    expect(fakeRepo.lastStatus, 'all');
+
+    // Tap order card to navigate to OrderDetailsScreen
+    await tester.tap(find.text('Shalgom'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order Timeline'), findsOneWidget);
+    expect(find.text('Participants'), findsOneWidget);
+    expect(find.text('Order Confirmed'), findsOneWidget);
+  });
+}

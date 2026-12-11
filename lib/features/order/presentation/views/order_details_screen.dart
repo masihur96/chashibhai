@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/custom_buttons.dart';
+import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../buyer/presentation/state/product_provider.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -23,14 +24,29 @@ class OrderDetailsScreen extends StatelessWidget {
     final currentUser = context.watch<AuthProvider>().currentUser;
     final reviewProvider = context.watch<ReviewProvider>();
     
+    final fallbackProduct = Product(
+      id: order.product?.id ?? order.supplyId ?? '',
+      farmerId: order.farmerId,
+      productName: order.product?.productName.isNotEmpty == true
+          ? order.product!.productName
+          : 'Unknown Product',
+      imageUrl: order.product?.imageUrl ?? '',
+      quantity: order.quantity,
+      unit: order.unitLabel,
+      minimumPrice: order.finalPrice,
+      tradeType: TradeType.negotiation,
+      startTime: order.createdAt ?? DateTime.now(),
+      endTime: order.updatedAt ?? DateTime.now(),
+      category: '',
+      farmerName: order.farmer?.name,
+      farmerPhone: order.farmer?.phone,
+      farmerAvatarUrl: order.farmer?.avatarUrl,
+      farmerDistrict: order.farmer?.district,
+    );
+
     final product = products.firstWhere(
       (p) => p.id == order.supplyId,
-      orElse: () => Product(
-        id: '', farmerId: '', productName: 'Unknown Product',
-        imageUrl: '', quantity: 0, minimumPrice: 0,
-        tradeType: TradeType.negotiation, startTime: DateTime.now(),
-        endTime: DateTime.now(), category: '',
-      ),
+      orElse: () => fallbackProduct,
     );
 
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
@@ -61,7 +77,13 @@ class OrderDetailsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildProductSummary(context, product, currencyFormat),
-            const SizedBox(height: 32),
+            if (order.farmer != null || order.buyer != null) ...[
+              const SizedBox(height: 24),
+              Text('Participants', style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              _buildParticipantsCard(context),
+            ],
+            const SizedBox(height: 28),
             Text('Order Timeline', style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             _buildOrderTimeline(context),
@@ -141,6 +163,9 @@ class OrderDetailsScreen extends StatelessWidget {
   }
 
   Widget _buildProductSummary(BuildContext context, Product product, NumberFormat format) {
+    final qtyText = order.quantity % 1 == 0
+        ? order.quantity.toInt().toString()
+        : order.quantity.toStringAsFixed(2);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -152,16 +177,14 @@ class OrderDetailsScreen extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
+          ProductImageView(
+            imageUrl: product.imageUrl.isNotEmpty
+                ? product.imageUrl
+                : (order.product?.imageUrl ?? ''),
             width: 60,
             height: 60,
-            decoration: BoxDecoration(
-              color:
-                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.inventory_2,
-                color: Theme.of(context).colorScheme.primary),
+            borderRadius: BorderRadius.circular(12),
+            fallbackIcon: Icons.inventory_2,
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -170,19 +193,90 @@ class OrderDetailsScreen extends StatelessWidget {
               children: [
                 Text(product.productName, style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                Text('${order.quantity} KG', style: TextStyle(color: Colors.grey.shade600)),
+                Text('$qtyText ${order.unitLabel}', style: TextStyle(color: Colors.grey.shade600)),
+                const SizedBox(height: 4),
+                Text(
+                  'Status: ${order.displayStatus}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
               ],
             ),
           ),
-          Text(format.format(order.finalPrice), style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+          Text(format.format(order.effectiveTotal), style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParticipantsCard(BuildContext context) {
+    Widget buildRow(String role, OrderParticipantInfo p) {
+      return Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+            backgroundImage: p.avatarUrl != null && p.avatarUrl!.isNotEmpty
+                ? NetworkImage(p.avatarUrl!)
+                : null,
+            child: p.avatarUrl != null && p.avatarUrl!.isNotEmpty
+                ? null
+                : Text(
+                    p.name.isNotEmpty ? p.name[0].toUpperCase() : 'U',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(role, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
+                Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                if (p.district != null || p.phone != null)
+                  Text(
+                    [if (p.district != null) p.district!, if (p.phone != null) p.phone!].join(' • '),
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        children: [
+          if (order.farmer != null) buildRow('Farmer', order.farmer!),
+          if (order.farmer != null && order.buyer != null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1),
+            ),
+          if (order.buyer != null) buildRow('Buyer', order.buyer!),
         ],
       ),
     );
   }
 
   Widget _buildOrderTimeline(BuildContext context) {
+    final firstTitle =
+        order.rawStatus.toLowerCase() == 'confirmed' ? 'Order Confirmed' : 'Order Placed';
     final steps = [
-      {'title': 'Order Placed', 'status': OrderStatus.pending},
+      {'title': firstTitle, 'status': OrderStatus.pending},
       {'title': 'Dispatched', 'status': OrderStatus.dispatched},
       {'title': 'Delivered', 'status': OrderStatus.delivered},
     ];

@@ -28,4 +28,11 @@ abstract class WalletRepository {
     required String escrowId,
     String? token,
   });
+
+  Future<OrdersPageResult> getMyOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+    String? token,
+  });
 }
