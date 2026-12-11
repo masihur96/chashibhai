@@ -304,6 +304,7 @@ class Bid {
   final double amount;
   final DateTime createdAt;
   final String? bidderName;
+  final String? bidderAvatarUrl;
   final String? status;
   final String? productName;
   final String? productImageUrl;
@@ -320,6 +321,7 @@ class Bid {
     required this.amount,
     required this.createdAt,
     this.bidderName,
+    this.bidderAvatarUrl,
     this.status = 'active',
     this.productName,
     this.productImageUrl,
@@ -337,6 +339,7 @@ class Bid {
     double? amount,
     DateTime? createdAt,
     String? bidderName,
+    String? bidderAvatarUrl,
     String? status,
     String? productName,
     String? productImageUrl,
@@ -353,6 +356,7 @@ class Bid {
       amount: amount ?? this.amount,
       createdAt: createdAt ?? this.createdAt,
       bidderName: bidderName ?? this.bidderName,
+      bidderAvatarUrl: bidderAvatarUrl ?? this.bidderAvatarUrl,
       status: status ?? this.status,
       productName: productName ?? this.productName,
       productImageUrl: productImageUrl ?? this.productImageUrl,
@@ -380,13 +384,17 @@ class Bid {
         json['bidder_name']?.toString() ??
         json['userName']?.toString() ??
         json['name']?.toString();
-    if (bidderName == null) {
-      final bidderMap = json['bidder'] ?? json['user'] ?? json['buyer'];
-      if (bidderMap is Map<String, dynamic>) {
-        bidderName = bidderMap['name']?.toString() ??
-            bidderMap['fullName']?.toString() ??
-            bidderMap['phone']?.toString();
-      }
+    String? bidderAvatarUrl = json['bidderAvatarUrl']?.toString() ??
+        json['bidder_avatar_url']?.toString();
+    final bidderMap = json['bidder'] ?? json['user'] ?? json['buyer'];
+    if (bidderMap is Map<String, dynamic>) {
+      bidderName ??= bidderMap['name']?.toString() ??
+          bidderMap['fullName']?.toString() ??
+          bidderMap['phone']?.toString();
+      bidderAvatarUrl ??= (bidderMap['avatarUrl'] ??
+              bidderMap['avatar_url'] ??
+              bidderMap['avatar'])
+          ?.toString();
     }
 
     // Extract nested product details if present
@@ -439,6 +447,7 @@ class Bid {
       amount: parseDouble(json['amount'] ?? json['price'] ?? json['bidAmount'] ?? json['bid_amount']),
       createdAt: parseDate(json['createdAt'] ?? json['created_at']),
       bidderName: bidderName,
+      bidderAvatarUrl: bidderAvatarUrl,
       status: (json['status'] ?? 'active').toString(),
       productName: productName,
       productImageUrl: productImageUrl,
@@ -461,6 +470,7 @@ class Bid {
       'createdAt': createdAt.toUtc().toIso8601String(),
       'created_at': createdAt.toUtc().toIso8601String(),
       if (bidderName != null) 'bidderName': bidderName,
+      if (bidderAvatarUrl != null) 'bidderAvatarUrl': bidderAvatarUrl,
       if (status != null) 'status': status,
       if (productName != null) 'productName': productName,
       if (productImageUrl != null) 'productImageUrl': productImageUrl,
@@ -486,8 +496,13 @@ class Negotiation {
   final String? productName;
   final String? productImageUrl;
   final String? farmerName;
+  final String? farmerAvatarUrl;
+  final String? farmerPhone;
   final String? buyerName;
+  final String? buyerAvatarUrl;
+  final String? buyerPhone;
   final String? message;
+  final NegotiationOffer? latestOffer;
   final List<NegotiationOffer> offers;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -505,8 +520,13 @@ class Negotiation {
     this.productName,
     this.productImageUrl,
     this.farmerName,
+    this.farmerAvatarUrl,
+    this.farmerPhone,
     this.buyerName,
+    this.buyerAvatarUrl,
+    this.buyerPhone,
     this.message,
+    this.latestOffer,
     this.offers = const [],
     this.createdAt,
     this.updatedAt,
@@ -525,8 +545,13 @@ class Negotiation {
     String? productName,
     String? productImageUrl,
     String? farmerName,
+    String? farmerAvatarUrl,
+    String? farmerPhone,
     String? buyerName,
+    String? buyerAvatarUrl,
+    String? buyerPhone,
     String? message,
+    NegotiationOffer? latestOffer,
     List<NegotiationOffer>? offers,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -544,8 +569,13 @@ class Negotiation {
       productName: productName ?? this.productName,
       productImageUrl: productImageUrl ?? this.productImageUrl,
       farmerName: farmerName ?? this.farmerName,
+      farmerAvatarUrl: farmerAvatarUrl ?? this.farmerAvatarUrl,
+      farmerPhone: farmerPhone ?? this.farmerPhone,
       buyerName: buyerName ?? this.buyerName,
+      buyerAvatarUrl: buyerAvatarUrl ?? this.buyerAvatarUrl,
+      buyerPhone: buyerPhone ?? this.buyerPhone,
       message: message ?? this.message,
+      latestOffer: latestOffer ?? this.latestOffer,
       offers: offers ?? this.offers,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -596,22 +626,36 @@ class Negotiation {
 
     // Extract nested farmer info
     String? farmerName;
+    String? farmerAvatarUrl;
+    String? farmerPhone;
     final farmerMap = json['farmer'] ?? json['seller'];
     if (farmerMap is Map<String, dynamic>) {
       farmerName = farmerMap['name']?.toString() ??
           farmerMap['fullName']?.toString() ??
           farmerMap['phone']?.toString();
+      farmerAvatarUrl = (farmerMap['avatarUrl'] ??
+              farmerMap['avatar_url'] ??
+              farmerMap['avatar'])
+          ?.toString();
+      farmerPhone = farmerMap['phone']?.toString();
     }
     farmerName ??=
         json['farmerName']?.toString() ?? json['farmer_name']?.toString();
 
     // Extract nested buyer info
     String? buyerName;
+    String? buyerAvatarUrl;
+    String? buyerPhone;
     final buyerMap = json['buyer'];
     if (buyerMap is Map<String, dynamic>) {
       buyerName = buyerMap['name']?.toString() ??
           buyerMap['fullName']?.toString() ??
           buyerMap['phone']?.toString();
+      buyerAvatarUrl = (buyerMap['avatarUrl'] ??
+              buyerMap['avatar_url'] ??
+              buyerMap['avatar'])
+          ?.toString();
+      buyerPhone = buyerMap['phone']?.toString();
     }
     buyerName ??=
         json['buyerName']?.toString() ?? json['buyer_name']?.toString();
@@ -626,18 +670,35 @@ class Negotiation {
             .map((e) => NegotiationOffer.fromJson(Map<String, dynamic>.from(e)))
             .toList()
         : const [];
+    if (parsedOffers.length > 1) {
+      parsedOffers.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    }
+
+    final rawLatestOffer = json['latestOffer'] ?? json['latest_offer'];
+    final NegotiationOffer? latestOffer = rawLatestOffer is Map
+        ? NegotiationOffer.fromJson(Map<String, dynamic>.from(rawLatestOffer))
+        : (parsedOffers.isNotEmpty ? parsedOffers.last : null);
 
     final parsedInitial =
-        parseDouble(json['initialAmount'] ?? json['initial_amount']);
+        parseDouble(json['initialAmount'] ?? json['initial_amount']) ??
+            (parsedOffers.isNotEmpty ? parsedOffers.first.amount : null);
     final parsedOffer = parseDouble(
-      json['offerPrice'] ??
-          json['offer_price'] ??
-          json['currentAmount'] ??
-          json['current_amount'] ??
-          json['price'] ??
-          json['amount'],
-    ) ??
+          json['offerPrice'] ??
+              json['offer_price'] ??
+              json['currentAmount'] ??
+              json['current_amount'] ??
+              json['price'] ??
+              json['amount'],
+        ) ??
+        latestOffer?.amount ??
         parsedInitial;
+    final parsedCounter = parseDouble(
+          json['counterPrice'] ??
+              json['counter_price'] ??
+              json['counterOffer'] ??
+              json['counter_amount'],
+        ) ??
+        (parsedOffers.length > 1 ? parsedOffers.last.amount : null);
 
     return Negotiation(
       id: (json['id'] ??
@@ -664,20 +725,23 @@ class Negotiation {
       status: parseStatus(json['status']),
       offerPrice: parsedOffer,
       initialAmount: parsedInitial,
-      counterPrice: parseDouble(
-        json['counterPrice'] ??
-            json['counter_price'] ??
-            json['counterOffer'] ??
-            json['counter_amount'],
-      ),
+      counterPrice: parsedCounter,
       productName: productName,
       productImageUrl: productImageUrl,
       farmerName: farmerName,
+      farmerAvatarUrl: farmerAvatarUrl,
+      farmerPhone: farmerPhone,
       buyerName: buyerName,
-      message: json['message']?.toString() ?? json['note']?.toString(),
+      buyerAvatarUrl: buyerAvatarUrl,
+      buyerPhone: buyerPhone,
+      message: json['message']?.toString() ??
+          json['note']?.toString() ??
+          latestOffer?.note,
+      latestOffer: latestOffer,
       offers: parsedOffers,
       createdAt: parseDate(json['createdAt'] ?? json['created_at']),
-      updatedAt: parseDate(json['updatedAt'] ?? json['updated_at']),
+      updatedAt: parseDate(json['updatedAt'] ?? json['updated_at']) ??
+          latestOffer?.createdAt,
     );
   }
 

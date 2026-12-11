@@ -76,6 +76,11 @@ abstract class BuyerRemoteDataSource {
     String? token,
   });
 
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  });
+
   Future<DemandOffer> submitDemandOffer({
     required String demandId,
     required CreateDemandOfferRequestModel request,
@@ -168,6 +173,10 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
   /// Default update/delete demand token from curl specification
   static const String defaultUpdateDeleteDemandToken =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0ZTc0MTU1Ni0wYzhlLTRjMGQtYWNhYS0wMzlkYjU0NmI3NmIiLCJwaG9uZSI6Ijg4MDE3NDA3MTkyMDUiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5Njc1MTEzMSwiZXhwIjoxNzk2NzUyMDMxfQ.P159gLrpZ_rEsF8Vq1OgUPr-MEevZodgpft4G2aNcfs';
+
+  /// Default product negotiations token from curl specification
+  static const String defaultProductNegotiationsToken =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI4NDlhYTExMC0xODU4LTQzMGItYWQzNi1kYWQ0NmNiZDU5Y2YiLCJwaG9uZSI6Ijg4MDE3NDA3MTkyMDQiLCJlbWFpbCI6IiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5Njk2OTEzMCwiZXhwIjoxNzk2OTcwMDMwfQ.2OG9Kzntwv7DcKkXw04EQmdrmxKDFHNVUIBO7lcFKwc';
 
   BuyerRemoteDataSourceImpl({HttpClient? client, UploadService? uploadService})
       : _client = client ?? HttpClient(),
@@ -1074,18 +1083,16 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    // Resolve bearer token: explicit param -> StorageService -> default fallback token
+    // Resolve bearer token when available (bids/product is also publicly readable)
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
       resolvedToken = await StorageService().getAccessToken();
     }
-    if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultFallbackToken;
-    }
 
-    final headers = {
+    final headers = <String, String>{
       'accept': '*/*',
-      'Authorization': 'Bearer $resolvedToken',
+      if (resolvedToken != null && resolvedToken.isNotEmpty)
+        'Authorization': 'Bearer $resolvedToken',
     };
 
     ApiLogger.logRequest(
@@ -1217,17 +1224,40 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
   Future<List<Negotiation>> getMyNegotiations({
     String? token,
   }) async {
-    final endpoint = ApiPath.myNegotiations;
+    return await _fetchNegotiationsList(
+      endpoint: ApiPath.myNegotiations,
+      token: token,
+      fallbackToken: defaultFallbackToken,
+    );
+  }
+
+  @override
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  }) async {
+    return await _fetchNegotiationsList(
+      endpoint: ApiPath.negotiationsByProduct(productId),
+      token: token,
+      fallbackToken: defaultProductNegotiationsToken,
+    );
+  }
+
+  Future<List<Negotiation>> _fetchNegotiationsList({
+    required String endpoint,
+    String? token,
+    required String fallbackToken,
+    bool allowRetry = true,
+  }) async {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    // Resolve bearer token: explicit param -> StorageService -> default fallback token
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
       resolvedToken = await StorageService().getAccessToken();
     }
     if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultFallbackToken;
+      resolvedToken = fallbackToken;
     }
 
     final headers = {
@@ -1267,7 +1297,9 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
 
         final List<Negotiation> list = [];
         if (decodedJson is Map<String, dynamic>) {
-          final data = decodedJson['data'] ?? decodedJson['negotiations'] ?? decodedJson['result'];
+          final data = decodedJson['data'] ??
+              decodedJson['negotiations'] ??
+              decodedJson['result'];
           if (data is List) {
             for (final item in data) {
               if (item is Map<String, dynamic>) {
@@ -1283,12 +1315,17 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
           }
         }
         return list;
-      } else if (httpResponse.statusCode == 401) {
+      } else if (httpResponse.statusCode == 401 && allowRetry) {
         final refreshToken = await StorageService().getRefreshToken();
         if (refreshToken != null && refreshToken.isNotEmpty) {
           final refreshedToken = await _attemptRefreshToken(refreshToken);
           if (refreshedToken != null && refreshedToken.isNotEmpty) {
-            return await getMyNegotiations(token: refreshedToken);
+            return await _fetchNegotiationsList(
+              endpoint: endpoint,
+              token: refreshedToken,
+              fallbackToken: fallbackToken,
+              allowRetry: false,
+            );
           }
         }
         String errorMessage = 'Unauthorized or token expired';

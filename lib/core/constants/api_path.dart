@@ -60,6 +60,8 @@ class ApiPath {
   // Negotiations
   static String get negotiations => '$baseUrl/negotiations';
   static String get myNegotiations => '$baseUrl/negotiations/my';
+  static String negotiationsByProduct(String productId) =>
+      '$baseUrl/negotiations/product/${Uri.encodeComponent(productId)}';
   static String negotiationById(String id) =>
       '$baseUrl/negotiations/${Uri.encodeComponent(id)}';
   static String negotiationOffer(String id) =>

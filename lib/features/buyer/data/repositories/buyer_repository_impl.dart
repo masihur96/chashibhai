@@ -149,6 +149,17 @@ class BuyerRepositoryImpl implements BuyerRepository {
   }
 
   @override
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  }) async {
+    return await remoteDataSource.getNegotiationsByProductId(
+      productId: productId,
+      token: token,
+    );
+  }
+
+  @override
   Future<DemandOffer> submitDemandOffer({
     required String demandId,
     required CreateDemandOfferRequestModel request,

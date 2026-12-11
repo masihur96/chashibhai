@@ -7,11 +7,14 @@ import '../../domain/usecases/get_my_negotiations_usecase.dart';
 
 class NegotiationProvider extends ChangeNotifier {
   List<Negotiation> _negotiations = [];
+  final Map<String, List<Negotiation>> _productNegotiationsMap = {};
   Negotiation? _selectedNegotiation;
   bool _isLoading = false;
+  bool _isProductNegotiationsLoading = false;
   bool _isDetailLoading = false;
   bool _isActionSubmitting = false;
   String? _errorMessage;
+  String? _productNegotiationsError;
   String? _detailError;
   String _selectedStatus = 'All';
   String _searchQuery = '';
@@ -27,11 +30,15 @@ class NegotiationProvider extends ChangeNotifier {
             GetMyNegotiationsUseCase(buyerRepository ?? BuyerRepositoryImpl());
 
   List<Negotiation> get negotiations => _negotiations;
+  List<Negotiation> getProductNegotiations(String productId) =>
+      _productNegotiationsMap[productId] ?? const [];
   Negotiation? get selectedNegotiation => _selectedNegotiation;
   bool get isLoading => _isLoading;
+  bool get isProductNegotiationsLoading => _isProductNegotiationsLoading;
   bool get isDetailLoading => _isDetailLoading;
   bool get isActionSubmitting => _isActionSubmitting;
   String? get errorMessage => _errorMessage;
+  String? get productNegotiationsError => _productNegotiationsError;
   String? get detailError => _detailError;
   String get selectedStatus => _selectedStatus;
   String get searchQuery => _searchQuery;
@@ -70,6 +77,37 @@ class NegotiationProvider extends ChangeNotifier {
       _negotiations.where((n) => n.status == NegotiationStatus.countered).length;
   int get acceptedCount =>
       _negotiations.where((n) => n.status == NegotiationStatus.accepted).length;
+
+  /// Fetches negotiations for a specific product using GET /api/v1/negotiations/product/{productId}
+  Future<List<Negotiation>> fetchProductNegotiations({
+    required String productId,
+    String? token,
+  }) async {
+    _isProductNegotiationsLoading = true;
+    _productNegotiationsError = null;
+    notifyListeners();
+
+    try {
+      final fetched = await _buyerRepository.getNegotiationsByProductId(
+        productId: productId,
+        token: token,
+      );
+      fetched.sort((a, b) {
+        final aTime = a.updatedAt ?? a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bTime = b.updatedAt ?? b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bTime.compareTo(aTime);
+      });
+      _productNegotiationsMap[productId] = fetched;
+      _isProductNegotiationsLoading = false;
+      notifyListeners();
+      return fetched;
+    } catch (e) {
+      _isProductNegotiationsLoading = false;
+      _productNegotiationsError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return getProductNegotiations(productId);
+    }
+  }
 
   /// Fetches the buyer's negotiations using GET /api/v1/negotiations/my
   Future<List<Negotiation>> fetchMyNegotiations({String? token}) async {
@@ -283,11 +321,34 @@ class NegotiationProvider extends ChangeNotifier {
     } else {
       _negotiations = [negotiation, ..._negotiations];
     }
+
+    if (negotiation.productId.isNotEmpty) {
+      final existingList = _productNegotiationsMap[negotiation.productId];
+      if (existingList != null) {
+        final updatedList = List<Negotiation>.from(existingList);
+        final pIdx = updatedList.indexWhere((n) => n.id == negotiation.id);
+        if (pIdx != -1) {
+          updatedList[pIdx] = negotiation;
+        } else {
+          updatedList.insert(0, negotiation);
+        }
+        _productNegotiationsMap[negotiation.productId] = updatedList;
+      }
+    }
   }
 
   Negotiation _mergeWithExisting(Negotiation incoming, {Negotiation? base}) {
     final idx = _negotiations.indexWhere((n) => n.id == incoming.id);
-    final existing = base ?? (idx != -1 ? _negotiations[idx] : null);
+    Negotiation? existing = base ?? (idx != -1 ? _negotiations[idx] : null);
+    if (existing == null && incoming.productId.isNotEmpty) {
+      final productList = _productNegotiationsMap[incoming.productId];
+      if (productList != null) {
+        final pIdx = productList.indexWhere((n) => n.id == incoming.id);
+        if (pIdx != -1) {
+          existing = productList[pIdx];
+        }
+      }
+    }
     if (existing == null) return incoming;
     return existing.copyWith(
       id: incoming.id,
@@ -302,8 +363,13 @@ class NegotiationProvider extends ChangeNotifier {
       productName: incoming.productName ?? existing.productName,
       productImageUrl: incoming.productImageUrl ?? existing.productImageUrl,
       farmerName: incoming.farmerName ?? existing.farmerName,
+      farmerAvatarUrl: incoming.farmerAvatarUrl ?? existing.farmerAvatarUrl,
+      farmerPhone: incoming.farmerPhone ?? existing.farmerPhone,
       buyerName: incoming.buyerName ?? existing.buyerName,
+      buyerAvatarUrl: incoming.buyerAvatarUrl ?? existing.buyerAvatarUrl,
+      buyerPhone: incoming.buyerPhone ?? existing.buyerPhone,
       message: incoming.message ?? existing.message,
+      latestOffer: incoming.latestOffer ?? existing.latestOffer,
       offers: incoming.offers.isNotEmpty ? incoming.offers : existing.offers,
       createdAt: incoming.createdAt ?? existing.createdAt,
       updatedAt: incoming.updatedAt ?? DateTime.now(),

@@ -69,6 +69,11 @@ abstract class BuyerRepository {
     String? token,
   });
 
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  });
+
   Future<DemandOffer> submitDemandOffer({
     required String demandId,
     required CreateDemandOfferRequestModel request,
