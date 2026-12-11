@@ -249,7 +249,7 @@ class AppDrawer extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const BuyerOrdersScreen(),
+                        builder: (_) => const OrdersScreen(),
                       ),
                     );
                   },

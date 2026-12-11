@@ -70,7 +70,7 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           const DemandMarketplaceScreen(),
           const CategoryProductsScreen(category: 'All'),
           const GroupsListScreen(),
-          const BuyerOrdersScreen(),
+          const OrdersScreen(),
           const ProfileScreen(),
         ],
       ),
