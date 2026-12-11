@@ -7,6 +7,7 @@ import 'package:chashibhai/features/account/presentation/state/review_provider.d
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
 import 'package:chashibhai/features/buyer/presentation/state/product_provider.dart';
 import 'package:chashibhai/features/buyer/presentation/views/orders_screen.dart';
+import 'package:chashibhai/features/order/presentation/views/order_details_screen.dart';
 import 'package:chashibhai/features/wallet/data/datasources/wallet_remote_data_source.dart';
 import 'package:chashibhai/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
@@ -169,6 +170,62 @@ class _FakeOrdersRepository extends Fake implements WalletRepository {
       ),
     );
   }
+
+  String? lastOrderDetailId;
+  String? lastDispatchedId;
+  String? lastDeliveredId;
+  String? lastCancelledId;
+
+  @override
+  Future<Order> getOrderById({
+    required String orderId,
+    String? token,
+  }) async {
+    lastOrderDetailId = orderId;
+    return sampleOrders.firstWhere(
+      (o) => o.id == orderId,
+      orElse: () => sampleOrders.first,
+    );
+  }
+
+  @override
+  Future<Order> dispatchOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    lastDispatchedId = orderId;
+    final idx = sampleOrders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? sampleOrders[idx] : sampleOrders.first)
+        .copyWith(status: OrderStatus.dispatched, rawStatus: 'dispatched');
+    if (idx != -1) sampleOrders[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    lastDeliveredId = orderId;
+    final idx = sampleOrders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? sampleOrders[idx] : sampleOrders.first)
+        .copyWith(status: OrderStatus.delivered, rawStatus: 'delivered');
+    if (idx != -1) sampleOrders[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    lastCancelledId = orderId;
+    final idx = sampleOrders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? sampleOrders[idx] : sampleOrders.first)
+        .copyWith(status: OrderStatus.cancelled, rawStatus: 'cancelled');
+    if (idx != -1) sampleOrders[idx] = updated;
+    return updated;
+  }
 }
 
 void main() {
@@ -299,8 +356,167 @@ void main() {
     // Tap order card to navigate to OrderDetailsScreen
     await tester.tap(find.text('Shalgom'));
     await tester.pumpAndSettle();
+    expect(fakeRepo.lastOrderDetailId, '1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4');
     expect(find.text('Order Timeline'), findsOneWidget);
     expect(find.text('Participants'), findsOneWidget);
     expect(find.text('Order Confirmed'), findsOneWidget);
+  });
+
+  test('WalletRemoteDataSourceImpl order detail & PATCH action cURLs',
+      () async {
+    final client = _MockOrdersHttpClient();
+    final ds = WalletRemoteDataSourceImpl(client: client);
+
+    // 1. GET order details
+    client
+      ..nextStatusCode = 200
+      ..nextResponseBody = jsonEncode({
+        'success': true,
+        'data': {
+          'id': '1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4',
+          'buyerId': 'b1',
+          'farmerId': 'f1',
+          'finalPrice': 40,
+          'quantity': 1,
+          'commission': 0.8,
+          'totalAmount': 40,
+          'status': 'confirmed',
+        },
+      });
+    final detail = await ds.getOrderById(
+      orderId: '1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4',
+      token: 'jwt_tok',
+    );
+    expect(client.lastMethod, 'GET');
+    expect(
+      client.lastUri.toString(),
+      'https://chashibhai-backend-production.up.railway.app/api/v1/orders/1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4',
+    );
+    expect(client.lastHeaders['accept'], '*/*');
+    expect(client.lastHeaders['authorization'], 'Bearer jwt_tok');
+    expect(detail.rawStatus, 'confirmed');
+
+    // 2. PATCH dispatch
+    client
+      ..nextStatusCode = 200
+      ..nextResponseBody = jsonEncode({
+        'success': true,
+        'data': {'id': 'fggdgdg', 'status': 'dispatched'},
+      });
+    final dispatched =
+        await ds.dispatchOrder(orderId: 'fggdgdg', token: 'jwt_tok');
+    expect(client.lastMethod, 'PATCH');
+    expect(
+      client.lastUri.toString(),
+      'https://chashibhai-backend-production.up.railway.app/api/v1/orders/fggdgdg/dispatch',
+    );
+    expect(client.lastHeaders['accept'], '*/*');
+    expect(dispatched.status, OrderStatus.dispatched);
+
+    // 3. PATCH deliver
+    client
+      ..nextStatusCode = 200
+      ..nextResponseBody = jsonEncode({
+        'success': true,
+        'data': {'id': 'dsdd', 'status': 'delivered'},
+      });
+    final delivered =
+        await ds.deliverOrder(orderId: 'dsdd', token: 'jwt_tok');
+    expect(client.lastMethod, 'PATCH');
+    expect(
+      client.lastUri.toString(),
+      'https://chashibhai-backend-production.up.railway.app/api/v1/orders/dsdd/deliver',
+    );
+    expect(delivered.status, OrderStatus.delivered);
+
+    // 4. PATCH cancel
+    client
+      ..nextStatusCode = 200
+      ..nextResponseBody = jsonEncode({
+        'success': true,
+        'data': {'id': 'dfdfs', 'status': 'cancelled'},
+      });
+    final cancelled =
+        await ds.cancelOrder(orderId: 'dfdfs', token: 'jwt_tok');
+    expect(client.lastMethod, 'PATCH');
+    expect(
+      client.lastUri.toString(),
+      'https://chashibhai-backend-production.up.railway.app/api/v1/orders/dfdfs/cancel',
+    );
+    expect(cancelled.status, OrderStatus.cancelled);
+  });
+
+  testWidgets('OrderDetailsScreen dispatches, delivers, and cancels orders',
+      (tester) async {
+    final fakeRepo = _FakeOrdersRepository();
+    final orderProvider = OrderProvider(walletRepository: fakeRepo);
+    final initialOrder = fakeRepo.sampleOrders.first;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider.value(value: orderProvider),
+          ChangeNotifierProvider(create: (_) => ProductProvider()),
+          ChangeNotifierProvider(create: (_) => ReviewProvider()),
+        ],
+        child: MaterialApp(home: OrderDetailsScreen(order: initialOrder)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.lastOrderDetailId, initialOrder.id);
+    expect(find.text('Mark as Dispatched'), findsOneWidget);
+    expect(find.text('Cancel Order'), findsOneWidget);
+
+    // Dispatch order
+    await tester.ensureVisible(find.text('Mark as Dispatched'));
+    await tester.tap(find.text('Mark as Dispatched'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark Dispatched'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.lastDispatchedId, initialOrder.id);
+    expect(find.text('DISPATCHED'), findsOneWidget);
+    expect(find.text('Mark as Delivered'), findsOneWidget);
+
+    // Deliver order
+    await tester.ensureVisible(find.text('Mark as Delivered'));
+    await tester.tap(find.text('Mark as Delivered'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark Delivered'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.lastDeliveredId, initialOrder.id);
+    expect(find.text('DELIVERED'), findsOneWidget);
+  });
+
+  testWidgets('OrderDetailsScreen cancels an active order', (tester) async {
+    final fakeRepo = _FakeOrdersRepository();
+    final orderProvider = OrderProvider(walletRepository: fakeRepo);
+    final initialOrder = fakeRepo.sampleOrders.first;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider.value(value: orderProvider),
+          ChangeNotifierProvider(create: (_) => ProductProvider()),
+          ChangeNotifierProvider(create: (_) => ReviewProvider()),
+        ],
+        child: MaterialApp(home: OrderDetailsScreen(order: initialOrder)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Cancel Order'));
+    await tester.tap(find.text('Cancel Order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Cancel Order'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.lastCancelledId, initialOrder.id);
+    expect(find.text('CANCELLED'), findsOneWidget);
+    expect(find.text('Order Cancelled'), findsOneWidget);
   });
 }

@@ -1378,6 +1378,44 @@ class Order {
           farmerMap != null ? OrderParticipantInfo.fromJson(farmerMap) : null,
     );
   }
+
+  Order copyWith({
+    String? id,
+    String? supplyId,
+    String? demandId,
+    String? buyerId,
+    String? farmerId,
+    double? finalPrice,
+    double? quantity,
+    double? commission,
+    double? totalAmount,
+    OrderStatus? status,
+    String? rawStatus,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    OrderProductInfo? product,
+    OrderParticipantInfo? buyer,
+    OrderParticipantInfo? farmer,
+  }) {
+    return Order(
+      id: id ?? this.id,
+      supplyId: supplyId ?? this.supplyId,
+      demandId: demandId ?? this.demandId,
+      buyerId: buyerId ?? this.buyerId,
+      farmerId: farmerId ?? this.farmerId,
+      finalPrice: finalPrice ?? this.finalPrice,
+      quantity: quantity ?? this.quantity,
+      commission: commission ?? this.commission,
+      totalAmount: totalAmount ?? this.totalAmount,
+      status: status ?? this.status,
+      rawStatus: rawStatus ?? this.rawStatus,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      product: product ?? this.product,
+      buyer: buyer ?? this.buyer,
+      farmer: farmer ?? this.farmer,
+    );
+  }
 }
 
 class Transaction {

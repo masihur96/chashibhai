@@ -1,29 +1,152 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/custom_buttons.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
-import '../../../buyer/presentation/state/product_provider.dart';
+import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../buyer/presentation/state/product_provider.dart';
+import '../../../wallet/data/datasources/wallet_remote_data_source.dart';
+import '../../../wallet/presentation/state/order_provider.dart';
 import './invoice_screen.dart';
 import './rating_dialog.dart';
-import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 
-class OrderDetailsScreen extends StatelessWidget {
+class OrderDetailsScreen extends StatefulWidget {
   final Order order;
 
   const OrderDetailsScreen({super.key, required this.order});
+
+  @override
+  State<OrderDetailsScreen> createState() => _OrderDetailsScreenState();
+}
+
+class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fetchOrderDetails());
+  }
+
+  Future<String> _resolveToken() async {
+    String? token;
+    try {
+      token = context.read<AuthProvider>().token;
+    } catch (_) {}
+    if (token == null || token.isEmpty) {
+      try {
+        token = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    if (token == null || token.isEmpty) {
+      return WalletRemoteDataSourceImpl.defaultMyOrdersToken;
+    }
+    return token;
+  }
+
+  Future<void> _fetchOrderDetails() async {
+    if (!mounted) return;
+    final token = await _resolveToken();
+    if (!mounted) return;
+    await context.read<OrderProvider>().fetchOrderById(
+          orderId: widget.order.id,
+          token: token,
+        );
+  }
+
+  Order _resolveCurrentOrder(OrderProvider orderProvider) {
+    if (orderProvider.selectedOrder?.id == widget.order.id) {
+      return orderProvider.selectedOrder!;
+    }
+    for (final item in orderProvider.orders) {
+      if (item.id == widget.order.id) {
+        return item;
+      }
+    }
+    return widget.order;
+  }
+
+  Future<void> _confirmAndRunAction({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required Color confirmColor,
+    required Future<Order> Function(String token) action,
+    required String successMessage,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          title,
+          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+        ),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep Current'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: confirmColor,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final token = await _resolveToken();
+    if (!mounted) return;
+
+    try {
+      await action(token);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(successMessage),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final err = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(err),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final products = context.watch<ProductProvider>().products;
     final currentUser = context.watch<AuthProvider>().currentUser;
     final reviewProvider = context.watch<ReviewProvider>();
-    
+    final orderProvider = context.watch<OrderProvider>();
+
+    final order = _resolveCurrentOrder(orderProvider);
+    final isDetailLoading = orderProvider.isOrderDetailLoading;
+    final isActionLoading = orderProvider.isOrderActionLoading;
+    final detailError = orderProvider.orderDetailError;
+
     final fallbackProduct = Product(
       id: order.product?.id ?? order.supplyId ?? '',
       farmerId: order.farmerId,
@@ -50,130 +173,418 @@ class OrderDetailsScreen extends StatelessWidget {
     );
 
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
-    
+    final shortId = order.id.length > 8
+        ? order.id.substring(0, 8).toUpperCase()
+        : order.id.toUpperCase();
+
     final isBuyer = currentUser?.id == order.buyerId;
     final reviewerId = currentUser?.id ?? '';
     final revieweeId = isBuyer ? order.farmerId : order.buyerId;
     final hasReviewed = reviewProvider.hasReviewedOrder(order.id, reviewerId);
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F6F8),
       appBar: AppBar(
-        title: Text('Order #${order.id.length > 8 ? order.id.substring(0, 8) : order.id}', style: GoogleFonts.outfit(fontWeight: FontWeight.bold)),
-
+        title: Text(
+          'Order #$shortId',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.receipt_long),
+            tooltip: 'Refresh Details',
+            onPressed: isDetailLoading ? null : _fetchOrderDetails,
+            icon: isDetailLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          ),
+          IconButton(
+            icon: const Icon(Icons.receipt_long_rounded),
             tooltip: 'View Invoice',
             onPressed: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => InvoiceScreen(order: order, product: product)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => InvoiceScreen(
+                    order: order,
+                    product: product,
+                  ),
+                ),
+              );
             },
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildProductSummary(context, product, currencyFormat),
-            if (order.farmer != null || order.buyer != null) ...[
-              const SizedBox(height: 24),
-              Text('Participants', style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              _buildParticipantsCard(context),
-            ],
-            const SizedBox(height: 28),
-            Text('Order Timeline', style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            _buildOrderTimeline(context),
-            const SizedBox(height: 32),
-            Text('Payment Summary', style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            _buildPaymentSummary(context, currencyFormat),
-            const SizedBox(height: 32),
-            if (order.status == OrderStatus.delivered && currentUser != null)
-              SizedBox(
-                width: double.infinity,
-                child: hasReviewed
-                    ? InkWell(
-                        onTap: () {
-                          showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(24),
-                              ),
-                            ),
-                            builder: (context) => ReviewsListSheet(
-                              orderId: order.id,
-                              userId: revieweeId,
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.green.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.check_circle_outline,
-                                  color: Colors.green, size: 18),
-                              SizedBox(width: 8),
-                              Text(
-                                'You have reviewed this order • View Review',
-                                style: TextStyle(
-                                  color: Colors.green,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : PrimaryButton(
-                        text: 'Rate your Experience',
-                        onPressed: () {
-                          showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-                            builder: (context) => RatingDialog(
-                              orderId: order.id,
-                              reviewerId: reviewerId,
-                              revieweeId: revieweeId,
-                            ),
-                          );
-                        },
+      body: Column(
+        children: [
+          if (isDetailLoading)
+            const LinearProgressIndicator(
+              minHeight: 2.5,
+              color: AppColors.primaryLight,
+              backgroundColor: Colors.transparent,
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _fetchOrderDetails,
+              color: AppColors.primary,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (detailError != null) ...[
+                      _buildErrorBanner(detailError),
+                      const SizedBox(height: 14),
+                    ],
+                    _buildOrderHeaderCard(context, order, shortId),
+                    const SizedBox(height: 16),
+                    _buildProductSummary(context, order, product, currencyFormat),
+                    if (order.farmer != null || order.buyer != null) ...[
+                      const SizedBox(height: 22),
+                      _sectionTitle('Participants'),
+                      const SizedBox(height: 10),
+                      _buildParticipantsCard(
+                        context,
+                        order,
+                        currentUser?.id,
                       ),
+                    ],
+                    const SizedBox(height: 22),
+                    _sectionTitle('Order Timeline'),
+                    const SizedBox(height: 12),
+                    _buildTimelineCard(context, order),
+                    const SizedBox(height: 22),
+                    _sectionTitle('Payment Summary'),
+                    const SizedBox(height: 10),
+                    _buildPaymentSummaryCard(context, order, currencyFormat),
+                    if (order.status == OrderStatus.pending ||
+                        order.status == OrderStatus.dispatched) ...[
+                      const SizedBox(height: 22),
+                      _sectionTitle('Order Actions'),
+                      const SizedBox(height: 10),
+                      _buildOrderActionsCard(
+                        context,
+                        order,
+                        isActionLoading,
+                      ),
+                    ],
+                    if (order.status == OrderStatus.delivered &&
+                        currentUser != null) ...[
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: hasReviewed
+                            ? InkWell(
+                                onTap: () {
+                                  showModalBottomSheet(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(24),
+                                      ),
+                                    ),
+                                    builder: (context) => ReviewsListSheet(
+                                      orderId: order.id,
+                                      userId: revieweeId,
+                                    ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color:
+                                          Colors.green.withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_outline,
+                                        color: Colors.green,
+                                        size: 18,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'You have reviewed this order • View Review',
+                                        style: TextStyle(
+                                          color: Colors.green,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : PrimaryButton(
+                                text: 'Rate your Experience',
+                                onPressed: () {
+                                  showModalBottomSheet(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(24),
+                                      ),
+                                    ),
+                                    builder: (context) => RatingDialog(
+                                      orderId: order.id,
+                                      reviewerId: reviewerId,
+                                      revieweeId: revieweeId,
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                  ],
+                ),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildProductSummary(BuildContext context, Product product, NumberFormat format) {
+  Widget _sectionTitle(String title) {
+    return Text(
+      title,
+      style: GoogleFonts.outfit(
+        fontSize: 17.5,
+        fontWeight: FontWeight.bold,
+        color: AppColors.textPrimary,
+      ),
+    );
+  }
+
+  Widget _buildErrorBanner(String error) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              error,
+              style: TextStyle(
+                color: Colors.red.shade900,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _fetchOrderDetails,
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOrderHeaderCard(
+    BuildContext context,
+    Order order,
+    String shortId,
+  ) {
+    final createdText = order.createdAt != null
+        ? DateFormat('dd MMM yyyy, hh:mm a').format(order.createdAt!.toLocal())
+        : null;
+    final updatedText = order.updatedAt != null
+        ? DateFormat('dd MMM yyyy, hh:mm a').format(order.updatedAt!.toLocal())
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              InkWell(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: order.id));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Copied Order ID: ${order.id}'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F6F8),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'ID #$shortId',
+                        style: GoogleFonts.outfit(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.copy_rounded, size: 13, color: Colors.grey.shade600),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  order.demandId != null ? 'Demand Order' : 'Direct Supply',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              _buildStatusPill(order),
+            ],
+          ),
+          if (createdText != null || updatedText != null) ...[
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: Color(0xFFEDF0ED)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (createdText != null)
+                  Expanded(
+                    child: _TimestampTile(
+                      label: 'Created',
+                      value: createdText,
+                    ),
+                  ),
+                if (createdText != null && updatedText != null)
+                  const SizedBox(width: 12),
+                if (updatedText != null)
+                  Expanded(
+                    child: _TimestampTile(
+                      label: 'Last Updated',
+                      value: updatedText,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusPill(Order order) {
+    final lower = order.rawStatus.toLowerCase();
+    Color color;
+    IconData icon;
+
+    if (lower == 'confirmed') {
+      color = const Color(0xFF00897B);
+      icon = Icons.verified_outlined;
+    } else {
+      switch (order.status) {
+        case OrderStatus.pending:
+          color = AppColors.warning;
+          icon = Icons.schedule_rounded;
+          break;
+        case OrderStatus.dispatched:
+          color = AppColors.info;
+          icon = Icons.local_shipping_outlined;
+          break;
+        case OrderStatus.delivered:
+          color = AppColors.success;
+          icon = Icons.check_circle_outline_rounded;
+          break;
+        case OrderStatus.cancelled:
+          color = AppColors.error;
+          icon = Icons.cancel_outlined;
+          break;
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            order.displayStatus.toUpperCase(),
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProductSummary(
+    BuildContext context,
+    Order order,
+    Product product,
+    NumberFormat format,
+  ) {
     final qtyText = order.quantity % 1 == 0
         ? order.quantity.toInt().toString()
         : order.quantity.toStringAsFixed(2);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.05),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
-        ),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
       ),
       child: Row(
         children: [
@@ -181,54 +592,82 @@ class OrderDetailsScreen extends StatelessWidget {
             imageUrl: product.imageUrl.isNotEmpty
                 ? product.imageUrl
                 : (order.product?.imageUrl ?? ''),
-            width: 60,
-            height: 60,
+            width: 68,
+            height: 68,
             borderRadius: BorderRadius.circular(12),
-            fallbackIcon: Icons.inventory_2,
+            fallbackIcon: Icons.eco_outlined,
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(product.productName, style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text('$qtyText ${order.unitLabel}', style: TextStyle(color: Colors.grey.shade600)),
-                const SizedBox(height: 4),
                 Text(
-                  'Status: ${order.displayStatus}',
+                  product.productName,
+                  style: GoogleFonts.outfit(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$qtyText ${order.unitLabel} • ${format.format(order.finalPrice)}/${order.unitLabel}',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: Colors.grey.shade700,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
             ),
           ),
-          Text(format.format(order.effectiveTotal), style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                'Total',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.grey.shade500,
+                ),
+              ),
+              Text(
+                format.format(order.effectiveTotal),
+                style: GoogleFonts.outfit(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildParticipantsCard(BuildContext context) {
-    Widget buildRow(String role, OrderParticipantInfo p) {
+  Widget _buildParticipantsCard(
+    BuildContext context,
+    Order order,
+    String? currentUserId,
+  ) {
+    Widget buildRow(String role, OrderParticipantInfo p, Color accent) {
+      final hasAvatar = p.avatarUrl != null && p.avatarUrl!.isNotEmpty;
       return Row(
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-            backgroundImage: p.avatarUrl != null && p.avatarUrl!.isNotEmpty
-                ? NetworkImage(p.avatarUrl!)
-                : null,
-            child: p.avatarUrl != null && p.avatarUrl!.isNotEmpty
+            backgroundColor: accent.withValues(alpha: 0.12),
+            backgroundImage: hasAvatar ? NetworkImage(p.avatarUrl!) : null,
+            child: hasAvatar
                 ? null
                 : Text(
                     p.name.isNotEmpty ? p.name[0].toUpperCase() : 'U',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.primary,
+                      color: accent,
                     ),
                   ),
           ),
@@ -237,11 +676,28 @@ class OrderDetailsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(role, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
-                Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                Text(
+                  role,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: accent,
+                  ),
+                ),
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 if (p.district != null || p.phone != null)
                   Text(
-                    [if (p.district != null) p.district!, if (p.phone != null) p.phone!].join(' • '),
+                    [
+                      if (p.district != null) p.district!,
+                      if (p.phone != null) p.phone!,
+                    ].join(' • '),
                     style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                   ),
               ],
@@ -251,30 +707,98 @@ class OrderDetailsScreen extends StatelessWidget {
       );
     }
 
+    final isFarmer = currentUserId != null && currentUserId == order.farmerId;
+    final isBuyer = currentUserId != null && currentUserId == order.buyerId;
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
       ),
       child: Column(
         children: [
-          if (order.farmer != null) buildRow('Farmer', order.farmer!),
+          if (order.farmer != null)
+            buildRow(
+              isFarmer ? 'Farmer (You)' : 'Farmer',
+              order.farmer!,
+              AppColors.primary,
+            ),
           if (order.farmer != null && order.buyer != null)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1),
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: Color(0xFFEDF0ED)),
             ),
-          if (order.buyer != null) buildRow('Buyer', order.buyer!),
+          if (order.buyer != null)
+            buildRow(
+              isBuyer ? 'Buyer (You)' : 'Buyer',
+              order.buyer!,
+              AppColors.info,
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildOrderTimeline(BuildContext context) {
-    final firstTitle =
-        order.rawStatus.toLowerCase() == 'confirmed' ? 'Order Confirmed' : 'Order Placed';
+  Widget _buildTimelineCard(BuildContext context, Order order) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
+      ),
+      child: order.status == OrderStatus.cancelled
+          ? Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.cancel_outlined,
+                    color: AppColors.error,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Order Cancelled',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: AppColors.error,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'This order has been cancelled and is no longer active.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          : _buildOrderTimeline(context, order),
+    );
+  }
+
+  Widget _buildOrderTimeline(BuildContext context, Order order) {
+    final firstTitle = order.rawStatus.toLowerCase() == 'confirmed'
+        ? 'Order Confirmed'
+        : 'Order Placed';
     final steps = [
       {'title': firstTitle, 'status': OrderStatus.pending},
       {'title': 'Dispatched', 'status': OrderStatus.dispatched},
@@ -282,16 +806,14 @@ class OrderDetailsScreen extends StatelessWidget {
     ];
 
     int currentIndex = steps.indexWhere((s) => s['status'] == order.status);
-    if (currentIndex == -1 && order.status == OrderStatus.cancelled) {
-      currentIndex = 0; // Show cancelled state separately or just stop at placed
-    }
+    if (currentIndex == -1) currentIndex = 0;
 
     return Column(
       children: List.generate(steps.length, (index) {
         final step = steps[index];
-        final isCompleted = order.status != OrderStatus.cancelled && index <= currentIndex;
-        final isCurrent = order.status != OrderStatus.cancelled && index == currentIndex;
-        
+        final isCompleted = index <= currentIndex;
+        final isCurrent = index == currentIndex;
+
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -301,20 +823,24 @@ class OrderDetailsScreen extends StatelessWidget {
                   width: 24,
                   height: 24,
                   decoration: BoxDecoration(
-                    color: isCompleted ? Theme.of(context).colorScheme.primary : Colors.grey.shade300,
+                    color: isCompleted ? AppColors.primary : Colors.grey.shade300,
                     shape: BoxShape.circle,
                   ),
-                  child: isCompleted ? const Icon(Icons.check, color: Colors.white, size: 16) : null,
+                  child: isCompleted
+                      ? const Icon(Icons.check, color: Colors.white, size: 15)
+                      : null,
                 ),
                 if (index < steps.length - 1)
                   Container(
                     width: 2,
-                    height: 40,
-                    color: isCompleted && !isCurrent ? Theme.of(context).colorScheme.primary : Colors.grey.shade300,
+                    height: 36,
+                    color: isCompleted && !isCurrent
+                        ? AppColors.primary
+                        : Colors.grey.shade300,
                   ),
               ],
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 14),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -324,18 +850,27 @@ class OrderDetailsScreen extends StatelessWidget {
                     Text(
                       step['title'] as String,
                       style: TextStyle(
-                        fontWeight: isCurrent || isCompleted ? FontWeight.bold : FontWeight.normal,
-                        color: isCompleted ? Colors.black87 : Colors.grey.shade500,
+                        fontWeight: isCurrent || isCompleted
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: isCompleted
+                            ? AppColors.textPrimary
+                            : Colors.grey.shade500,
                       ),
                     ),
                     if (isCurrent)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4.0),
+                        padding: const EdgeInsets.only(top: 3),
                         child: Text(
-                          order.status == OrderStatus.pending ? 'Waiting for farmer to dispatch.' : 
-                          order.status == OrderStatus.dispatched ? 'On the way to delivery location.' : 
-                          'Successfully delivered.',
-                          style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                          order.status == OrderStatus.pending
+                              ? 'Ready for dispatch by farmer.'
+                              : order.status == OrderStatus.dispatched
+                                  ? 'On the way to the delivery destination.'
+                                  : 'Successfully delivered and completed.',
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                   ],
@@ -348,17 +883,45 @@ class OrderDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPaymentSummary(BuildContext context, NumberFormat format) {
-    return Column(
-      children: [
-        _buildSummaryRow('Subtotal', format.format(order.finalPrice)),
-        const SizedBox(height: 8),
-        _buildSummaryRow('Platform Commission', format.format(order.commission)),
-        const SizedBox(height: 8),
-        _buildSummaryRow('Escrow Fee', format.format(order.finalPrice * 0.01)),
-        const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider()),
-        _buildSummaryRow('Total Paid', format.format(order.finalPrice + order.commission + (order.finalPrice * 0.01)), isBold: true),
-      ],
+  Widget _buildPaymentSummaryCard(
+    BuildContext context,
+    Order order,
+    NumberFormat format,
+  ) {
+    final qtyText = order.quantity % 1 == 0
+        ? order.quantity.toInt().toString()
+        : order.quantity.toStringAsFixed(2);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
+      ),
+      child: Column(
+        children: [
+          _buildSummaryRow(
+            'Unit Price × Quantity',
+            '${format.format(order.finalPrice)} × $qtyText ${order.unitLabel}',
+          ),
+          const SizedBox(height: 8),
+          _buildSummaryRow('Subtotal', format.format(order.finalPrice)),
+          const SizedBox(height: 8),
+          _buildSummaryRow(
+            'Platform Commission',
+            format.format(order.commission),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: Color(0xFFEDF0ED)),
+          ),
+          _buildSummaryRow(
+            'Total Amount',
+            format.format(order.effectiveTotal),
+            isBold: true,
+          ),
+        ],
+      ),
     );
   }
 
@@ -366,8 +929,196 @@ class OrderDetailsScreen extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal, color: isBold ? Colors.black87 : Colors.grey.shade600)),
-        Text(value, style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal, fontSize: isBold ? 16 : 14)),
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            color: isBold ? AppColors.textPrimary : Colors.grey.shade600,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+            fontSize: isBold ? 16.5 : 14,
+            color: isBold ? AppColors.primary : AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOrderActionsCard(
+    BuildContext context,
+    Order order,
+    bool isActionLoading,
+  ) {
+    final orderProvider = context.read<OrderProvider>();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (order.status == OrderStatus.pending)
+            ElevatedButton.icon(
+              onPressed: isActionLoading
+                  ? null
+                  : () => _confirmAndRunAction(
+                        title: 'Mark as Dispatched',
+                        message:
+                            'Confirm that this order has been packed and handed over for delivery?',
+                        confirmLabel: 'Mark Dispatched',
+                        confirmColor: AppColors.info,
+                        successMessage: 'Order marked as dispatched.',
+                        action: (token) => orderProvider.dispatchOrder(
+                          orderId: order.id,
+                          token: token,
+                        ),
+                      ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.info,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: isActionLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.local_shipping_outlined),
+              label: Text(
+                isActionLoading ? 'Processing...' : 'Mark as Dispatched',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          if (order.status == OrderStatus.dispatched)
+            ElevatedButton.icon(
+              onPressed: isActionLoading
+                  ? null
+                  : () => _confirmAndRunAction(
+                        title: 'Mark as Delivered',
+                        message:
+                            'Confirm that this order has arrived and been delivered?',
+                        confirmLabel: 'Mark Delivered',
+                        confirmColor: AppColors.primary,
+                        successMessage: 'Order marked as delivered.',
+                        action: (token) => orderProvider.deliverOrder(
+                          orderId: order.id,
+                          token: token,
+                        ),
+                      ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: isActionLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.check_circle_outline_rounded),
+              label: Text(
+                isActionLoading ? 'Processing...' : 'Mark as Delivered',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: isActionLoading
+                ? null
+                : () => _confirmAndRunAction(
+                      title: 'Cancel Order',
+                      message:
+                          'Are you sure you want to cancel this order? This action cannot be undone.',
+                      confirmLabel: 'Cancel Order',
+                      confirmColor: AppColors.error,
+                      successMessage: 'Order cancelled.',
+                      action: (token) => orderProvider.cancelOrder(
+                        orderId: order.id,
+                        token: token,
+                      ),
+                    ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.cancel_outlined, size: 19),
+            label: Text(
+              'Cancel Order',
+              style: GoogleFonts.outfit(
+                fontWeight: FontWeight.w600,
+                fontSize: 14.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimestampTile extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _TimestampTile({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: Colors.grey.shade500,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ],
     );
   }

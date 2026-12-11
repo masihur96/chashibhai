@@ -13,12 +13,15 @@ class OrderProvider extends ChangeNotifier {
       : _walletRepository = walletRepository ?? WalletRepositoryImpl();
 
   List<Order> _orders = [];
+  Order? _selectedOrder;
   List<Transaction> _transactions = [];
   WalletBalance? _walletBalance;
   List<EscrowRecord> _escrows = [];
   EscrowRecord? _selectedEscrow;
 
   bool _isOrdersLoading = false;
+  bool _isOrderDetailLoading = false;
+  bool _isOrderActionLoading = false;
   bool _isBalanceLoading = false;
   bool _isTransactionsLoading = false;
   bool _isEscrowsLoading = false;
@@ -26,6 +29,8 @@ class OrderProvider extends ChangeNotifier {
   bool _isSubmitting = false;
 
   String? _ordersError;
+  String? _orderDetailError;
+  String? _orderActionError;
   String? _walletError;
   String? _transactionsError;
   String? _escrowError;
@@ -40,12 +45,15 @@ class OrderProvider extends ChangeNotifier {
   bool _hasMoreTransactions = false;
 
   List<Order> get orders => _orders;
+  Order? get selectedOrder => _selectedOrder;
   List<Transaction> get transactions => _transactions;
   WalletBalance? get walletBalance => _walletBalance;
   List<EscrowRecord> get escrows => _escrows;
   EscrowRecord? get selectedEscrow => _selectedEscrow;
 
   bool get isOrdersLoading => _isOrdersLoading;
+  bool get isOrderDetailLoading => _isOrderDetailLoading;
+  bool get isOrderActionLoading => _isOrderActionLoading;
   bool get isBalanceLoading => _isBalanceLoading;
   bool get isTransactionsLoading => _isTransactionsLoading;
   bool get isEscrowsLoading => _isEscrowsLoading;
@@ -53,6 +61,8 @@ class OrderProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
 
   String? get ordersError => _ordersError;
+  String? get orderDetailError => _orderDetailError;
+  String? get orderActionError => _orderActionError;
   String? get walletError => _walletError;
   String? get transactionsError => _transactionsError;
   String? get escrowError => _escrowError;
@@ -131,6 +141,145 @@ class OrderProvider extends ChangeNotifier {
       notifyListeners();
       return _orders;
     }
+  }
+
+  Order _mergeOrderWithExisting(Order incoming, Order? existing) {
+    if (existing == null) return incoming;
+    return incoming.copyWith(
+      supplyId: incoming.supplyId ?? existing.supplyId,
+      demandId: incoming.demandId ?? existing.demandId,
+      buyerId: incoming.buyerId.isNotEmpty ? incoming.buyerId : existing.buyerId,
+      farmerId:
+          incoming.farmerId.isNotEmpty ? incoming.farmerId : existing.farmerId,
+      finalPrice:
+          incoming.finalPrice > 0 ? incoming.finalPrice : existing.finalPrice,
+      quantity: incoming.quantity > 0 ? incoming.quantity : existing.quantity,
+      commission:
+          incoming.commission > 0 ? incoming.commission : existing.commission,
+      totalAmount: incoming.totalAmount ?? existing.totalAmount,
+      createdAt: incoming.createdAt ?? existing.createdAt,
+      product: incoming.product ?? existing.product,
+      buyer: incoming.buyer ?? existing.buyer,
+      farmer: incoming.farmer ?? existing.farmer,
+    );
+  }
+
+  void _upsertOrderInList(Order updated) {
+    _selectedOrder = updated;
+    final idx = _orders.indexWhere((o) => o.id == updated.id);
+    if (idx != -1) {
+      _orders = [
+        ..._orders.sublist(0, idx),
+        updated,
+        ..._orders.sublist(idx + 1),
+      ];
+    }
+  }
+
+  Order? _findExistingOrder(String orderId) {
+    if (_selectedOrder?.id == orderId) return _selectedOrder;
+    for (final o in _orders) {
+      if (o.id == orderId) return o;
+    }
+    return null;
+  }
+
+  /// Fetches live order details via GET /api/v1/orders/{id}
+  Future<Order?> fetchOrderById({
+    required String orderId,
+    String? token,
+  }) async {
+    _isOrderDetailLoading = true;
+    _orderDetailError = null;
+    notifyListeners();
+
+    try {
+      final fetched = await _walletRepository.getOrderById(
+        orderId: orderId,
+        token: token,
+      );
+      final merged = _mergeOrderWithExisting(
+        fetched,
+        _findExistingOrder(orderId),
+      );
+      _upsertOrderInList(merged);
+      _isOrderDetailLoading = false;
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _isOrderDetailLoading = false;
+      _orderDetailError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<Order> _performOrderAction({
+    required String orderId,
+    required Future<Order> Function() action,
+  }) async {
+    _isOrderActionLoading = true;
+    _orderActionError = null;
+    notifyListeners();
+
+    try {
+      final updated = await action();
+      final merged = _mergeOrderWithExisting(
+        updated,
+        _findExistingOrder(orderId),
+      );
+      _upsertOrderInList(merged);
+      _isOrderActionLoading = false;
+      notifyListeners();
+      return merged;
+    } catch (e) {
+      _isOrderActionLoading = false;
+      _orderActionError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Marks an order as dispatched via PATCH /api/v1/orders/{id}/dispatch
+  Future<Order> dispatchOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _performOrderAction(
+      orderId: orderId,
+      action: () => _walletRepository.dispatchOrder(
+        orderId: orderId,
+        token: token,
+      ),
+    );
+  }
+
+  /// Marks an order as delivered via PATCH /api/v1/orders/{id}/deliver
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _performOrderAction(
+      orderId: orderId,
+      action: () => _walletRepository.deliverOrder(
+        orderId: orderId,
+        token: token,
+      ),
+    );
+  }
+
+  /// Cancels an order via PATCH /api/v1/orders/{id}/cancel
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _performOrderAction(
+      orderId: orderId,
+      action: () => _walletRepository.cancelOrder(
+        orderId: orderId,
+        token: token,
+      ),
+    );
   }
 
   /// Fetches wallet balance via GET /api/v1/wallet/balance

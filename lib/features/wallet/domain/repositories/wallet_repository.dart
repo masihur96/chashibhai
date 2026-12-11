@@ -35,4 +35,24 @@ abstract class WalletRepository {
     int limit = 10,
     String? token,
   });
+
+  Future<Order> getOrderById({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> dispatchOrder({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  });
 }

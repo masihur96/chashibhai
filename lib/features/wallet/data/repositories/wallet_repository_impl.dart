@@ -76,4 +76,48 @@ class WalletRepositoryImpl implements WalletRepository {
       token: token,
     );
   }
+
+  @override
+  Future<Order> getOrderById({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.getOrderById(
+      orderId: orderId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> dispatchOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.dispatchOrder(
+      orderId: orderId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.deliverOrder(
+      orderId: orderId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.cancelOrder(
+      orderId: orderId,
+      token: token,
+    );
+  }
 }

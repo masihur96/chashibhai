@@ -111,6 +111,14 @@ class ApiPath {
     };
     return Uri.parse('$orders/my').replace(queryParameters: params).toString();
   }
+  static String orderById(String id) =>
+      '$orders/${Uri.encodeComponent(id)}';
+  static String dispatchOrder(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/dispatch';
+  static String deliverOrder(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/deliver';
+  static String cancelOrder(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/cancel';
 
   // Wallet
   static String get wallet => '$baseUrl/wallet';

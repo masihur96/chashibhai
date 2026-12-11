@@ -42,6 +42,26 @@ abstract class WalletRemoteDataSource {
     int limit = 10,
     String? token,
   });
+
+  Future<Order> getOrderById({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> dispatchOrder({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  });
 }
 
 class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
@@ -204,13 +224,7 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
     );
   }
 
-  @override
-  Future<OrdersPageResult> getMyOrders({
-    String status = 'all',
-    int page = 1,
-    int limit = 10,
-    String? token,
-  }) async {
+  Future<String> _resolveOrderToken(String? token) async {
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
       try {
@@ -220,6 +234,17 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
     if (resolvedToken == null || resolvedToken.isEmpty) {
       resolvedToken = defaultMyOrdersToken;
     }
+    return resolvedToken;
+  }
+
+  @override
+  Future<OrdersPageResult> getMyOrders({
+    String status = 'all',
+    int page = 1,
+    int limit = 10,
+    String? token,
+  }) async {
+    final resolvedToken = await _resolveOrderToken(token);
 
     final decoded = await _sendRequest(
       method: 'GET',
@@ -252,6 +277,111 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
     }
 
     return OrdersPageResult(orders: orders, meta: meta);
+  }
+
+  @override
+  Future<Order> getOrderById({
+    required String orderId,
+    String? token,
+  }) async {
+    final resolvedToken = await _resolveOrderToken(token);
+    final decoded = await _sendRequest(
+      method: 'GET',
+      endpoint: ApiPath.orderById(orderId),
+      token: resolvedToken,
+      acceptHeader: '*/*',
+      defaultErrorMessage: 'Failed to fetch order details',
+    );
+    final map = _extractMap(decoded, keys: const ['data', 'order', 'result']);
+    if (map != null && map.isNotEmpty) {
+      return Order.fromJson(map);
+    }
+    throw Exception('Order details not found');
+  }
+
+  Future<Order> _patchOrderAction({
+    required String endpoint,
+    required String orderId,
+    required OrderStatus fallbackStatus,
+    required String fallbackRawStatus,
+    required String defaultErrorMessage,
+    String? token,
+  }) async {
+    final resolvedToken = await _resolveOrderToken(token);
+    final decoded = await _sendRequest(
+      method: 'PATCH',
+      endpoint: endpoint,
+      token: resolvedToken,
+      acceptHeader: '*/*',
+      defaultErrorMessage: defaultErrorMessage,
+    );
+    final map = _extractMap(decoded, keys: const ['data', 'order', 'result']);
+    if (map != null &&
+        (map.containsKey('id') ||
+            map.containsKey('_id') ||
+            map.containsKey('status'))) {
+      final parsed = Order.fromJson(map);
+      if (parsed.id.isEmpty) {
+        return parsed.copyWith(id: orderId);
+      }
+      return parsed;
+    }
+    return Order(
+      id: orderId,
+      buyerId: '',
+      farmerId: '',
+      finalPrice: 0,
+      quantity: 0,
+      commission: 0,
+      status: fallbackStatus,
+      rawStatus: fallbackRawStatus,
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  @override
+  Future<Order> dispatchOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _patchOrderAction(
+      endpoint: ApiPath.dispatchOrder(orderId),
+      orderId: orderId,
+      fallbackStatus: OrderStatus.dispatched,
+      fallbackRawStatus: 'dispatched',
+      defaultErrorMessage: 'Failed to mark order as dispatched',
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _patchOrderAction(
+      endpoint: ApiPath.deliverOrder(orderId),
+      orderId: orderId,
+      fallbackStatus: OrderStatus.delivered,
+      fallbackRawStatus: 'delivered',
+      defaultErrorMessage: 'Failed to mark order as delivered',
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _patchOrderAction(
+      endpoint: ApiPath.cancelOrder(orderId),
+      orderId: orderId,
+      fallbackStatus: OrderStatus.cancelled,
+      fallbackRawStatus: 'cancelled',
+      defaultErrorMessage: 'Failed to cancel order',
+      token: token,
+    );
   }
 
   Map<String, dynamic>? _extractMap(
