@@ -9,6 +9,7 @@ import 'package:chashibhai/features/admin/data/models/admin_user_model.dart';
 import 'package:chashibhai/features/admin/data/models/admin_wallet_model.dart';
 import 'package:chashibhai/features/admin/presentation/providers/admin_dashboard_provider.dart';
 import 'package:chashibhai/features/admin/presentation/providers/admin_wallet_provider.dart';
+import 'package:chashibhai/features/admin/presentation/views/admin_dashboard_screen.dart';
 import 'package:chashibhai/features/admin/presentation/views/admin_wallet_screen.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
 import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
@@ -540,6 +541,54 @@ void main() {
         expect(fakeDs.lastVerifiedId, 'req-1');
         expect(fakeDs.lastVerifiedStatus, 'approved');
         expect(fakeDs.lastVerifiedTxId, 'BKASH-PAYOUT-12345');
+      },
+    );
+  });
+
+  group('AdminDashboardScreen with wallet info', () {
+    testWidgets(
+      'displays KPI metrics, wallet treasury summary, recent requests, and tab navigation',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final fakeDs = _FakeAdminRemoteDataSource();
+        final dashboardProvider = AdminDashboardProvider(dataSource: fakeDs);
+        final walletProvider = AdminWalletProvider(dataSource: fakeDs);
+        int? navigatedIndex;
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider(create: (_) => AuthProvider()),
+              ChangeNotifierProvider(create: (_) => AppStateProvider()),
+              ChangeNotifierProvider.value(value: dashboardProvider),
+              ChangeNotifierProvider.value(value: walletProvider),
+            ],
+            child: MaterialApp(
+              home: AdminDashboardScreen(
+                onNavigateToTab: (idx) => navigatedIndex = idx,
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.text('Executive Dashboard'), findsOneWidget);
+        expect(find.text('Wallet Treasury & Liquidity'), findsOneWidget);
+        expect(find.text('Admin Wallet'), findsOneWidget);
+        expect(find.text('Available User Float'), findsOneWidget);
+        expect(find.text('Combined Wallet Pool'), findsOneWidget);
+        expect(find.text('Recent Wallet Requests'), findsOneWidget);
+        expect(find.text('Karim Uddin • WITHDRAWAL'), findsOneWidget);
+        expect(find.text('1 Pending Requests'), findsOneWidget);
+
+        await tester.tap(find.text('Manage Wallets'));
+        await tester.pumpAndSettle();
+
+        expect(navigatedIndex, 5);
       },
     );
   });

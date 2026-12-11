@@ -5,12 +5,18 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/utils/bangla_text_renderer.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
-import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../auth/presentation/state/auth_provider.dart';
 import '../../data/models/admin_dashboard_model.dart';
+import '../../data/models/admin_wallet_model.dart';
 import '../providers/admin_dashboard_provider.dart';
+import '../providers/admin_wallet_provider.dart';
+import 'admin_wallet_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({super.key});
+  /// Optional callback used by [AdminShell] to switch tabs (e.g. Wallet, Users).
+  final ValueChanged<int>? onNavigateToTab;
+
+  const AdminDashboardScreen({super.key, this.onNavigateToTab});
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -21,12 +27,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
 
+  static const Color _brandGreen = Color(0xFF2E7D32);
+  static const Color _inkDark = Color(0xFF0F172A);
+  static const Color _bgSurface = Color(0xFFF8F9FA);
+
   @override
   void initState() {
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 700),
+      duration: const Duration(milliseconds: 550),
     );
     _fadeAnimation = CurvedAnimation(
       parent: _animationController,
@@ -45,57 +55,93 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   Future<void> _loadDashboardData({bool isRefresh = false}) async {
-    final authProvider = context.read<AuthProvider>();
+    final token = context.read<AuthProvider>().token;
     final dashboardProvider = context.read<AdminDashboardProvider>();
-    final token = authProvider.token;
+    final walletProvider = context.read<AdminWalletProvider>();
 
-    await dashboardProvider.fetchDashboardData(token: token, isRefresh: isRefresh);
+    await Future.wait([
+      dashboardProvider.fetchDashboardData(token: token, isRefresh: isRefresh),
+      walletProvider.fetchWallets(token: token, isRefresh: isRefresh),
+      walletProvider.fetchWalletRequests(token: token, isRefresh: isRefresh),
+    ]);
+
     if (mounted) {
       _animationController.forward(from: 0.0);
     }
   }
 
+  void _navigateToTab(int tabIndex, {Widget? fallbackScreen}) {
+    if (widget.onNavigateToTab != null) {
+      widget.onNavigateToTab!(tabIndex);
+      return;
+    }
+    if (fallbackScreen != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => fallbackScreen),
+      );
+    }
+  }
+
+  String _formatAmount(double value, bool isBangla) {
+    if (isBangla) {
+      return BanglaTextRenderer.formatTaka(value);
+    }
+    return NumberFormat.currency(symbol: '৳', decimalDigits: 0).format(value);
+  }
+
+  String _formatCount(int value, bool isBangla) {
+    if (isBangla) {
+      return BanglaTextRenderer.toBanglaNumber(value);
+    }
+    return NumberFormat('#,##0').format(value);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final languageCode = context.watch<AppStateProvider>().appLocale;
-    final isBangla = languageCode == 'bn';
+    final isBangla = context.watch<AppStateProvider>().appLocale == 'bn';
     final dashboardProvider = context.watch<AdminDashboardProvider>();
+    final walletProvider = context.watch<AdminWalletProvider>();
+    final authProvider = context.watch<AuthProvider>();
+
     final data = dashboardProvider.dashboardData;
-    final isLoading = dashboardProvider.isLoading && data == null;
+    final isInitialLoading =
+        dashboardProvider.isLoading && data == null && walletProvider.wallets.isEmpty;
+    final isRefreshing =
+        dashboardProvider.isLoading ||
+        walletProvider.isLoadingWallets ||
+        walletProvider.isLoadingRequests;
     final errorMessage = dashboardProvider.errorMessage;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: _bgSurface,
       body: RefreshIndicator(
-        color: const Color(0xFF2E7D32),
+        color: _brandGreen,
         backgroundColor: Colors.white,
         onRefresh: () => _loadDashboardData(isRefresh: true),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
+              constraints: const BoxConstraints(maxWidth: 1240),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Top Header with live sync pill & refresh action ──
                   _buildHeader(
-                    context,
                     isBangla: isBangla,
-                    lastUpdated: dashboardProvider.lastUpdated,
-                    isRefreshing: dashboardProvider.isLoading,
+                    lastUpdated:
+                        dashboardProvider.lastUpdated ??
+                        walletProvider.lastUpdated,
+                    isRefreshing: isRefreshing,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
-                  // ── Error Banner (if any) ──
                   if (errorMessage != null) ...[
                     _buildErrorBanner(errorMessage, isBangla),
                     const SizedBox(height: 20),
                   ],
 
-                  // ── Content State (Loading Skeleton vs Active Dashboard) ──
-                  if (isLoading)
+                  if (isInitialLoading)
                     _buildLoadingSkeleton()
                   else
                     FadeTransition(
@@ -103,21 +149,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // ── 8 Core Metric Cards Grid ──
+                          _buildActionRequiredBanner(
+                            data: data,
+                            walletProvider: walletProvider,
+                            isBangla: isBangla,
+                          ),
                           _buildMetricsGrid(data, isBangla),
-                          const SizedBox(height: 28),
+                          const SizedBox(height: 24),
 
-                          // ── Informative Analytical Breakdown (Demographics & Financials) ──
-                          _buildAnalyticsSection(data, isBangla),
-                          const SizedBox(height: 28),
+                          // Dedicated Treasury & Wallet Intelligence Section
+                          _buildWalletIntelligenceSection(
+                            data: data,
+                            walletProvider: walletProvider,
+                            adminWalletBalance: authProvider.walletBalance,
+                            isBangla: isBangla,
+                          ),
+                          const SizedBox(height: 24),
 
-                          // ── Operational Controls & System Health ──
-                          _buildSystemHealthSection(dashboardProvider, isBangla),
-                          const SizedBox(height: 28),
-
-                          // ── Server Snapshot Summary ──
-                          _buildRecentActivitySection(data, isBangla),
-                          const SizedBox(height: 40),
+                          // User Demographics & Operational Health
+                          _buildDemographicsAndHealthSection(
+                            data: data,
+                            dashboardProvider: dashboardProvider,
+                            walletProvider: walletProvider,
+                            isBangla: isBangla,
+                          ),
+                          const SizedBox(height: 36),
                         ],
                       ),
                     ),
@@ -132,8 +188,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // ─── Header ─────────────────────────────────────────────────────────────────
 
-  Widget _buildHeader(
-    BuildContext context, {
+  Widget _buildHeader({
     required bool isBangla,
     required DateTime? lastUpdated,
     required bool isRefreshing,
@@ -141,101 +196,302 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final timeStr = lastUpdated != null
         ? DateFormat('hh:mm a').format(lastUpdated)
         : null;
+    final dateStr = DateFormat('EEE, dd MMM yyyy').format(DateTime.now());
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      runAlignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 12,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 6,
-                children: [
-                  Text(
-                    isBangla ? 'প্রশাসনিক ড্যাশবোর্ড' : 'Executive Dashboard',
-                    style: GoogleFonts.outfit(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0F172A),
-                      letterSpacing: -0.5,
-                    ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                Text(
+                  isBangla ? 'প্রশাসনিক ড্যাশবোর্ড' : 'Executive Dashboard',
+                  style: GoogleFonts.outfit(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    color: _inkDark,
+                    letterSpacing: -0.5,
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF81C784), width: 1),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF2E7D32),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          isBangla ? 'লাইভ সিঙ্ক সক্রিয়' : 'Live Connected',
-                          style: GoogleFonts.outfit(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFF2E7D32),
-                          ),
-                        ),
-                      ],
-                    ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                ],
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF81C784)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: _brandGreen,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isBangla ? 'লাইভ সিঙ্ক' : 'Live Sync',
+                        style: GoogleFonts.outfit(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: _brandGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isBangla
+                  ? '$dateStr • প্ল্যাটফর্ম অপারেশন, ব্যবহারকারী ও ওয়ালেট ট্রেজারি সারাংশ'
+                  : '$dateStr • Platform operations, marketplace activity, and wallet treasury overview',
+              style: GoogleFonts.outfit(
+                fontSize: 13.5,
+                color: Colors.grey.shade600,
               ),
-              const SizedBox(height: 4),
-              Text(
-                isBangla
-                    ? 'চাষীভাই প্ল্যাটফর্মের রিয়েল-টাইম ব্যবহারকারী, পণ্য এবং আর্থিক মেট্রিক্স'
-                    : 'Real-time overview of users, products, orders, escrow reserves, and platform revenue',
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _navigateToTab(
+                5,
+                fallbackScreen: const AdminWalletScreen(),
+              ),
+              icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
+              label: Text(
+                isBangla ? 'ওয়ালেট নিয়ন্ত্রণ' : 'Wallet Control',
                 style: GoogleFonts.outfit(
-                  fontSize: 14,
-                  color: Colors.grey.shade600,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _inkDark,
+                side: BorderSide(color: Colors.grey.shade300),
+                backgroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            if (isRefreshing)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: _brandGreen,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      isBangla ? 'সিঙ্ক হচ্ছে...' : 'Syncing...',
+                      style: GoogleFonts.outfit(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              ElevatedButton.icon(
+                onPressed: () => _loadDashboardData(isRefresh: true),
+                icon: const Icon(Icons.refresh_rounded, size: 17),
+                label: Text(
+                  timeStr != null
+                      ? (isBangla
+                            ? 'আপডেট ${BanglaTextRenderer.toBanglaNumber(timeStr)}'
+                            : 'Sync • $timeStr')
+                      : (isBangla ? 'রিফ্রেশ' : 'Refresh'),
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _brandGreen,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ─── Action Required Strip ──────────────────────────────────────────────────
+
+  Widget _buildActionRequiredBanner({
+    required AdminDashboardModel? data,
+    required AdminWalletProvider walletProvider,
+    required bool isBangla,
+  }) {
+    final pendingRequests = walletProvider.pendingRequestsCount;
+    final pendingKyc = data?.pendingKyc ?? 0;
+
+    if (pendingRequests == 0 && pendingKyc == 0) {
+      return const SizedBox.shrink();
+    }
+
+    final parts = <String>[];
+    if (pendingRequests > 0) {
+      parts.add(
+        isBangla
+            ? '${_formatCount(pendingRequests, true)}টি ওয়ালেট অনুরোধ'
+            : '$pendingRequests wallet request${pendingRequests == 1 ? '' : 's'}',
+      );
+    }
+    if (pendingKyc > 0) {
+      parts.add(
+        isBangla
+            ? '${_formatCount(pendingKyc, true)}টি কেওয়াইসি যাচাই'
+            : '$pendingKyc KYC review${pendingKyc == 1 ? '' : 's'}',
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFCD34D)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.notifications_active_outlined,
+                color: Color(0xFFB45309),
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  isBangla
+                      ? 'পর্যালোচনার জন্য অপেক্ষমান: ${parts.join(' এবং ')}'
+                      : 'Action needed: ${parts.join(' and ')} awaiting review.',
+                  style: GoogleFonts.outfit(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF92400E),
+                  ),
                 ),
               ),
             ],
           ),
-        ),
-        if (isRefreshing)
-          const Padding(
-            padding: EdgeInsets.all(8.0),
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.2, color: Color(0xFF2E7D32)),
-            ),
-          )
-        else
-          OutlinedButton.icon(
-            onPressed: () => _loadDashboardData(isRefresh: true),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: Text(
-              timeStr != null
-                  ? (isBangla ? 'আপডেট: ${BanglaTextRenderer.toBanglaNumber(timeStr)}' : 'Updated $timeStr')
-                  : (isBangla ? 'রিফ্রেশ' : 'Refresh'),
-              style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF2E7D32),
-              side: BorderSide(color: Colors.grey.shade300),
-              backgroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (pendingRequests > 0)
+                TextButton(
+                  onPressed: () => _navigateToTab(
+                    5,
+                    fallbackScreen: const AdminWalletScreen(),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF92400E),
+                    backgroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: Color(0xFFFCD34D)),
+                    ),
+                  ),
+                  child: Text(
+                    isBangla ? 'ওয়ালেট দেখুন' : 'Review Requests',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              if (pendingKyc > 0)
+                TextButton(
+                  onPressed: () => _navigateToTab(1),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF92400E),
+                    backgroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: Color(0xFFFCD34D)),
+                    ),
+                  ),
+                  child: Text(
+                    isBangla ? 'কেওয়াইসি দেখুন' : 'Review KYC',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+            ],
           ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -251,7 +507,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       ),
       child: Row(
         children: [
-          Icon(Icons.warning_amber_rounded, color: Colors.amber.shade900, size: 22),
+          Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.amber.shade900,
+            size: 22,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -294,125 +554,131 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final cards = [
       _MetricConfig(
         title: isBangla ? 'মোট ব্যবহারকারী' : 'Total Users',
-        value: isBangla ? BanglaTextRenderer.toBanglaNumber(totalUsers) : totalUsers.toString(),
-        subtitle: isBangla ? 'নিবন্ধিত অ্যাকাউন্ট' : 'Platform registered accounts',
+        value: _formatCount(totalUsers, isBangla),
+        subtitle: isBangla ? 'নিবন্ধিত অ্যাকাউন্ট' : 'Registered accounts',
         badgeText: isBangla ? 'সক্রিয়' : 'Active Base',
         icon: Icons.people_alt_rounded,
         color: const Color(0xFF4F46E5),
         bgColor: const Color(0xFFEEF2FF),
+        onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
         title: isBangla ? 'নিবন্ধিত কৃষক' : 'Total Farmers',
-        value: isBangla ? BanglaTextRenderer.toBanglaNumber(totalFarmers) : totalFarmers.toString(),
-        subtitle: isBangla ? 'কৃষি উৎপাদনকারী ও বিক্রেতা' : 'Agricultural producers & sellers',
+        value: _formatCount(totalFarmers, isBangla),
+        subtitle: isBangla ? 'উৎপাদনকারী ও বিক্রেতা' : 'Producers & sellers',
         badgeText: totalUsers > 0
             ? '${((totalFarmers / totalUsers) * 100).toStringAsFixed(0)}%'
             : '0%',
         icon: Icons.agriculture_rounded,
         color: const Color(0xFF16A34A),
         bgColor: const Color(0xFFDCFCE7),
+        onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
         title: isBangla ? 'নিবন্ধিত ক্রেতা' : 'Total Buyers',
-        value: isBangla ? BanglaTextRenderer.toBanglaNumber(totalBuyers) : totalBuyers.toString(),
-        subtitle: isBangla ? 'পাইকারি ও খুচরা ক্রেতা' : 'Wholesale & commercial buyers',
+        value: _formatCount(totalBuyers, isBangla),
+        subtitle: isBangla ? 'পাইকারি ও খুচরা ক্রেতা' : 'Wholesale & retail buyers',
         badgeText: totalUsers > 0
             ? '${((totalBuyers / totalUsers) * 100).toStringAsFixed(0)}%'
             : '0%',
         icon: Icons.storefront_rounded,
         color: const Color(0xFF0284C7),
         bgColor: const Color(0xFFE0F2FE),
+        onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
-        title: isBangla ? 'সক্রিয় পণ্য তালিকা' : 'Active Products',
-        value: isBangla ? BanglaTextRenderer.toBanglaNumber(activeProducts) : activeProducts.toString(),
-        subtitle: isBangla ? 'নিলাম ও সরাসরি ক্রয়ের জন্য' : 'Available for auction & bidding',
+        title: isBangla ? 'সক্রিয় পণ্য' : 'Active Products',
+        value: _formatCount(activeProducts, isBangla),
+        subtitle: isBangla ? 'নিলাম ও সরাসরি ক্রয়' : 'Live marketplace listings',
         badgeText: isBangla ? 'লাইভ স্টক' : 'Tradable',
         icon: Icons.inventory_2_rounded,
         color: const Color(0xFFD97706),
         bgColor: const Color(0xFFFEF3C7),
+        onTap: () => _navigateToTab(3),
       ),
       _MetricConfig(
         title: isBangla ? 'সক্রিয় অর্ডার' : 'Active Orders',
-        value: isBangla ? BanglaTextRenderer.toBanglaNumber(activeOrders) : activeOrders.toString(),
-        subtitle: isBangla ? 'ডেলিভারি ও নিষ্পত্তিতে চলমান' : 'In fulfillment & transit',
-        badgeText: activeOrders > 0 ? (isBangla ? 'চলমান' : 'In Transit') : (isBangla ? 'স্বাভাবিক' : 'Normal'),
+        value: _formatCount(activeOrders, isBangla),
+        subtitle: isBangla ? 'ডেলিভারি চলমান' : 'In fulfillment & transit',
+        badgeText: activeOrders > 0
+            ? (isBangla ? 'চলমান' : 'In Transit')
+            : (isBangla ? 'স্বাভাবিক' : 'Normal'),
         icon: Icons.local_shipping_rounded,
         color: const Color(0xFF0D9488),
         bgColor: const Color(0xFFCCFBF1),
+        onTap: () => _navigateToTab(2),
       ),
       _MetricConfig(
         title: isBangla ? 'প্ল্যাটফর্ম আয়' : 'Total Revenue',
-        value: isBangla
-            ? BanglaTextRenderer.formatTaka(totalRevenue)
-            : '৳${totalRevenue.toStringAsFixed(2)}',
-        subtitle: isBangla ? 'কমিশন ও পরিষেবা ফি' : 'Commissions & service fees',
-        badgeText: isBangla ? 'প্ল্যাটফর্ম' : 'Earnings',
+        value: _formatAmount(totalRevenue, isBangla),
+        subtitle: isBangla ? 'কমিশন ও পরিষেবা ফি' : 'Commissions & fees',
+        badgeText: isBangla ? 'আয়' : 'Earnings',
         icon: Icons.monetization_on_rounded,
         color: const Color(0xFF9333EA),
         bgColor: const Color(0xFFF3E8FF),
+        onTap: () => _navigateToTab(
+          5,
+          fallbackScreen: const AdminWalletScreen(),
+        ),
       ),
       _MetricConfig(
         title: isBangla ? 'অপেক্ষমাণ কেওয়াইসি' : 'Pending KYC',
-        value: isBangla ? BanglaTextRenderer.toBanglaNumber(pendingKyc) : pendingKyc.toString(),
-        subtitle: isBangla ? 'এনআইডি ও নথি যাচাইকরণ' : 'Verification requests in queue',
+        value: _formatCount(pendingKyc, isBangla),
+        subtitle: isBangla ? 'নথি যাচাই বাকি' : 'Awaiting verification',
         badgeText: pendingKyc == 0
             ? (isBangla ? 'সম্পন্ন' : 'Clear')
-            : (isBangla ? 'পর্যালোচনা প্রয়োজন' : 'Requires Action'),
+            : (isBangla ? 'পর্যালোচনা' : 'Action'),
         icon: Icons.verified_user_rounded,
-        color: pendingKyc > 0 ? const Color(0xFFE11D48) : const Color(0xFF059669),
-        bgColor: pendingKyc > 0 ? const Color(0xFFFFE4E6) : const Color(0xFFD1FAE5),
+        color: pendingKyc > 0
+            ? const Color(0xFFE11D48)
+            : const Color(0xFF059669),
+        bgColor: pendingKyc > 0
+            ? const Color(0xFFFFE4E6)
+            : const Color(0xFFD1FAE5),
+        onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
         title: isBangla ? 'সক্রিয় এসক্রো তহবিল' : 'Active Escrow Pool',
-        value: isBangla
-            ? BanglaTextRenderer.formatTaka(activeEscrow)
-            : '৳${activeEscrow.toStringAsFixed(2)}',
-        subtitle: isBangla ? 'সুরক্ষিত এসক্রো ব্যালেন্স' : 'Funds locked in secure escrow',
-        badgeText: isBangla ? '১০০% সুরক্ষিত' : '100% Protected',
+        value: _formatAmount(activeEscrow, isBangla),
+        subtitle: isBangla ? 'অর্ডারে সংরক্ষিত' : 'Locked in active escrow',
+        badgeText: isBangla ? 'সুরক্ষিত' : 'Protected',
         icon: Icons.shield_rounded,
         color: const Color(0xFF2563EB),
         bgColor: const Color(0xFFDBEAFE),
+        onTap: () => _navigateToTab(6),
       ),
     ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final int crossAxisCount;
-        final double childAspectRatio;
+        final int columns = width >= 1040
+            ? 4
+            : width >= 560
+                ? 2
+                : 1;
+        final double spacing = 14;
+        final double itemWidth =
+            (width - (columns - 1) * spacing) / columns;
 
-        if (width >= 1050) {
-          crossAxisCount = 4;
-          childAspectRatio = 1.6;
-        } else if (width >= 640) {
-          crossAxisCount = 2;
-          childAspectRatio = 1.7;
-        } else {
-          crossAxisCount = 2;
-          childAspectRatio = 1.15;
-        }
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: cards.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: childAspectRatio,
-          ),
-          itemBuilder: (context, index) {
-            return _buildMetricCard(cards[index]);
-          },
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: cards
+              .map(
+                (cfg) => SizedBox(
+                  width: itemWidth,
+                  child: _buildMetricCard(cfg),
+                ),
+              )
+              .toList(),
         );
       },
     );
   }
 
   Widget _buildMetricCard(_MetricConfig config) {
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -420,7 +686,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         border: Border.all(color: Colors.grey.shade200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.02),
+            color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -428,22 +694,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: config.bgColor,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(config.icon, color: config.color, size: 22),
+                child: Icon(config.icon, color: config.color, size: 21),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
                   color: config.bgColor,
                   borderRadius: BorderRadius.circular(20),
@@ -459,557 +725,84 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                config.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade600,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                config.value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFF0F172A),
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                config.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
-                  fontSize: 11,
-                  color: Colors.grey.shade500,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Analytics & Demographics Breakdown ─────────────────────────────────────
-
-  Widget _buildAnalyticsSection(AdminDashboardModel? data, bool isBangla) {
-    final totalUsers = data?.totalUsers ?? 0;
-    final totalFarmers = data?.totalFarmers ?? 0;
-    final totalBuyers = data?.totalBuyers ?? 0;
-    final totalStaff = (totalUsers - (totalFarmers + totalBuyers)).clamp(0, 9999);
-
-    final double farmerRatio = totalUsers > 0 ? (totalFarmers / totalUsers) : 0.5;
-    final double buyerRatio = totalUsers > 0 ? (totalBuyers / totalUsers) : 0.4;
-    final double staffRatio = totalUsers > 0 ? (totalStaff / totalUsers) : 0.1;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 760;
-
-        final userDistributionCard = Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.grey.shade200),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2E7D32).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.pie_chart_rounded, size: 20, color: Color(0xFF2E7D32)),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        isBangla ? 'ব্যবহারকারী অনুপাত বিশ্লেষণ' : 'User Base Demographics',
-                        style: GoogleFonts.outfit(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    isBangla
-                        ? 'মোট: ${BanglaTextRenderer.toBanglaNumber(totalUsers)}'
-                        : 'Total: $totalUsers',
-                    style: GoogleFonts.outfit(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-
-              // Segmented Proportional Progress Bar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  height: 14,
-                  child: Row(
-                    children: [
-                      if (farmerRatio > 0)
-                        Expanded(
-                          flex: (farmerRatio * 100).toInt(),
-                          child: Container(color: const Color(0xFF16A34A)),
-                        ),
-                      if (buyerRatio > 0)
-                        Expanded(
-                          flex: (buyerRatio * 100).toInt(),
-                          child: Container(color: const Color(0xFF0284C7)),
-                        ),
-                      if (staffRatio > 0)
-                        Expanded(
-                          flex: (staffRatio * 100).toInt(),
-                          child: Container(color: const Color(0xFF4F46E5)),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // Legend
-              Wrap(
-                spacing: 16,
-                runSpacing: 10,
-                children: [
-                  _buildLegendItem(
-                    color: const Color(0xFF16A34A),
-                    label: isBangla ? 'কৃষক' : 'Farmers',
-                    count: isBangla ? BanglaTextRenderer.toBanglaNumber(totalFarmers) : '$totalFarmers',
-                    pct: '${(farmerRatio * 100).toStringAsFixed(0)}%',
-                  ),
-                  _buildLegendItem(
-                    color: const Color(0xFF0284C7),
-                    label: isBangla ? 'ক্রেতা' : 'Buyers',
-                    count: isBangla ? BanglaTextRenderer.toBanglaNumber(totalBuyers) : '$totalBuyers',
-                    pct: '${(buyerRatio * 100).toStringAsFixed(0)}%',
-                  ),
-                  _buildLegendItem(
-                    color: const Color(0xFF4F46E5),
-                    label: isBangla ? 'স্টাফ / অ্যাডমিন' : 'Staff / Root',
-                    count: isBangla ? BanglaTextRenderer.toBanglaNumber(totalStaff) : '$totalStaff',
-                    pct: '${(staffRatio * 100).toStringAsFixed(0)}%',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-
-        final escrowFinancialCard = Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.grey.shade200),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.account_balance_rounded, size: 20, color: Color(0xFF2563EB)),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        isBangla ? 'এসক্রো ও আর্থিক নিরাপত্তা' : 'Escrow Vault & Liquidity',
-                        style: GoogleFonts.outfit(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'SECURE',
-                      style: GoogleFonts.outfit(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFF2E7D32),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildFinancialMetricBox(
-                      title: isBangla ? 'এসক্রো রিজার্ভ' : 'Escrow Float',
-                      amount: isBangla
-                          ? BanglaTextRenderer.formatTaka(data?.activeEscrow ?? 0.0)
-                          : '৳${(data?.activeEscrow ?? 0.0).toStringAsFixed(2)}',
-                      status: isBangla ? 'সুরক্ষিত লক করা তহবিল' : 'Locked buyer funds',
-                      icon: Icons.lock_rounded,
-                      color: const Color(0xFF2563EB),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildFinancialMetricBox(
-                      title: isBangla ? 'প্ল্যাটফর্ম রাজস্ব' : 'Gross Revenue',
-                      amount: isBangla
-                          ? BanglaTextRenderer.formatTaka(data?.totalRevenue ?? 0.0)
-                          : '৳${(data?.totalRevenue ?? 0.0).toStringAsFixed(2)}',
-                      status: isBangla ? 'কমিশন অর্জিত' : 'Commission earned',
-                      icon: Icons.trending_up_rounded,
-                      color: const Color(0xFF16A34A),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-
-        if (isDesktop) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 5, child: userDistributionCard),
-              const SizedBox(width: 16),
-              Expanded(flex: 5, child: escrowFinancialCard),
-            ],
-          );
-        } else {
-          return Column(
-            children: [
-              userDistributionCard,
-              const SizedBox(height: 16),
-              escrowFinancialCard,
-            ],
-          );
-        }
-      },
-    );
-  }
-
-  Widget _buildLegendItem({
-    required Color color,
-    required String label,
-    required String count,
-    required String pct,
-  }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(
-          '$label: ',
-          style: GoogleFonts.outfit(fontSize: 12, color: Colors.grey.shade600),
-        ),
-        Text(
-          '$count ($pct)',
-          style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFinancialMetricBox({
-    required String title,
-    required String amount,
-    required String status,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F9FA),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade600),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 14),
           Text(
-            amount,
-            style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFF0F172A)),
+            config.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.outfit(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            config.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.outfit(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: _inkDark,
+              letterSpacing: -0.5,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
-            status,
+            config.subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.outfit(fontSize: 11, color: Colors.grey.shade500),
+            style: GoogleFonts.outfit(
+              fontSize: 11.5,
+              color: Colors.grey.shade500,
+            ),
           ),
         ],
       ),
     );
-  }
 
-  // ─── Operational System Health ──────────────────────────────────────────────
-
-  Widget _buildSystemHealthSection(
-    AdminDashboardProvider provider,
-    bool isBangla,
-  ) {
-    final isConnected = provider.hasData && provider.errorMessage == null;
-    final statusLabel = provider.isLoading
-        ? (isBangla ? 'সিঙ্ক হচ্ছে...' : 'Syncing...')
-        : isConnected
-            ? (isBangla ? 'সার্ভার সংযুক্ত' : 'Server Connected')
-            : (isBangla ? 'সংযোগ সমস্যা' : 'Attention Needed');
-    final statusColor = provider.errorMessage != null
-        ? const Color(0xFFD97706)
-        : const Color(0xFF16A34A);
-
-    final healthItems = [
-      {
-        'title': isBangla ? 'ব্যাকএন্ড এপিআই গেটওয়ে' : 'Backend REST API',
-        'status': statusLabel,
-        'color': statusColor,
-        'icon': Icons.dns_rounded,
-      },
-      {
-        'title': isBangla ? 'সর্বশেষ সার্ভার সিঙ্ক' : 'Last Server Sync',
-        'status': provider.lastUpdated != null
-            ? DateFormat('hh:mm:ss a').format(provider.lastUpdated!)
-            : (isBangla ? 'এখনও সিঙ্ক হয়নি' : 'Not synced yet'),
-        'color': const Color(0xFF2563EB),
-        'icon': Icons.sync_rounded,
-      },
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF16A34A).withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.health_and_safety_rounded, size: 20, color: Color(0xFF16A34A)),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    isBangla ? 'সিস্টেম ও সার্ভার অপারেশনাল স্বাস্থ্য' : 'Infrastructure & Service Health',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: statusColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 720;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: healthItems.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: isWide ? 2 : 1,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 14,
-                  mainAxisExtent: 72,
-                ),
-                itemBuilder: (context, index) {
-                  final item = healthItems[index];
-                  final color = item['color'] as Color;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8F9FA),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: color.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(item['icon'] as IconData, size: 18, color: color),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                item['title'] as String,
-                                style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 13),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item['status'] as String,
-                                style: GoogleFonts.outfit(color: Colors.grey.shade600, fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: color,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        ],
+    if (config.onTap == null) return card;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: config.onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: card,
       ),
     );
   }
 
-  // ─── Server Summary Section ────────────────────────────────────────────────
+  // ─── Treasury & Wallet Intelligence Section ─────────────────────────────────
 
-  Widget _buildRecentActivitySection(AdminDashboardModel? data, bool isBangla) {
-    final summaryItems = data == null
-        ? <Map<String, dynamic>>[]
-        : [
-            {
-              'title': isBangla ? 'নিবন্ধিত ব্যবহারকারী' : 'Registered Platform Accounts',
-              'subtitle': isBangla
-                  ? '${data.totalFarmers} জন কৃষক • ${data.totalBuyers} জন ক্রেতা'
-                  : '${data.totalFarmers} farmers • ${data.totalBuyers} buyers',
-              'trailing': '${data.totalUsers}',
-              'icon': Icons.people_outline_rounded,
-              'color': const Color(0xFF16A34A),
-            },
-            {
-              'title': isBangla ? 'সক্রিয় পণ্য ও অর্ডার' : 'Active Listings & Orders',
-              'subtitle': isBangla
-                  ? '${data.activeProducts}টি সক্রিয় পণ্য • ${data.activeOrders}টি সক্রিয় অর্ডার'
-                  : '${data.activeProducts} active products • ${data.activeOrders} active orders',
-              'trailing': '${data.activeProducts + data.activeOrders}',
-              'icon': Icons.inventory_2_outlined,
-              'color': const Color(0xFFD97706),
-            },
-            {
-              'title': isBangla ? 'বকেয়া কেওয়াইসি যাচাই' : 'Pending KYC Reviews',
-              'subtitle': isBangla
-                  ? 'যাচাইয়ের অপেক্ষায় থাকা অ্যাকাউন্ট'
-                  : 'Accounts awaiting verification on server',
-              'trailing': '${data.pendingKyc}',
-              'icon': Icons.verified_user_outlined,
-              'color': const Color(0xFF2563EB),
-            },
-          ];
+  Widget _buildWalletIntelligenceSection({
+    required AdminDashboardModel? data,
+    required AdminWalletProvider walletProvider,
+    required double adminWalletBalance,
+    required bool isBangla,
+  }) {
+    final summary = walletProvider.walletsSummary;
+    final availableFloat = summary.totalAvailableBalance;
+    final lockedEscrow = (data?.activeEscrow ?? 0.0) > 0
+        ? data!.activeEscrow
+        : summary.totalLockedBalance;
+    final totalRevenue = data?.totalRevenue ?? 0.0;
+    final totalUserFloat = summary.totalBalance > 0
+        ? summary.totalBalance
+        : (availableFloat + lockedEscrow);
+    final recentRequests = walletProvider.requests.take(4).toList();
+    final pendingCount = walletProvider.pendingRequestsCount;
+
+    final liquiditySum = availableFloat + lockedEscrow + totalRevenue;
+    final double availablePct = liquiditySum > 0
+        ? (availableFloat / liquiditySum)
+        : 0.4;
+    final double escrowPct = liquiditySum > 0
+        ? (lockedEscrow / liquiditySum)
+        : 0.35;
+    final double revenuePct = liquiditySum > 0
+        ? (totalRevenue / liquiditySum)
+        : 0.25;
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -1028,119 +821,952 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          // Section Header
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF4F46E5).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.summarize_outlined, size: 20, color: Color(0xFF4F46E5)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D9488).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_wallet_rounded,
+                      size: 20,
+                      color: Color(0xFF0D9488),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isBangla
+                            ? 'ওয়ালেট ট্রেজারি ও লিকুইডিটি'
+                            : 'Wallet Treasury & Liquidity',
+                        style: GoogleFonts.outfit(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: _inkDark,
+                        ),
+                      ),
+                      Text(
+                        isBangla
+                            ? '${_formatCount(walletProvider.walletsTotal, true)}টি ওয়ালেট • ${_formatCount(summary.activeCount, true)} সক্রিয় • ${_formatCount(summary.frozenCount, true)} ফ্রোজেন'
+                            : '${walletProvider.walletsTotal} wallets • ${summary.activeCount} active • ${summary.frozenCount} frozen',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (pendingCount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFFCD34D)),
+                      ),
+                      child: Text(
+                        isBangla
+                            ? '${_formatCount(pendingCount, true)}টি অপেক্ষমান অনুরোধ'
+                            : '$pendingCount Pending Requests',
+                        style: GoogleFonts.outfit(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => _navigateToTab(
+                      5,
+                      fallbackScreen: const AdminWalletScreen(),
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                    label: Text(
+                      isBangla ? 'সব ওয়ালেট পরিচালনা' : 'Manage Wallets',
+                      style: GoogleFonts.outfit(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _brandGreen,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      backgroundColor: const Color(0xFFE8F5E9),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          if (walletProvider.walletsError != null) ...[
+            const SizedBox(height: 14),
+            _buildCompactNotice(
+              walletProvider.walletsError!,
+              isBangla: isBangla,
+            ),
+          ],
+
+          const SizedBox(height: 18),
+
+          // 4 Treasury Snapshot Boxes
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final cols = w >= 880
+                  ? 4
+                  : w >= 480
+                      ? 2
+                      : 1;
+              const gap = 12.0;
+              final boxWidth = (w - (cols - 1) * gap) / cols;
+
+              final walletBoxes = [
+                _buildFinancialMetricBox(
+                  title: isBangla ? 'অ্যাডমিন ওয়ালেট' : 'Admin Wallet',
+                  amount: _formatAmount(adminWalletBalance, isBangla),
+                  status: isBangla ? 'নিজস্ব প্ল্যাটফর্ম ব্যালেন্স' : 'Operator account balance',
+                  icon: Icons.payments_rounded,
+                  color: const Color(0xFFD97706),
+                ),
+                _buildFinancialMetricBox(
+                  title: isBangla ? 'উপলব্ধ ইউজার ফ্লোট' : 'Available User Float',
+                  amount: _formatAmount(availableFloat, isBangla),
+                  status: isBangla ? 'উত্তোলনযোগ্য ব্যালেন্স' : 'Withdrawable user funds',
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: const Color(0xFF16A34A),
+                ),
+                _buildFinancialMetricBox(
+                  title: isBangla ? 'এসক্রো রিজার্ভ' : 'Escrow Reserve',
+                  amount: _formatAmount(lockedEscrow, isBangla),
+                  status: isBangla ? 'সুরক্ষিত লক করা তহবিল' : 'Locked in active trades',
+                  icon: Icons.lock_rounded,
+                  color: const Color(0xFF2563EB),
+                ),
+                _buildFinancialMetricBox(
+                  title: isBangla ? 'মোট ওয়ালেট লিকুইডিটি' : 'Combined Wallet Pool',
+                  amount: _formatAmount(totalUserFloat, isBangla),
+                  status: isBangla
+                      ? 'সকল ব্যবহারকারীর মোট তহবিল'
+                      : 'Available + locked balances',
+                  icon: Icons.savings_rounded,
+                  color: const Color(0xFF0D9488),
+                ),
+              ];
+
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: walletBoxes
+                    .map((box) => SizedBox(width: boxWidth, child: box))
+                    .toList(),
+              );
+            },
+          ),
+
+          const SizedBox(height: 18),
+
+          // Liquidity Distribution Bar
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _bgSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isBangla
+                          ? 'প্ল্যাটফর্ম তহবিল বণ্টন'
+                          : 'Platform Capital Allocation',
+                      style: GoogleFonts.outfit(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: _inkDark,
+                      ),
+                    ),
+                    Text(
+                      _formatAmount(liquiditySum, isBangla),
+                      style: GoogleFonts.outfit(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    height: 10,
+                    child: Row(
+                      children: [
+                        if (availablePct > 0)
+                          Expanded(
+                            flex: (availablePct * 100).round().clamp(1, 100),
+                            child: Container(color: const Color(0xFF16A34A)),
+                          ),
+                        if (escrowPct > 0)
+                          Expanded(
+                            flex: (escrowPct * 100).round().clamp(1, 100),
+                            child: Container(color: const Color(0xFF2563EB)),
+                          ),
+                        if (revenuePct > 0)
+                          Expanded(
+                            flex: (revenuePct * 100).round().clamp(1, 100),
+                            child: Container(color: const Color(0xFF9333EA)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 18,
+                  runSpacing: 8,
+                  children: [
+                    _buildLegendItem(
+                      color: const Color(0xFF16A34A),
+                      label: isBangla ? 'উপলব্ধ ফ্লোট' : 'Available Float',
+                      count: _formatAmount(availableFloat, isBangla),
+                      pct: '${(availablePct * 100).toStringAsFixed(0)}%',
+                    ),
+                    _buildLegendItem(
+                      color: const Color(0xFF2563EB),
+                      label: isBangla ? 'এসক্রো রিজার্ভ' : 'Escrow Reserve',
+                      count: _formatAmount(lockedEscrow, isBangla),
+                      pct: '${(escrowPct * 100).toStringAsFixed(0)}%',
+                    ),
+                    _buildLegendItem(
+                      color: const Color(0xFF9333EA),
+                      label: isBangla ? 'মোট রাজস্ব' : 'Gross Revenue',
+                      count: _formatAmount(totalRevenue, isBangla),
+                      pct: '${(revenuePct * 100).toStringAsFixed(0)}%',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Recent Deposit & Withdrawal Requests Preview
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
               Text(
-                isBangla ? 'সার্ভার সারাংশ' : 'Server Platform Summary',
+                isBangla
+                    ? 'সাম্প্রতিক জমা ও উত্তোলন অনুরোধ'
+                    : 'Recent Wallet Requests',
                 style: GoogleFonts.outfit(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: const Color(0xFF0F172A),
+                  color: _inkDark,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _navigateToTab(
+                  5,
+                  fallbackScreen: const AdminWalletScreen(),
+                ),
+                child: Text(
+                  isBangla ? 'সব দেখুন →' : 'View all →',
+                  style: GoogleFonts.outfit(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _brandGreen,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          if (summaryItems.isEmpty)
-            Text(
-              isBangla
-                  ? 'সার্ভার থেকে ড্যাশবোর্ড ডেটা এখনও লোড হয়নি।'
-                  : 'No dashboard metrics loaded from server yet.',
-              style: GoogleFonts.outfit(fontSize: 13, color: Colors.grey.shade600),
+          const SizedBox(height: 6),
+
+          if (walletProvider.isLoadingRequests && recentRequests.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: LinearProgressIndicator(
+                minHeight: 2.5,
+                color: _brandGreen,
+              ),
+            )
+          else if (recentRequests.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _bgSurface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Text(
+                walletProvider.requestsError != null
+                    ? (isBangla
+                          ? 'ওয়ালেট অনুরোধ লোড করা যায়নি।'
+                          : 'Unable to load recent wallet requests right now.')
+                    : (isBangla
+                          ? 'সাম্প্রতিক কোনো জমা বা উত্তোলন অনুরোধ নেই।'
+                          : 'No recent deposit or withdrawal requests found.'),
+                style: GoogleFonts.outfit(
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                ),
+              ),
             )
           else
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: summaryItems.length,
-              separatorBuilder: (_, __) => Divider(height: 1, indent: 52, color: Colors.grey.shade100),
-              itemBuilder: (context, index) {
-                final a = summaryItems[index];
-                final color = a['color'] as Color;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(a['icon'] as IconData, size: 18, color: color),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    a['title'] as String,
-                                    style: GoogleFonts.outfit(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
-                                      color: const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  a['trailing'] as String,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: color,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              a['subtitle'] as String,
-                              style: GoogleFonts.outfit(fontSize: 12, color: Colors.grey.shade600),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+              itemCount: recentRequests.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) => _buildRecentRequestRow(
+                recentRequests[index],
+                isBangla: isBangla,
+              ),
             ),
         ],
       ),
     );
   }
 
-  // ─── Loading Skeleton ───────────────────────────────────────────────────────
+  Widget _buildRecentRequestRow(
+    AdminWalletRequestModel req, {
+    required bool isBangla,
+  }) {
+    final typeColor = req.isDeposit
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFD97706);
+    final statusColor = req.isApproved
+        ? _brandGreen
+        : req.isRejected
+            ? Colors.red.shade700
+            : const Color(0xFFD97706);
+    final dateStr = req.createdAt != null
+        ? DateFormat('dd MMM, hh:mm a').format(req.createdAt!)
+        : '';
+
+    return InkWell(
+      onTap: () => _navigateToTab(
+        5,
+        fallbackScreen: const AdminWalletScreen(),
+      ),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: _bgSurface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade200),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: typeColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                req.isDeposit
+                    ? Icons.south_west_rounded
+                    : Icons.north_east_rounded,
+                size: 18,
+                color: typeColor,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${req.userName} • ${req.type.toUpperCase()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                      color: _inkDark,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      req.paymentMethod,
+                      if (req.accountNumber != null) req.accountNumber!,
+                      if (dateStr.isNotEmpty) dateStr,
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      fontSize: 11.5,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  _formatAmount(req.amount, isBangla),
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14.5,
+                    color: _inkDark,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    req.status.toUpperCase(),
+                    style: GoogleFonts.outfit(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: statusColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── Demographics & Operational Health Section ──────────────────────────────
+
+  Widget _buildDemographicsAndHealthSection({
+    required AdminDashboardModel? data,
+    required AdminDashboardProvider dashboardProvider,
+    required AdminWalletProvider walletProvider,
+    required bool isBangla,
+  }) {
+    final totalUsers = data?.totalUsers ?? 0;
+    final totalFarmers = data?.totalFarmers ?? 0;
+    final totalBuyers = data?.totalBuyers ?? 0;
+    final totalStaff = (totalUsers - (totalFarmers + totalBuyers)).clamp(
+      0,
+      999999,
+    );
+
+    final double farmerRatio = totalUsers > 0 ? (totalFarmers / totalUsers) : 0.5;
+    final double buyerRatio = totalUsers > 0 ? (totalBuyers / totalUsers) : 0.4;
+    final double staffRatio = totalUsers > 0 ? (totalStaff / totalUsers) : 0.1;
+
+    final userDistributionCard = Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: _brandGreen.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.pie_chart_rounded,
+                        size: 20,
+                        color: _brandGreen,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isBangla
+                            ? 'ব্যবহারকারী অনুপাত'
+                            : 'User Base Demographics',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: _inkDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                isBangla
+                    ? 'মোট: ${_formatCount(totalUsers, true)}'
+                    : 'Total: ${_formatCount(totalUsers, false)}',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              height: 12,
+              child: Row(
+                children: [
+                  if (farmerRatio > 0)
+                    Expanded(
+                      flex: (farmerRatio * 100).round().clamp(1, 100),
+                      child: Container(color: const Color(0xFF16A34A)),
+                    ),
+                  if (buyerRatio > 0)
+                    Expanded(
+                      flex: (buyerRatio * 100).round().clamp(1, 100),
+                      child: Container(color: const Color(0xFF0284C7)),
+                    ),
+                  if (staffRatio > 0)
+                    Expanded(
+                      flex: (staffRatio * 100).round().clamp(1, 100),
+                      child: Container(color: const Color(0xFF4F46E5)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 16,
+            runSpacing: 10,
+            children: [
+              _buildLegendItem(
+                color: const Color(0xFF16A34A),
+                label: isBangla ? 'কৃষক' : 'Farmers',
+                count: _formatCount(totalFarmers, isBangla),
+                pct: '${(farmerRatio * 100).toStringAsFixed(0)}%',
+              ),
+              _buildLegendItem(
+                color: const Color(0xFF0284C7),
+                label: isBangla ? 'ক্রেতা' : 'Buyers',
+                count: _formatCount(totalBuyers, isBangla),
+                pct: '${(buyerRatio * 100).toStringAsFixed(0)}%',
+              ),
+              _buildLegendItem(
+                color: const Color(0xFF4F46E5),
+                label: isBangla ? 'স্টাফ / অ্যাডমিন' : 'Staff / Admin',
+                count: _formatCount(totalStaff, isBangla),
+                pct: '${(staffRatio * 100).toStringAsFixed(0)}%',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final isApiHealthy =
+        dashboardProvider.hasData && dashboardProvider.errorMessage == null;
+    final isWalletHealthy = walletProvider.walletsError == null;
+    final lastSyncText = dashboardProvider.lastUpdated != null
+        ? DateFormat('hh:mm:ss a').format(dashboardProvider.lastUpdated!)
+        : (isBangla ? 'সিঙ্ক হয়নি' : 'Not synced yet');
+
+    final operationalHealthCard = Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF16A34A).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.health_and_safety_rounded,
+                        size: 20,
+                        color: Color(0xFF16A34A),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isBangla ? 'সিস্টেম স্বাস্থ্য' : 'System & Service Health',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: _inkDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isApiHealthy
+                      ? const Color(0xFFDCFCE7)
+                      : const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  isApiHealthy
+                      ? (isBangla ? 'সচল' : 'Operational')
+                      : (isBangla ? 'সতর্কতা' : 'Degraded'),
+                  style: GoogleFonts.outfit(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: isApiHealthy
+                        ? const Color(0xFF15803D)
+                        : const Color(0xFFB45309),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildHealthTile(
+            icon: Icons.dns_rounded,
+            title: isBangla ? 'ব্যাকএন্ড এপিআই' : 'Backend REST Gateway',
+            subtitle: isApiHealthy
+                ? (isBangla ? 'সংযুক্ত ও সচল' : 'Connected & responding')
+                : (isBangla ? 'পুনঃসংযোগ প্রয়োজন' : 'Attention needed'),
+            color: isApiHealthy
+                ? const Color(0xFF16A34A)
+                : const Color(0xFFD97706),
+          ),
+          const SizedBox(height: 10),
+          _buildHealthTile(
+            icon: Icons.account_balance_wallet_outlined,
+            title: isBangla ? 'ওয়ালেট ট্রেজারি সিঙ্ক' : 'Wallet Treasury Feed',
+            subtitle: isWalletHealthy
+                ? (isBangla
+                      ? 'সিঙ্ক সম্পন্ন • $lastSyncText'
+                      : 'Synced • $lastSyncText')
+                : (isBangla ? 'ওয়ালেট ডেটা ত্রুটি' : 'Feed warning'),
+            color: isWalletHealthy
+                ? const Color(0xFF2563EB)
+                : const Color(0xFFD97706),
+          ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 820) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: userDistributionCard),
+              const SizedBox(width: 16),
+              Expanded(child: operationalHealthCard),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            userDistributionCard,
+            const SizedBox(height: 16),
+            operationalHealthCard,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildHealthTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: _bgSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: _inkDark,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.outfit(
+                    color: Colors.grey.shade600,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendItem({
+    required Color color,
+    required String label,
+    required String count,
+    required String pct,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: GoogleFonts.outfit(fontSize: 12, color: Colors.grey.shade600),
+        ),
+        Text(
+          '$count ($pct)',
+          style: GoogleFonts.outfit(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: _inkDark,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFinancialMetricBox({
+    required String title,
+    required String amount,
+    required String status,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _bgSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            amount,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.outfit(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: _inkDark,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            status,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.outfit(
+              fontSize: 11,
+              color: Colors.grey.shade500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactNotice(String message, {required bool isBangla}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.amber.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: 18,
+            color: Colors.amber.shade900,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: GoogleFonts.outfit(
+                fontSize: 12,
+                color: Colors.amber.shade900,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _loadDashboardData(isRefresh: true),
+            child: Text(
+              isBangla ? 'রিট্রাই' : 'Retry',
+              style: GoogleFonts.outfit(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: Colors.amber.shade900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Responsive Loading Skeleton ────────────────────────────────────────────
 
   Widget _buildLoadingSkeleton() {
-    return Column(
-      children: [
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 8,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 1.6,
-          ),
-          itemBuilder: (context, index) {
-            return Container(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = width >= 1040
+            ? 4
+            : width >= 560
+                ? 2
+                : 1;
+        const spacing = 14.0;
+        final itemWidth = (width - (columns - 1) * spacing) / columns;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: List.generate(
+            8,
+            (_) => Container(
+              width: itemWidth,
+              height: 132,
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -1162,17 +1788,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(width: 80, height: 12, color: Colors.grey.shade100),
+                      Container(
+                        width: 90,
+                        height: 12,
+                        color: Colors.grey.shade100,
+                      ),
                       const SizedBox(height: 6),
-                      Container(width: 50, height: 22, color: Colors.grey.shade200),
+                      Container(
+                        width: 60,
+                        height: 22,
+                        color: Colors.grey.shade200,
+                      ),
                     ],
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1185,6 +1819,7 @@ class _MetricConfig {
   final IconData icon;
   final Color color;
   final Color bgColor;
+  final VoidCallback? onTap;
 
   const _MetricConfig({
     required this.title,
@@ -1194,5 +1829,6 @@ class _MetricConfig {
     required this.icon,
     required this.color,
     required this.bgColor,
+    this.onTap,
   });
 }

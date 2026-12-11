@@ -28,8 +28,14 @@ class _AdminShellState extends State<AdminShell> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  final List<Widget> _screens = [
-    const AdminDashboardScreen(),
+  late final List<Widget> _screens = [
+    AdminDashboardScreen(
+      onNavigateToTab: (index) {
+        if (index >= 0 && index < _destinations.length) {
+          setState(() => _selectedIndex = index);
+        }
+      },
+    ),
     const UserManagementScreen(),
     const AdminOrdersScreen(),
     const AdminProductsScreen(),
