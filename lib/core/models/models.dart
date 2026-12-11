@@ -493,6 +493,7 @@ class Negotiation {
   final double? offerPrice;
   final double? initialAmount;
   final double? counterPrice;
+  final double? quantity;
   final String? productName;
   final String? productImageUrl;
   final String? farmerName;
@@ -517,6 +518,7 @@ class Negotiation {
     this.offerPrice,
     this.initialAmount,
     this.counterPrice,
+    this.quantity,
     this.productName,
     this.productImageUrl,
     this.farmerName,
@@ -542,6 +544,7 @@ class Negotiation {
     double? offerPrice,
     double? initialAmount,
     double? counterPrice,
+    double? quantity,
     String? productName,
     String? productImageUrl,
     String? farmerName,
@@ -566,6 +569,7 @@ class Negotiation {
       offerPrice: offerPrice ?? this.offerPrice,
       initialAmount: initialAmount ?? this.initialAmount,
       counterPrice: counterPrice ?? this.counterPrice,
+      quantity: quantity ?? this.quantity,
       productName: productName ?? this.productName,
       productImageUrl: productImageUrl ?? this.productImageUrl,
       farmerName: farmerName ?? this.farmerName,
@@ -726,6 +730,7 @@ class Negotiation {
       offerPrice: parsedOffer,
       initialAmount: parsedInitial,
       counterPrice: parsedCounter,
+      quantity: parseDouble(json['quantity']) ?? latestOffer?.quantity,
       productName: productName,
       productImageUrl: productImageUrl,
       farmerName: farmerName,
@@ -758,6 +763,7 @@ class Negotiation {
         if (offerPrice != null) 'offerPrice': offerPrice,
         if (initialAmount != null) 'initialAmount': initialAmount,
         if (counterPrice != null) 'counterPrice': counterPrice,
+        if (quantity != null) 'quantity': quantity,
         if (message != null) 'message': message,
         if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
       };
@@ -771,6 +777,7 @@ class NegotiationOffer {
   final String? senderAvatar;
   final String? senderRole;
   final double amount;
+  final double? quantity;
   final String? note;
   final DateTime createdAt;
 
@@ -782,6 +789,7 @@ class NegotiationOffer {
     this.senderAvatar,
     this.senderRole,
     required this.amount,
+    this.quantity,
     this.note,
     required this.createdAt,
   });
@@ -829,6 +837,7 @@ class NegotiationOffer {
       amount: parseDouble(
         json['amount'] ?? json['offerAmount'] ?? json['price'],
       ),
+      quantity: json['quantity'] != null ? parseDouble(json['quantity']) : null,
       note: json['note']?.toString() ?? json['message']?.toString(),
       createdAt: DateTime.tryParse(
             (json['createdAt'] ?? json['created_at'] ?? '').toString(),

@@ -1790,6 +1790,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ? initialVal.toStringAsFixed(0)
           : initialVal.toStringAsFixed(2),
     );
+    final initialQty = negotiation.quantity ??
+        negotiation.latestOffer?.quantity ??
+        (product.quantity > 0 ? product.quantity : null);
+    final quantityController = TextEditingController(
+      text: (initialQty != null && initialQty > 0)
+          ? (initialQty % 1 == 0
+              ? initialQty.toStringAsFixed(0)
+              : initialQty.toStringAsFixed(2))
+          : '',
+    );
     final noteController = TextEditingController();
     bool submitting = false;
     String? localError;
@@ -1853,6 +1863,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               ),
               const SizedBox(height: 12),
               TextField(
+                controller: quantityController,
+                enabled: !submitting,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  suffixText: product.unit,
+                  labelText: 'Quantity (Optional)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
                 controller: noteController,
                 enabled: !submitting,
                 maxLines: 3,
@@ -1881,6 +1905,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             );
                             return;
                           }
+                          final qtyText = quantityController.text.trim();
+                          double? parsedQty;
+                          if (qtyText.isNotEmpty) {
+                            parsedQty = double.tryParse(qtyText);
+                            if (parsedQty == null || parsedQty <= 0) {
+                              setSheetState(
+                                () => localError =
+                                    'Please enter a valid quantity.',
+                              );
+                              return;
+                            }
+                          }
                           setSheetState(() {
                             submitting = true;
                             localError = null;
@@ -1891,6 +1927,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             await negProv.submitOffer(
                               negotiationId: negotiation.id,
                               amount: parsed,
+                              quantity: parsedQty,
                               note: noteController.text.trim(),
                               token: token,
                             );

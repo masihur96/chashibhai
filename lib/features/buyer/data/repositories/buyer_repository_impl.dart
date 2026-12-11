@@ -257,12 +257,14 @@ class BuyerRepositoryImpl implements BuyerRepository {
   Future<Negotiation> submitNegotiationOffer({
     required String negotiationId,
     required double amount,
+    double? quantity,
     String? note,
     String? token,
   }) async {
     return await remoteDataSource.submitNegotiationOffer(
       negotiationId: negotiationId,
       amount: amount,
+      quantity: quantity,
       note: note,
       token: token,
     );

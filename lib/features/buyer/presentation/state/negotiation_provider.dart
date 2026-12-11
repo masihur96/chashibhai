@@ -212,6 +212,7 @@ class NegotiationProvider extends ChangeNotifier {
   Future<Negotiation> submitOffer({
     required String negotiationId,
     required double amount,
+    double? quantity,
     String? note,
     String? token,
   }) async {
@@ -223,6 +224,7 @@ class NegotiationProvider extends ChangeNotifier {
       final updated = await _buyerRepository.submitNegotiationOffer(
         negotiationId: negotiationId,
         amount: amount,
+        quantity: quantity,
         note: note,
         token: token,
       );
@@ -231,6 +233,9 @@ class NegotiationProvider extends ChangeNotifier {
       Negotiation merged = _mergeWithExisting(updated, base: base);
       if (merged.counterPrice == null && updated.counterPrice == null) {
         merged = merged.copyWith(counterPrice: amount);
+      }
+      if (quantity != null && updated.quantity == null) {
+        merged = merged.copyWith(quantity: quantity);
       }
       if (note != null && note.trim().isNotEmpty && updated.message == null) {
         merged = merged.copyWith(message: note.trim());
@@ -360,6 +365,7 @@ class NegotiationProvider extends ChangeNotifier {
       offerPrice: incoming.offerPrice ?? existing.offerPrice,
       initialAmount: incoming.initialAmount ?? existing.initialAmount,
       counterPrice: incoming.counterPrice ?? existing.counterPrice,
+      quantity: incoming.quantity ?? existing.quantity,
       productName: incoming.productName ?? existing.productName,
       productImageUrl: incoming.productImageUrl ?? existing.productImageUrl,
       farmerName: incoming.farmerName ?? existing.farmerName,

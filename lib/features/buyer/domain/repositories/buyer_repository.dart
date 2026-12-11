@@ -120,6 +120,7 @@ abstract class BuyerRepository {
   Future<Negotiation> submitNegotiationOffer({
     required String negotiationId,
     required double amount,
+    double? quantity,
     String? note,
     String? token,
   });

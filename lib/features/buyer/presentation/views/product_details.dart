@@ -1421,12 +1421,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         neg.counterPrice ??
         neg.offerPrice ??
         neg.initialAmount;
+    final displayQuantity = effectiveLatestOffer?.quantity ?? neg.quantity;
     final partyName = (neg.buyerName != null && neg.buyerName!.isNotEmpty)
         ? neg.buyerName!
         : _formatBuyerLabel(neg.buyerId);
     final note = effectiveLatestOffer?.note ?? neg.message;
     final timestamp = neg.updatedAt ?? neg.createdAt;
     final offersCount = neg.offers.isNotEmpty ? neg.offers.length : 1;
+    final canCounter = neg.status == NegotiationStatus.pending ||
+        neg.status == NegotiationStatus.countered;
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -1541,6 +1544,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       color: const Color(0xFF2E7D32),
                     ),
                   ),
+                if (displayQuantity != null && displayQuantity > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${_formatQuantity(displayQuantity)} ${_product.unit}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF2E7D32),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1558,15 +1582,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       color: Colors.grey.shade700,
                       fontWeight: FontWeight.w500,
                     ),
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  'View Details →',
-                  style: GoogleFonts.outfit(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF1565C0),
                   ),
                 ),
               ],
@@ -1591,6 +1606,42 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 ),
               ),
             ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (canCounter)
+                  OutlinedButton.icon(
+                    onPressed: () => _showCounterOfferSheet(context, neg),
+                    icon: const Icon(Icons.reply_rounded, size: 15),
+                    label: const Text('Counter Offer'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF1565C0),
+                      side: BorderSide(
+                        color: const Color(0xFF1565C0).withValues(alpha: 0.4),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                Text(
+                  'View Details →',
+                  style: GoogleFonts.outfit(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF1565C0),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1937,6 +1988,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
+  String _formatQuantity(double qty) {
+    return qty % 1 == 0 ? qty.toStringAsFixed(0) : qty.toStringAsFixed(2);
+  }
+
   Future<void> _showNegotiationSheet(BuildContext context) async {
     final ok = await AuthGuard.ensureAuthenticated(
       context,
@@ -1948,16 +2003,157 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     final product = _product;
     final defaultPrice = product.minimumPrice > 0
-        ? (product.minimumPrice % 1 == 0
-            ? product.minimumPrice.toStringAsFixed(0)
-            : product.minimumPrice.toStringAsFixed(2))
+        ? _formatQuantity(product.minimumPrice)
         : '';
-    final amountController = TextEditingController(text: defaultPrice);
+    final defaultQty = product.quantity > 0
+        ? _formatQuantity(product.quantity)
+        : '';
+
+    await _showOfferModalSheet(
+      context: context,
+      title: 'Direct Negotiation',
+      subtitle:
+          '${product.productName} • Farmer asking: ৳${product.minimumPrice.toStringAsFixed(0)} / ${product.unit}',
+      amountLabel: 'Your Offer (per ${product.unit})',
+      initialAmountText: defaultPrice,
+      initialQuantityText: defaultQty,
+      noteHint:
+          'e.g., Interested in buying in bulk for ${defaultPrice.isNotEmpty ? defaultPrice : '42'} taka/${product.unit.toLowerCase()}.',
+      submitLabel: 'Send Offer',
+      requireQuantity: product.quantity > 0,
+      onSubmit: (parsedAmount, parsedQuantity, note) async {
+        final authProvider = context.read<AuthProvider>();
+        final negotiationProvider = context.read<NegotiationProvider>();
+        final token = await _resolveToken();
+
+        final request = CreateNegotiationRequestModel(
+          productId: product.id,
+          farmerId: product.farmerId,
+          buyerId: authProvider.currentUser?.id,
+          amount: parsedAmount,
+          quantity: parsedQuantity,
+          note: note,
+        );
+
+        final created = await negotiationProvider.createNegotiation(
+          request: request,
+          token: token,
+        );
+
+        _fetchNegotiations();
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Negotiation started at ৳${parsedAmount.toStringAsFixed(parsedAmount % 1 == 0 ? 0 : 2)}!',
+            ),
+            backgroundColor: Colors.green.shade800,
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => NegotiationDetailsScreen(
+                      negotiationId: created.id,
+                      initialNegotiation: created,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showCounterOfferSheet(
+    BuildContext context,
+    Negotiation neg,
+  ) async {
+    final ok = await AuthGuard.ensureAuthenticated(
+      context,
+      requiredRole: UserRole.buyer,
+      actionName: 'submit a counter offer',
+    );
+    if (!ok || !context.mounted) return;
+
+    final product = _product;
+    final latestOffer =
+        neg.latestOffer ?? (neg.offers.isNotEmpty ? neg.offers.last : null);
+    final seedAmount = latestOffer?.amount ??
+        neg.counterPrice ??
+        neg.offerPrice ??
+        neg.initialAmount ??
+        product.minimumPrice;
+    final seedQty = latestOffer?.quantity ??
+        neg.quantity ??
+        (product.quantity > 0 ? product.quantity : null);
+
+    await _showOfferModalSheet(
+      context: context,
+      title: 'Submit Counter Offer',
+      subtitle:
+          '${product.productName} • Current offer: ৳${seedAmount.toStringAsFixed(seedAmount % 1 == 0 ? 0 : 2)} / ${product.unit}',
+      amountLabel: 'Counter Offer (per ${product.unit})',
+      initialAmountText: seedAmount > 0 ? _formatQuantity(seedAmount) : '',
+      initialQuantityText:
+          (seedQty != null && seedQty > 0) ? _formatQuantity(seedQty) : '',
+      noteHint: 'e.g., Best price I can do is 44.50 BDT.',
+      submitLabel: 'Submit Offer',
+      requireQuantity: false,
+      onSubmit: (parsedAmount, parsedQuantity, note) async {
+        final negotiationProvider = context.read<NegotiationProvider>();
+        final token = await _resolveToken();
+
+        await negotiationProvider.submitOffer(
+          negotiationId: neg.id,
+          amount: parsedAmount,
+          quantity: parsedQuantity,
+          note: note,
+          token: token,
+        );
+
+        _fetchNegotiations();
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Counter offer of ৳${parsedAmount.toStringAsFixed(parsedAmount % 1 == 0 ? 0 : 2)} submitted!',
+            ),
+            backgroundColor: Colors.green.shade800,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showOfferModalSheet({
+    required BuildContext context,
+    required String title,
+    required String subtitle,
+    required String amountLabel,
+    required String initialAmountText,
+    required String initialQuantityText,
+    required String noteHint,
+    required String submitLabel,
+    required bool requireQuantity,
+    required Future<void> Function(
+      double amount,
+      double? quantity,
+      String note,
+    ) onSubmit,
+  }) async {
+    final product = _product;
+    final amountController = TextEditingController(text: initialAmountText);
+    final quantityController = TextEditingController(text: initialQuantityText);
     final noteController = TextEditingController();
     bool isSubmitting = false;
     String? localError;
 
-    showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -1965,6 +2161,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
       builder: (bottomSheetContext) => StatefulBuilder(
         builder: (sheetContext, setSheetState) {
+          final liveAmount = double.tryParse(amountController.text.trim());
+          final liveQty = double.tryParse(quantityController.text.trim());
+          final showEstimate = liveAmount != null &&
+              liveAmount > 0 &&
+              liveQty != null &&
+              liveQty > 0;
+
           return Padding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
@@ -1980,7 +2183,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Direct Negotiation',
+                      title,
                       style: GoogleFonts.outfit(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
@@ -1997,7 +2200,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${product.productName} • Farmer asking: ৳${product.minimumPrice.toStringAsFixed(0)} / ${product.unit}',
+                  subtitle,
                   style: TextStyle(
                     color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                     fontSize: 13,
@@ -2023,12 +2226,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 TextField(
                   controller: amountController,
                   enabled: !isSubmitting,
+                  onChanged: (_) => setSheetState(() {}),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   decoration: InputDecoration(
                     prefixText: '৳ ',
-                    labelText: 'Your Offer (per ${product.unit})',
+                    labelText: amountLabel,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -2036,13 +2240,42 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 ),
                 const SizedBox(height: 14),
                 TextField(
+                  controller: quantityController,
+                  enabled: !isSubmitting,
+                  onChanged: (_) => setSheetState(() {}),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Quantity (${product.unit})',
+                    hintText: product.quantity > 0
+                        ? 'Available: ${_formatQuantity(product.quantity)} ${product.unit}'
+                        : 'e.g., 10',
+                    suffixText: product.unit,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                if (showEstimate) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Estimated Total: ৳${NumberFormat('#,##0.##').format(liveAmount * liveQty)}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF2E7D32),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextField(
                   controller: noteController,
                   enabled: !isSubmitting,
                   maxLines: 3,
                   decoration: InputDecoration(
                     labelText: 'Note (Optional)',
-                    hintText:
-                        'e.g., Interested in buying in bulk for ${defaultPrice.isNotEmpty ? defaultPrice : '42'} taka/${product.unit.toLowerCase()}.',
+                    hintText: noteHint,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -2067,59 +2300,42 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               return;
                             }
 
+                            final qtyText = quantityController.text.trim();
+                            double? parsedQuantity;
+                            if (qtyText.isNotEmpty || requireQuantity) {
+                              parsedQuantity = double.tryParse(qtyText);
+                              if (parsedQuantity == null ||
+                                  parsedQuantity <= 0) {
+                                setSheetState(
+                                  () => localError =
+                                      'Please enter a valid quantity.',
+                                );
+                                return;
+                              }
+                              if (product.quantity > 0 &&
+                                  parsedQuantity > product.quantity) {
+                                setSheetState(
+                                  () => localError =
+                                      'Quantity cannot exceed available ${_formatQuantity(product.quantity)} ${product.unit}.',
+                                );
+                                return;
+                              }
+                            }
+
                             setSheetState(() {
                               isSubmitting = true;
                               localError = null;
                             });
 
                             try {
-                              final authProvider = context.read<AuthProvider>();
-                              final negotiationProvider =
-                                  context.read<NegotiationProvider>();
-                              final token = await _resolveToken();
-
-                              final request = CreateNegotiationRequestModel(
-                                productId: product.id,
-                                farmerId: product.farmerId,
-                                buyerId: authProvider.currentUser?.id,
-                                amount: parsedAmount,
-                                note: noteController.text.trim(),
+                              await onSubmit(
+                                parsedAmount,
+                                parsedQuantity,
+                                noteController.text.trim(),
                               );
-
-                              final created = await negotiationProvider
-                                  .createNegotiation(
-                                    request: request,
-                                    token: token,
-                                  );
 
                               if (!bottomSheetContext.mounted) return;
                               Navigator.pop(bottomSheetContext);
-                              _fetchNegotiations();
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Negotiation started at ৳${parsedAmount.toStringAsFixed(parsedAmount % 1 == 0 ? 0 : 2)}!',
-                                  ),
-                                  backgroundColor: Colors.green.shade800,
-                                  action: SnackBarAction(
-                                    label: 'View',
-                                    textColor: Colors.white,
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              NegotiationDetailsScreen(
-                                                negotiationId: created.id,
-                                                initialNegotiation: created,
-                                              ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              );
                             } catch (e) {
                               if (!bottomSheetContext.mounted) return;
                               setSheetState(() {
@@ -2146,9 +2362,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               strokeWidth: 2,
                             ),
                           )
-                        : const Text(
-                            'Send Offer',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                        : Text(
+                            submitLabel,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                   ),
                 ),

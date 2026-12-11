@@ -136,6 +136,14 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
               : initialVal.toStringAsFixed(2))
           : '',
     );
+    final initialQty = neg.quantity ?? neg.latestOffer?.quantity;
+    final quantityController = TextEditingController(
+      text: (initialQty != null && initialQty > 0)
+          ? (initialQty % 1 == 0
+              ? initialQty.toStringAsFixed(0)
+              : initialQty.toStringAsFixed(2))
+          : '',
+    );
     final noteController = TextEditingController();
     bool submitting = false;
     String? localError;
@@ -198,6 +206,20 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
               ),
               const SizedBox(height: 12),
               TextField(
+                controller: quantityController,
+                enabled: !submitting,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Quantity (Optional)',
+                  hintText: 'e.g., 10',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
                 controller: noteController,
                 enabled: !submitting,
                 maxLines: 3,
@@ -227,6 +249,18 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                             );
                             return;
                           }
+                          final qtyText = quantityController.text.trim();
+                          double? parsedQty;
+                          if (qtyText.isNotEmpty) {
+                            parsedQty = double.tryParse(qtyText);
+                            if (parsedQty == null || parsedQty <= 0) {
+                              setSheetState(
+                                () => localError =
+                                    'Please enter a valid quantity.',
+                              );
+                              return;
+                            }
+                          }
                           setSheetState(() {
                             submitting = true;
                             localError = null;
@@ -239,6 +273,7 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                                 .submitOffer(
                                   negotiationId: neg.id,
                                   amount: parsed,
+                                  quantity: parsedQty,
                                   note: noteController.text.trim(),
                                   token: token,
                                 );
@@ -563,6 +598,14 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                   _formatAmount(neg.offerPrice ?? neg.initialAmount),
                   const Color(0xFF2E7D32),
                 ),
+                if (neg.quantity != null && neg.quantity! > 0)
+                  _priceColumn(
+                    'QUANTITY',
+                    neg.quantity! % 1 == 0
+                        ? neg.quantity!.toStringAsFixed(0)
+                        : neg.quantity!.toStringAsFixed(2),
+                    Colors.black87,
+                  ),
                 if (neg.counterPrice != null)
                   _priceColumn(
                     'COUNTER OFFER',
@@ -761,7 +804,9 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                                 ),
                               ),
                               child: Text(
-                                _formatAmount(offer.amount),
+                                offer.quantity != null && offer.quantity! > 0
+                                    ? '${_formatAmount(offer.amount)} × ${offer.quantity! % 1 == 0 ? offer.quantity!.toStringAsFixed(0) : offer.quantity!.toStringAsFixed(2)}'
+                                    : _formatAmount(offer.amount),
                                 style: GoogleFonts.outfit(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,

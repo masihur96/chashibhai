@@ -5,6 +5,7 @@ class CreateNegotiationRequestModel {
   final String? farmerId;
   final String? buyerId;
   final double amount;
+  final double? quantity;
   final String? note;
 
   const CreateNegotiationRequestModel({
@@ -13,14 +14,15 @@ class CreateNegotiationRequestModel {
     this.farmerId,
     this.buyerId,
     required this.amount,
+    this.quantity,
     this.note,
   });
 
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{
-      'amount': amount,
-      'initialAmount': amount,
-      'initial_amount': amount,
+      'amount': amount % 1 == 0 ? amount.toInt() : amount,
+      'initialAmount': amount % 1 == 0 ? amount.toInt() : amount,
+      'initial_amount': amount % 1 == 0 ? amount.toInt() : amount,
     };
 
     if (productId != null && productId!.isNotEmpty) {
@@ -38,6 +40,9 @@ class CreateNegotiationRequestModel {
     if (buyerId != null && buyerId!.isNotEmpty) {
       map['buyerId'] = buyerId;
       map['buyer_id'] = buyerId;
+    }
+    if (quantity != null && quantity! > 0) {
+      map['quantity'] = quantity! % 1 == 0 ? quantity!.toInt() : quantity;
     }
     if (note != null && note!.trim().isNotEmpty) {
       map['note'] = note!.trim();

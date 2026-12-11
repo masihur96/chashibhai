@@ -127,6 +127,7 @@ abstract class BuyerRemoteDataSource {
   Future<Negotiation> submitNegotiationOffer({
     required String negotiationId,
     required double amount,
+    double? quantity,
     String? note,
     String? token,
   });
@@ -2491,11 +2492,14 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
   Future<Negotiation> submitNegotiationOffer({
     required String negotiationId,
     required double amount,
+    double? quantity,
     String? note,
     String? token,
   }) async {
     final payload = <String, dynamic>{
-      'amount': amount,
+      'amount': amount % 1 == 0 ? amount.toInt() : amount,
+      if (quantity != null && quantity > 0)
+        'quantity': quantity % 1 == 0 ? quantity.toInt() : quantity,
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
     };
     return await _sendNegotiationRequest(
@@ -2643,6 +2647,7 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
           status: fallbackStatus ?? NegotiationStatus.pending,
           offerPrice: (body?['amount'] as num?)?.toDouble(),
           initialAmount: (body?['initialAmount'] as num?)?.toDouble(),
+          quantity: (body?['quantity'] as num?)?.toDouble(),
           message: body?['note']?.toString(),
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),

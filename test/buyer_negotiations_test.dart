@@ -148,6 +148,7 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
   String? lastProductNegotiationsId;
   String? lastOfferNegotiationId;
   double? lastOfferAmount;
+  double? lastOfferQuantity;
   String? lastOfferNote;
   String? lastAcceptedId;
   String? lastRejectedId;
@@ -244,11 +245,13 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
   Future<Negotiation> submitNegotiationOffer({
     required String negotiationId,
     required double amount,
+    double? quantity,
     String? note,
     String? token,
   }) async {
     lastOfferNegotiationId = negotiationId;
     lastOfferAmount = amount;
+    lastOfferQuantity = quantity;
     lastOfferNote = note;
     lastToken = token;
     final current = mockList.firstWhere(
@@ -258,6 +261,7 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
     return current.copyWith(
       status: NegotiationStatus.countered,
       counterPrice: amount,
+      quantity: quantity ?? current.quantity,
       message: note ?? current.message,
       offers: [
         ...current.offers,
@@ -268,6 +272,7 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
           senderName: 'Buyer',
           senderRole: 'buyer',
           amount: amount,
+          quantity: quantity,
           note: note,
           createdAt: DateTime.now(),
         ),
@@ -358,6 +363,7 @@ void main() {
         farmerId: 'b149b5fa-14f7-4180-a612-8178cbe7754f',
         buyerId: 'a149b5fa-14f7-4180-a612-8178cbe7754f',
         amount: 42,
+        quantity: 10,
         note: 'Interested in buying in bulk for 42 taka/kg.',
       );
 
@@ -373,6 +379,7 @@ void main() {
       expect(json['amount'], 42);
       expect(json['initialAmount'], 42);
       expect(json['initial_amount'], 42);
+      expect(json['quantity'], 10);
       expect(json['note'], 'Interested in buying in bulk for 42 taka/kg.');
     });
 
@@ -399,9 +406,11 @@ void main() {
       final created = await dataSource.createNegotiation(
         request: const CreateNegotiationRequestModel(
           productId: 'c194b6fa-14f7-4180-a612-8178cbe7754f',
+          demandId: 'd294b6fa-14f7-4180-a612-8178cbe7754f',
           farmerId: 'b149b5fa-14f7-4180-a612-8178cbe7754f',
           buyerId: 'a149b5fa-14f7-4180-a612-8178cbe7754f',
           amount: 42,
+          quantity: 10,
           note: 'Interested in buying in bulk for 42 taka/kg.',
         ),
         token: 'tok_1',
@@ -411,8 +420,11 @@ void main() {
       expect(created.id, 'neg_123');
       expect(created.offerPrice, 42.0);
       final createBody = jsonDecode(mockClient.lastBody!) as Map<String, dynamic>;
+      expect(createBody['demandId'], 'd294b6fa-14f7-4180-a612-8178cbe7754f');
+      expect(createBody['demand_id'], 'd294b6fa-14f7-4180-a612-8178cbe7754f');
       expect(createBody['initialAmount'], 42);
       expect(createBody['initial_amount'], 42);
+      expect(createBody['quantity'], 10);
 
       // 2. GET /api/v1/negotiations/{id}
       mockClient.statusCodeToReturn = 200;
@@ -453,18 +465,20 @@ void main() {
       // 3. POST /api/v1/negotiations/{id}/offer
       mockClient.statusCodeToReturn = 200;
       final offered = await dataSource.submitNegotiationOffer(
-        negotiationId: 'fdsfsfs',
+        negotiationId: 'ffdfdf',
         amount: 44.5,
+        quantity: 10,
         note: 'Best price I can do is 44.50 BDT.',
         token: 'tok_1',
       );
       expect(mockClient.lastMethod, 'POST');
       expect(
         mockClient.lastUri.toString(),
-        endsWith('/api/v1/negotiations/fdsfsfs/offer'),
+        endsWith('/api/v1/negotiations/ffdfdf/offer'),
       );
       final offerBody = jsonDecode(mockClient.lastBody!) as Map<String, dynamic>;
       expect(offerBody['amount'], 44.5);
+      expect(offerBody['quantity'], 10);
       expect(offerBody['note'], 'Best price I can do is 44.50 BDT.');
       expect(offered.status, NegotiationStatus.countered);
 
@@ -655,7 +669,8 @@ void main() {
 
       expect(find.text('Direct Negotiation'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).first, '42');
+      await tester.enterText(find.byType(TextField).at(0), '42');
+      await tester.enterText(find.byType(TextField).at(1), '10');
       await tester.enterText(
         find.byType(TextField).last,
         'Interested in buying in bulk for 42 taka/kg.',
@@ -672,6 +687,7 @@ void main() {
         'b149b5fa-14f7-4180-a612-8178cbe7754f',
       );
       expect(mockRepository.lastCreateRequest?.amount, 42.0);
+      expect(mockRepository.lastCreateRequest?.quantity, 10.0);
       expect(
         mockRepository.lastCreateRequest?.note,
         'Interested in buying in bulk for 42 taka/kg.',
@@ -708,7 +724,8 @@ void main() {
       await tester.tap(find.text('Counter'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).first, '44.5');
+      await tester.enterText(find.byType(TextField).at(0), '44.5');
+      await tester.enterText(find.byType(TextField).at(1), '10');
       await tester.enterText(
         find.byType(TextField).last,
         'Best price I can do is 44.50 BDT.',
@@ -718,6 +735,7 @@ void main() {
 
       expect(mockRepository.lastOfferNegotiationId, 'neg_test_01');
       expect(mockRepository.lastOfferAmount, 44.5);
+      expect(mockRepository.lastOfferQuantity, 10.0);
       expect(
         mockRepository.lastOfferNote,
         'Best price I can do is 44.50 BDT.',
@@ -912,6 +930,74 @@ void main() {
 
       expect(mockRepository.lastDetailId, 'neg_test_01');
       expect(find.byType(NegotiationDetailsScreen), findsOneWidget);
+    });
+
+    testWidgets('ProductDetailsScreen submits counter offer directly from negotiation card', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final authProvider = _FakeBuyerAuthProvider();
+      final product = Product(
+        id: 'p3',
+        farmerId: 'f1',
+        farmerName: 'Farmer Abdul',
+        productName: 'Vine Ripened Tomatoes',
+        imageUrl: '',
+        quantity: 150,
+        minimumPrice: 70,
+        tradeType: TradeType.negotiation,
+        startTime: DateTime(2026, 12, 10),
+        endTime: DateTime(2026, 12, 23),
+        category: 'vegetables',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<DemandProvider>(
+              create: (_) => DemandProvider(buyerRepository: mockRepository),
+            ),
+            ChangeNotifierProvider<ProductProvider>(
+              create: (_) => ProductProvider(
+                farmerRepository: _FakeFarmerRepo(),
+                buyerRepository: mockRepository,
+              ),
+            ),
+            ChangeNotifierProvider<ReviewProvider>(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider<NegotiationProvider>.value(value: negotiationProvider),
+            ChangeNotifierProvider<OrderProvider>(create: (_) => OrderProvider()),
+          ],
+          child: MaterialApp(home: ProductDetailsScreen(product: product)),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Counter Offer'));
+      await tester.tap(find.text('Counter Offer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Submit Counter Offer'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).at(0), '44.5');
+      await tester.enterText(find.byType(TextField).at(1), '10');
+      await tester.enterText(
+        find.byType(TextField).last,
+        'Best price I can do is 44.50 BDT.',
+      );
+      await tester.tap(find.text('Submit Offer'));
+      await tester.pumpAndSettle();
+
+      expect(mockRepository.lastOfferNegotiationId, 'neg_test_01');
+      expect(mockRepository.lastOfferAmount, 44.5);
+      expect(mockRepository.lastOfferQuantity, 10.0);
+      expect(
+        mockRepository.lastOfferNote,
+        'Best price I can do is 44.50 BDT.',
+      );
     });
   });
 }
