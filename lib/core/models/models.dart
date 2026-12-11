@@ -768,6 +768,7 @@ class NegotiationOffer {
   final String negotiationId;
   final String senderId;
   final String? senderName;
+  final String? senderAvatar;
   final String? senderRole;
   final double amount;
   final String? note;
@@ -778,6 +779,7 @@ class NegotiationOffer {
     required this.negotiationId,
     required this.senderId,
     this.senderName,
+    this.senderAvatar,
     this.senderRole,
     required this.amount,
     this.note,
@@ -794,6 +796,20 @@ class NegotiationOffer {
       return double.tryParse(val.toString()) ?? 0.0;
     }
 
+    final parsedName = (json['senderName'] ??
+            json['sender_name'] ??
+            senderMap?['name'] ??
+            senderMap?['fullName'])
+        ?.toString();
+    final parsedAvatar = (json['senderAvatar'] ??
+            json['sender_avatar'] ??
+            json['senderAvatarUrl'] ??
+            json['sender_avatar_url'] ??
+            senderMap?['avatarUrl'] ??
+            senderMap?['avatar_url'] ??
+            senderMap?['avatar'])
+        ?.toString();
+
     return NegotiationOffer(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
       negotiationId:
@@ -804,10 +820,8 @@ class NegotiationOffer {
               senderMap?['id'] ??
               '')
           .toString(),
-      senderName: (senderMap?['name'] ??
-              json['senderName'] ??
-              json['sender_name'])
-          ?.toString(),
+      senderName: parsedName,
+      senderAvatar: parsedAvatar,
       senderRole: (senderMap?['role'] ??
               json['senderRole'] ??
               json['sender_role'])

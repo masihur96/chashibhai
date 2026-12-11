@@ -344,6 +344,47 @@ void main() {
       expect(client.lastHeaders.containsKey('authorization'), isFalse);
       expect(bids, isEmpty);
     });
+
+    test('NegotiationOffer.fromJson parses senderName, senderAvatar, and nested sender', () {
+      final offer = NegotiationOffer.fromJson({
+        'id': '29db5221-06ef-4afb-ba6d-691acba00d49',
+        'negotiationId': 'af1ea358-c3c1-4739-b448-c2bfd881cf48',
+        'senderId': 'b53b2c0c-a21a-4eb3-9081-3dc4eb07c1bc',
+        'senderName': 'Arch Anaya Rohman',
+        'senderAvatar': 'https://example.com/anaya.jpg',
+        'sender': {
+          'id': 'b53b2c0c-a21a-4eb3-9081-3dc4eb07c1bc',
+          'name': 'Arch Anaya Rohman',
+          'avatarUrl': 'https://example.com/anaya.jpg',
+        },
+        'amount': 30,
+        'note': 'Anaya',
+        'createdAt': '2026-12-11T05:37:20.274046+00:00',
+      });
+
+      expect(offer.senderName, 'Arch Anaya Rohman');
+      expect(offer.senderAvatar, 'https://example.com/anaya.jpg');
+      expect(offer.amount, 30);
+      expect(offer.note, 'Anaya');
+
+      final nestedOnly = NegotiationOffer.fromJson({
+        'id': 'o-nested',
+        'negotiationId': 'n1',
+        'sender': {
+          'id': 'u1',
+          'name': 'Karim kaka',
+          'avatarUrl': 'https://example.com/karim.jpg',
+          'role': 'farmer',
+        },
+        'amount': 35,
+        'createdAt': '2026-12-11T05:43:00.088968+00:00',
+      });
+
+      expect(nestedOnly.senderId, 'u1');
+      expect(nestedOnly.senderName, 'Karim kaka');
+      expect(nestedOnly.senderAvatar, 'https://example.com/karim.jpg');
+      expect(nestedOnly.senderRole, 'farmer');
+    });
   });
 
   group('ProductDetailScreen tradeType conditional fetching & comments UI', () {

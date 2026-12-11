@@ -640,64 +640,186 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
             ),
           )
         else
-          ...neg.offers.map(
-            (offer) => Container(
+          ...neg.offers.map((offer) {
+            final isFarmer = (neg.farmerId.isNotEmpty &&
+                    offer.senderId == neg.farmerId) ||
+                offer.senderRole?.toLowerCase() == 'farmer';
+            final isBuyer = (neg.buyerId.isNotEmpty &&
+                    offer.senderId == neg.buyerId) ||
+                offer.senderRole?.toLowerCase() == 'buyer';
+            final resolvedName = offer.senderName?.isNotEmpty == true
+                ? offer.senderName!
+                : (isFarmer
+                    ? (neg.farmerName?.isNotEmpty == true
+                        ? neg.farmerName!
+                        : 'Farmer')
+                    : (isBuyer
+                        ? (neg.buyerName?.isNotEmpty == true
+                            ? neg.buyerName!
+                            : 'Buyer')
+                        : (offer.senderRole?.isNotEmpty == true
+                            ? offer.senderRole!
+                            : 'Participant')));
+            final resolvedAvatar = offer.senderAvatar?.isNotEmpty == true
+                ? offer.senderAvatar
+                : (isFarmer
+                    ? neg.farmerAvatarUrl
+                    : (isBuyer ? neg.buyerAvatarUrl : null));
+            final roleLabel = isFarmer
+                ? 'Farmer'
+                : (isBuyer
+                    ? 'Buyer'
+                    : (offer.senderRole?.isNotEmpty == true
+                        ? offer.senderRole!
+                        : null));
+            final roleColor =
+                isFarmer ? const Color(0xFF2E7D32) : const Color(0xFF1565C0);
+            final initial = resolvedName.trim().isNotEmpty
+                ? resolvedName.trim()[0].toUpperCase()
+                : '?';
+
+            return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: Colors.grey.shade200),
               ),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        offer.senderName?.isNotEmpty == true
-                            ? offer.senderName!
-                            : (offer.senderRole?.isNotEmpty == true
-                                ? offer.senderRole!.toUpperCase()
-                                : 'Participant'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
+                  if (resolvedAvatar != null && resolvedAvatar.isNotEmpty)
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: roleColor.withValues(alpha: 0.3),
+                          width: 1.5,
                         ),
                       ),
-                      Text(
-                        _formatAmount(offer.amount),
+                      child: ClipOval(
+                        child: ProductImageView(
+                          imageUrl: resolvedAvatar,
+                          width: 38,
+                          height: 38,
+                          fit: BoxFit.cover,
+                          fallbackIcon: Icons.person_outline_rounded,
+                        ),
+                      ),
+                    )
+                  else
+                    CircleAvatar(
+                      radius: 19,
+                      backgroundColor: roleColor.withValues(alpha: 0.14),
+                      child: Text(
+                        initial,
                         style: GoogleFonts.outfit(
-                          fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: const Color(0xFF2E7D32),
+                          color: roleColor,
+                          fontSize: 15,
                         ),
-                      ),
-                    ],
-                  ),
-                  if (offer.note != null && offer.note!.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      offer.note!,
-                      style: TextStyle(
-                        color: Colors.grey.shade700,
-                        fontSize: 13,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 6),
-                  Text(
-                    DateFormat('dd MMM yyyy, hh:mm a').format(offer.createdAt),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey.shade500,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                resolvedName,
+                                style: GoogleFonts.outfit(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14.5,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF2E7D32)
+                                    .withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: const Color(0xFF2E7D32)
+                                      .withValues(alpha: 0.2),
+                                ),
+                              ),
+                              child: Text(
+                                _formatAmount(offer.amount),
+                                style: GoogleFonts.outfit(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: const Color(0xFF2E7D32),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (roleLabel != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: roleColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  roleLabel,
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: roleColor,
+                                  ),
+                                ),
+                              ),
+                            Text(
+                              DateFormat('dd MMM yyyy, hh:mm a')
+                                  .format(offer.createdAt.toLocal()),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey.shade500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (offer.note != null && offer.note!.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            offer.note!,
+                            style: TextStyle(
+                              color: Colors.grey.shade800,
+                              fontSize: 13.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
+            );
+          }),
       ],
     );
   }

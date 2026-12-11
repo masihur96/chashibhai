@@ -1122,9 +1122,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           authorName: offer.senderName?.isNotEmpty == true
               ? offer.senderName!
               : (isFarmer ? farmerName : buyerName),
-          avatarUrl: isFarmer
-              ? (negotiation.farmerAvatarUrl ?? product.farmerAvatarUrl)
-              : negotiation.buyerAvatarUrl,
+          avatarUrl: offer.senderAvatar?.isNotEmpty == true
+              ? offer.senderAvatar
+              : (isFarmer
+                  ? (negotiation.farmerAvatarUrl ?? product.farmerAvatarUrl)
+                  : negotiation.buyerAvatarUrl),
           isFarmer: isFarmer,
           amount: offer.amount,
           note: offer.note,
