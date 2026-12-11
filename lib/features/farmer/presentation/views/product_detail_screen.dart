@@ -888,10 +888,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: negotiations.length,
-              separatorBuilder: (_, __) => const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Divider(height: 1, color: Color(0xFFEEEEEE)),
-              ),
+              separatorBuilder: (_, __) => const SizedBox(height: 14),
               itemBuilder: (context, index) => _buildNegotiationCommentThread(
                 product: product,
                 negotiation: negotiations[index],
@@ -910,194 +907,193 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }) {
     final entries = _resolveNegotiationEntries(product, negotiation);
     final root = entries.first;
-    final replies = entries.length > 1 ? entries.sublist(1) : const <_ThreadComment>[];
+    final replies =
+        entries.length > 1 ? entries.sublist(1) : const <_ThreadComment>[];
     final canRespond = negotiation.status == NegotiationStatus.pending ||
         negotiation.status == NegotiationStatus.countered;
     final statusMeta = _getNegotiationStatusMeta(negotiation.status);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Root Comment (Buyer's initial offer)
-        IntrinsicHeight(
-          child: Row(
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5EAF0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Root Comment
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                children: [
-                  _buildCommentAvatar(
-                    avatarUrl: root.avatarUrl,
-                    name: root.authorName,
-                    accentColor: root.isFarmer
-                        ? AppColors.primary
-                        : const Color(0xFF1565C0),
-                    radius: 18,
-                  ),
-                  if (replies.isNotEmpty)
-                    Expanded(
-                      child: Container(
-                        width: 2,
-                        margin: const EdgeInsets.only(top: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                ],
+              _buildCommentAvatar(
+                avatarUrl: root.avatarUrl,
+                name: root.authorName,
+                accentColor: root.isFarmer
+                    ? AppColors.primary
+                    : const Color(0xFF1565C0),
+                radius: 19,
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildCommentBubble(
-                      authorName: root.authorName,
-                      roleLabel: root.isFarmer ? 'FARMER' : 'BUYER',
-                      roleColor: root.isFarmer
-                          ? AppColors.primary
-                          : const Color(0xFF1565C0),
-                      statusLabel: statusMeta.label,
-                      statusColor: statusMeta.color,
-                      timestamp: root.createdAt,
-                      priceText:
-                          '${currencyFmt.format(root.amount)} / ${product.unit}',
-                      note: root.note,
-                      isRoot: true,
-                    ),
-                    // Nested Replies
-                    if (replies.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      ...List.generate(replies.length, (rIdx) {
-                        final reply = replies[rIdx];
-                        final isLast = rIdx == replies.length - 1;
-                        return Padding(
-                          padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 14,
-                                height: 18,
-                                margin: const EdgeInsets.only(right: 6, top: 4),
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    left: BorderSide(
-                                      color: Colors.grey.shade300,
-                                      width: 2,
-                                    ),
-                                    bottom: BorderSide(
-                                      color: Colors.grey.shade300,
-                                      width: 2,
-                                    ),
-                                  ),
-                                  borderRadius: const BorderRadius.only(
-                                    bottomLeft: Radius.circular(8),
-                                  ),
-                                ),
-                              ),
-                              _buildCommentAvatar(
-                                avatarUrl: reply.avatarUrl,
-                                name: reply.authorName,
-                                accentColor: reply.isFarmer
-                                    ? AppColors.primary
-                                    : const Color(0xFF1565C0),
-                                radius: 14,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _buildCommentBubble(
-                                  authorName: reply.authorName,
-                                  roleLabel:
-                                      reply.isFarmer ? 'FARMER' : 'BUYER',
-                                  roleColor: reply.isFarmer
-                                      ? AppColors.primary
-                                      : const Color(0xFF1565C0),
-                                  timestamp: reply.createdAt,
-                                  priceText:
-                                      '${currencyFmt.format(reply.amount)} / ${product.unit}',
-                                  note: reply.note,
-                                  isRoot: false,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
-                    const SizedBox(height: 8),
-                    // Comment-style action row: Reply / Accept / Decline / View
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (canRespond) ...[
-                          _buildCommentActionChip(
-                            icon: Icons.reply_rounded,
-                            label: 'Reply',
-                            color: const Color(0xFF1565C0),
-                            onTap: () => _openNegotiationReplySheet(
-                              product,
-                              negotiation,
-                            ),
-                          ),
-                          _buildCommentActionChip(
-                            icon: Icons.check_circle_outline_rounded,
-                            label: 'Accept',
-                            color: AppColors.primary,
-                            onTap: () => _handleAcceptNegotiation(
-                              product,
-                              negotiation,
-                            ),
-                          ),
-                          _buildCommentActionChip(
-                            icon: Icons.close_rounded,
-                            label: 'Decline',
-                            color: AppColors.error,
-                            onTap: () => _handleRejectNegotiation(
-                              product,
-                              negotiation,
-                            ),
-                          ),
-                        ],
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => NegotiationDetailsScreen(
-                                  negotiationId: negotiation.id,
-                                  initialNegotiation: negotiation,
-                                ),
-                              ),
-                            ).then((_) => _fetchTradeActivity(product));
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              'View thread →',
-                              style: GoogleFonts.outfit(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                child: _buildCommentBubble(
+                  authorName: root.authorName,
+                  roleLabel: root.isFarmer ? 'Farmer' : 'Buyer',
+                  roleIcon: root.isFarmer
+                      ? Icons.agriculture_rounded
+                      : Icons.shopping_bag_outlined,
+                  roleColor: root.isFarmer
+                      ? AppColors.primary
+                      : const Color(0xFF1565C0),
+                  statusLabel: statusMeta.label,
+                  statusColor: statusMeta.color,
+                  timestamp: root.createdAt,
+                  priceText:
+                      '${currencyFmt.format(root.amount)} / ${product.unit}',
+                  note: root.note,
+                  isRoot: true,
+                  bubbleColor: Colors.white,
                 ),
               ),
             ],
           ),
-        ),
-      ],
+
+          // Nested Replies with left thread rail (minimal indent so name & role stay full width)
+          if (replies.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              margin: const EdgeInsets.only(left: 18),
+              padding: const EdgeInsets.only(left: 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: const Color(0xFFD0D9E3),
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: List.generate(replies.length, (rIdx) {
+                  final reply = replies[rIdx];
+                  final isLast = rIdx == replies.length - 1;
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildCommentAvatar(
+                          avatarUrl: reply.avatarUrl,
+                          name: reply.authorName,
+                          accentColor: reply.isFarmer
+                              ? AppColors.primary
+                              : const Color(0xFF1565C0),
+                          radius: 14,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildCommentBubble(
+                            authorName: reply.authorName,
+                            roleLabel: reply.isFarmer ? 'Farmer' : 'Buyer',
+                            roleIcon: reply.isFarmer
+                                ? Icons.agriculture_rounded
+                                : Icons.shopping_bag_outlined,
+                            roleColor: reply.isFarmer
+                                ? AppColors.primary
+                                : const Color(0xFF1565C0),
+                            timestamp: reply.createdAt,
+                            priceText:
+                                '${currencyFmt.format(reply.amount)} / ${product.unit}',
+                            note: reply.note,
+                            isRoot: false,
+                            bubbleColor: reply.isFarmer
+                                ? const Color(0xFFF2F8F3)
+                                : const Color(0xFFF1F6FD),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 12),
+          // Comment-style action row: Reply / Accept / Decline / View
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (canRespond) ...[
+                      _buildCommentActionChip(
+                        icon: Icons.reply_rounded,
+                        label: 'Reply',
+                        color: const Color(0xFF1565C0),
+                        onTap: () => _openNegotiationReplySheet(
+                          product,
+                          negotiation,
+                        ),
+                      ),
+                      _buildCommentActionChip(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: 'Accept',
+                        color: AppColors.primary,
+                        onTap: () => _handleAcceptNegotiation(
+                          product,
+                          negotiation,
+                        ),
+                      ),
+                      _buildCommentActionChip(
+                        icon: Icons.close_rounded,
+                        label: 'Decline',
+                        color: AppColors.error,
+                        onTap: () => _handleRejectNegotiation(
+                          product,
+                          negotiation,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => NegotiationDetailsScreen(
+                        negotiationId: negotiation.id,
+                        initialNegotiation: negotiation,
+                      ),
+                    ),
+                  ).then((_) => _fetchTradeActivity(product));
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    'View thread →',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1318,7 +1314,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         Expanded(
           child: _buildCommentBubble(
             authorName: bidderName,
-            roleLabel: isTop ? 'LEADING BID' : 'BID #$rank',
+            roleLabel: isTop ? 'Leading Bid' : 'Bidder #$rank',
+            roleIcon: Icons.gavel_rounded,
             roleColor: isTop ? const Color(0xFFE65100) : Colors.blueGrey,
             statusLabel: (bid.status ?? 'active').toUpperCase(),
             statusColor: isTop ? AppColors.success : Colors.grey.shade600,
@@ -1473,6 +1470,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Widget _buildCommentBubble({
     required String authorName,
     required String roleLabel,
+    required IconData roleIcon,
     required Color roleColor,
     String? statusLabel,
     Color? statusColor,
@@ -1481,111 +1479,153 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     String? note,
     required bool isRoot,
     bool highlight = false,
+    Color? bubbleColor,
   }) {
+    final bgColor = highlight
+        ? const Color(0xFFFFFBF2)
+        : (bubbleColor ??
+            (isRoot ? const Color(0xFFF6F8FA) : const Color(0xFFF9FBFD)));
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
-        horizontal: isRoot ? 12 : 10,
-        vertical: isRoot ? 10 : 8,
+        horizontal: isRoot ? 13 : 11,
+        vertical: isRoot ? 11 : 9,
       ),
       decoration: BoxDecoration(
-        color: highlight
-            ? const Color(0xFFFFFBF2)
-            : (isRoot ? const Color(0xFFF6F8FA) : const Color(0xFFF9FBFD)),
+        color: bgColor,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: highlight
               ? const Color(0xFFFFB300).withValues(alpha: 0.45)
-              : Colors.grey.shade200,
+              : const Color(0xFFE3E8EF),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Row 1: Full Author Name (wraps cleanly, never truncated) + Timestamp
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
+              Expanded(
                 child: Text(
                   authorName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
-                    fontSize: isRoot ? 13.5 : 12.5,
+                    fontSize: isRoot ? 14.5 : 13.5,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
+                    height: 1.25,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: roleColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  roleLabel,
+                  _formatRelativeTime(timestamp),
                   style: GoogleFonts.outfit(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    color: roleColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey.shade500,
                   ),
-                ),
-              ),
-              if (statusLabel != null && statusColor != null) ...[
-                const SizedBox(width: 5),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    statusLabel,
-                    style: GoogleFonts.outfit(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                      color: statusColor,
-                    ),
-                  ),
-                ),
-              ],
-              const Spacer(),
-              Text(
-                _formatRelativeTime(timestamp),
-                style: GoogleFonts.outfit(
-                  fontSize: 10.5,
-                  color: Colors.grey.shade500,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Text(
-              priceText,
-              style: GoogleFonts.outfit(
-                fontSize: isRoot ? 13 : 12,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primaryDark,
+
+          // Row 2: Role badge (always 100% visible) + Status badge + Offer price pill
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: roleColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: roleColor.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(roleIcon, size: 11.5, color: roleColor),
+                    const SizedBox(width: 4),
+                    Text(
+                      roleLabel,
+                      style: GoogleFonts.outfit(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: roleColor,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              if (statusLabel != null && statusColor != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        statusLabel,
+                        style: GoogleFonts.outfit(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: statusColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Text(
+                  priceText,
+                  style: GoogleFonts.outfit(
+                    fontSize: isRoot ? 12.5 : 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+              ),
+            ],
           ),
+
           if (note != null && note.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               note.trim(),
               style: GoogleFonts.outfit(
-                fontSize: isRoot ? 13 : 12.5,
-                color: Colors.grey.shade800,
-                height: 1.35,
+                fontSize: isRoot ? 13.5 : 13,
+                color: const Color(0xFF334155),
+                height: 1.4,
               ),
             ),
           ],

@@ -361,8 +361,10 @@ void main() {
       expect(repo.bidCalls, 0);
       expect(find.text('Negotiation Comments'), findsOneWidget);
       expect(find.text('Arch Anaya Rohman'), findsOneWidget);
+      expect(find.text('Buyer'), findsOneWidget);
       expect(find.text('Anaya initial offer'), findsOneWidget);
       expect(find.text('Karim kaka'), findsOneWidget);
+      expect(find.text('Farmer'), findsOneWidget);
       expect(find.text('Must be more then this amount'), findsOneWidget);
       expect(find.text('Auction Bids & Comments'), findsNothing);
     });
@@ -381,6 +383,7 @@ void main() {
       expect(repo.bidCalls, 1);
       expect(find.text('Auction Bids & Comments'), findsOneWidget);
       expect(find.text('Rahim Traders'), findsOneWidget);
+      expect(find.text('Leading Bid'), findsOneWidget);
       expect(find.text('Negotiation Comments'), findsNothing);
     });
 
