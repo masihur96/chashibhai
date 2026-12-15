@@ -102,16 +102,40 @@ class ApiLogger {
     debugPrint(buffer.toString());
   }
 
+  static dynamic _redactSensitive(dynamic value) {
+    const sensitiveKeys = {
+      'password',
+      'oldpassword',
+      'newpassword',
+      'confirmpassword',
+      'refreshtoken',
+      'refresh_token',
+    };
+    if (value is Map) {
+      return value.map((key, val) {
+        final keyStr = key.toString().toLowerCase();
+        if (sensitiveKeys.contains(keyStr)) {
+          return MapEntry(key, '***');
+        }
+        return MapEntry(key, _redactSensitive(val));
+      });
+    }
+    if (value is List) {
+      return value.map(_redactSensitive).toList();
+    }
+    return value;
+  }
+
   static String _formatBody(dynamic body) {
     try {
       if (body is Map || body is List) {
         return const JsonEncoder.withIndent('  ')
-            .convert(body)
+            .convert(_redactSensitive(body))
             .replaceAll('\n', '\n│ ');
       } else if (body is String && body.trim().startsWith('{') || (body is String && body.trim().startsWith('['))) {
         final decoded = jsonDecode(body);
         return const JsonEncoder.withIndent('  ')
-            .convert(decoded)
+            .convert(_redactSensitive(decoded))
             .replaceAll('\n', '\n│ ');
       } else {
         return body.toString().replaceAll('\n', '\n│ ');

@@ -12,6 +12,8 @@ class UserModel extends UserEntity {
     super.avatarUrl,
     super.district,
     super.isVerified,
+    super.walletBalance,
+    super.rating,
   });
 
   factory UserModel.fromJson(
@@ -78,6 +80,12 @@ class UserModel extends UserEntity {
     final role = (userMap['role'] ?? 'buyer').toString();
     final district = userMap['district']?.toString();
 
+    double parseDouble(dynamic val) {
+      if (val == null) return 0.0;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString()) ?? 0.0;
+    }
+
     return UserModel(
       id: (userMap['id'] ?? userMap['_id'] ?? userMap['sub'] ?? userMap['supabaseId'])?.toString(),
       name: name,
@@ -88,7 +96,9 @@ class UserModel extends UserEntity {
       refreshToken: refreshToken,
       avatarUrl: (userMap['avatarUrl'] ?? userMap['avatar_url'] ?? userMap['avatar'])?.toString(),
       district: district,
-      isVerified: userMap['isVerified'] == true,
+      isVerified: userMap['isVerified'] == true || userMap['is_verified'] == true,
+      walletBalance: parseDouble(userMap['walletBalance'] ?? userMap['wallet_balance']),
+      rating: parseDouble(userMap['rating']),
     );
   }
 

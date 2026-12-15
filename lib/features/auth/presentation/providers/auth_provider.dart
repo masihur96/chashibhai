@@ -6,8 +6,10 @@ import '../../../../core/services/token_refresh_service.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../data/datasources/auth_remote_data_source.dart';
 import '../../data/repositories/auth_repository_impl.dart';
+import '../../domain/entities/auth_flow_result.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/usecases/get_me_usecase.dart';
+import '../../domain/usecases/login_or_register_usecase.dart';
 import '../../domain/usecases/login_usecase.dart';
 import '../../domain/usecases/logout_usecase.dart';
 import '../../domain/usecases/refresh_token_usecase.dart';
@@ -27,6 +29,8 @@ class AuthProvider extends ChangeNotifier {
   String? _refreshToken; // Refresh Token
   UserEntity? _registeredUser;
 
+  final StorageService _storageService;
+  final LoginOrRegisterUseCase _loginOrRegisterUseCase;
   final RegisterUseCase _registerUseCase;
   final LoginUseCase _loginUseCase;
   final GetMeUseCase _getMeUseCase;
@@ -35,13 +39,19 @@ class AuthProvider extends ChangeNotifier {
   final UpdateProfileUseCase _updateProfileUseCase;
 
   AuthProvider({
+    StorageService? storageService,
+    LoginOrRegisterUseCase? loginOrRegisterUseCase,
     RegisterUseCase? registerUseCase,
     LoginUseCase? loginUseCase,
     GetMeUseCase? getMeUseCase,
     RefreshTokenUseCase? refreshTokenUseCase,
     LogoutUseCase? logoutUseCase,
     UpdateProfileUseCase? updateProfileUseCase,
-  }) : _registerUseCase =
+  }) : _storageService = storageService ?? StorageService(),
+       _loginOrRegisterUseCase =
+           loginOrRegisterUseCase ??
+           LoginOrRegisterUseCase(AuthRepositoryImpl()),
+       _registerUseCase =
            registerUseCase ?? RegisterUseCase(AuthRepositoryImpl()),
        _loginUseCase = loginUseCase ?? LoginUseCase(AuthRepositoryImpl()),
        _getMeUseCase = getMeUseCase ?? GetMeUseCase(AuthRepositoryImpl()),
@@ -145,6 +155,10 @@ class AuthProvider extends ChangeNotifier {
       name: userName,
       phone: userPhone,
       role: mappedRole,
+      rating: user.rating > 0 ? user.rating : (_currentUser?.rating ?? 0.0),
+      walletBalance: user.walletBalance > 0
+          ? user.walletBalance
+          : (_currentUser?.walletBalance ?? 0.0),
       email: user.email ?? _currentUser?.email,
       avatarUrl: user.avatarUrl ?? _currentUser?.avatarUrl,
       district: user.district ?? _currentUser?.district,
@@ -156,11 +170,11 @@ class AuthProvider extends ChangeNotifier {
   /// and restores the authenticated session if valid.
   Future<bool> tryAutoLogin() async {
     try {
-      final savedToken = await StorageService().getAccessToken();
+      final savedToken = await _storageService.getAccessToken();
       if (savedToken != null && savedToken.isNotEmpty) {
         debugPrint('🔍 [HIVE] Found access token in Hive storage. Fetching user via /users/me...');
         _token = savedToken;
-        _refreshToken = await StorageService().getRefreshToken();
+        _refreshToken = await _storageService.getRefreshToken();
         final meUser = await fetchCurrentUser(savedToken);
         return meUser != null;
       }
@@ -173,7 +187,7 @@ class AuthProvider extends ChangeNotifier {
   /// Generates a new access token using the refresh token stored in Hive via POST /api/v1/auth/refresh
   Future<String?> refreshAccessToken() async {
     final tokenToRefresh =
-        _refreshToken ?? await StorageService().getRefreshToken();
+        _refreshToken ?? await _storageService.getRefreshToken();
 
     if (tokenToRefresh == null || tokenToRefresh.isEmpty) {
       debugPrint('No refresh token available in Hive to generate new access token.');
@@ -190,7 +204,7 @@ class AuthProvider extends ChangeNotifier {
       }
 
       // Update tokens in Hive
-      await StorageService().saveAuthTokens(
+      await _storageService.saveAuthTokens(
         accessToken: tokenModel.accessToken,
         refreshToken: _refreshToken,
       );
@@ -217,7 +231,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final meUser = await _getMeUseCase(accessToken);
       _token = accessToken;
-      await StorageService().setString('auth_token', accessToken);
+      await _storageService.setString('auth_token', accessToken);
       _currentUser = _mapUserEntityToAppUser(meUser);
       if (_currentUser != null && _currentUser!.role != UserRole.admin) {
         _browseRole = _currentUser!.role;
@@ -236,6 +250,9 @@ class AuthProvider extends ChangeNotifier {
           debugPrint('Retrying /users/me with newly generated access token...');
           final retriedUser = await _getMeUseCase(newAccessToken);
           _currentUser = _mapUserEntityToAppUser(retriedUser);
+          if (_currentUser != null && _currentUser!.role != UserRole.admin) {
+            _browseRole = _currentUser!.role;
+          }
           notifyListeners();
           return retriedUser;
         } catch (retryError) {
@@ -254,6 +271,9 @@ class AuthProvider extends ChangeNotifier {
           try {
             final retriedUser = await _getMeUseCase(newAccessToken);
             _currentUser = _mapUserEntityToAppUser(retriedUser);
+            if (_currentUser != null && _currentUser!.role != UserRole.admin) {
+              _browseRole = _currentUser!.role;
+            }
             notifyListeners();
             return retriedUser;
           } catch (_) {
@@ -266,9 +286,95 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> _completeAuthenticatedSession({
+    required String? accessToken,
+    required String? refreshToken,
+    UserEntity? fallbackUser,
+  }) async {
+    if (accessToken != null && accessToken.isNotEmpty) {
+      _token = accessToken;
+      _refreshToken = refreshToken;
+
+      // Save tokens via existing Hive StorageService
+      await _storageService.saveAuthTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+      );
+
+      // Fetch current user via /users/me using the access token
+      final meUser = await fetchCurrentUser(accessToken);
+      if (meUser == null && fallbackUser != null) {
+        _currentUser = _mapUserEntityToAppUser(fallbackUser);
+      }
+    } else if (fallbackUser != null) {
+      _currentUser = _mapUserEntityToAppUser(fallbackUser);
+    }
+
+    if (_currentUser != null && _currentUser!.role != UserRole.admin) {
+      _browseRole = _currentUser!.role;
+    }
+  }
+
+  /// Unified login or conditional registration via POST /api/v1/auth/login-or-register.
+  ///
+  /// - Step 1: Call with [phone] and [password] only.
+  ///   - Existing user + valid password -> saves tokens, fetches `/users/me`, returns `LOGIN_SUCCESS`.
+  ///   - Existing user + wrong password -> sets `errorMessage` and returns `null`.
+  ///   - New user -> returns `REGISTRATION_REQUIRED` without saving tokens or setting errors.
+  /// - Step 3: Call with [phone], [password], [name], and [role] (`FARMER` or `BUYER`).
+  ///   - Creates account, saves tokens, fetches `/users/me`, returns `REGISTRATION_SUCCESS`.
+  Future<AuthFlowResult?> loginOrRegister({
+    required String phone,
+    required String password,
+    String? name,
+    String? role,
+  }) async {
+    if (_isLoading) return null;
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final result = await _loginOrRegisterUseCase(
+        phone: phone,
+        password: password,
+        name: name,
+        role: role,
+      );
+
+      if (result.requiresRegistration) {
+        _isLoading = false;
+        notifyListeners();
+        return result;
+      }
+
+      if (result.status == AuthFlowStatus.registrationSuccess) {
+        _registeredUser = result.user;
+      }
+
+      await _completeAuthenticatedSession(
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        fallbackUser: result.user,
+      );
+
+      _isLoading = false;
+      notifyListeners();
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      _isLoading = false;
+      notifyListeners();
+      return null;
+    }
+  }
+
   /// Logs in a user with phone and password via API, stores access & refresh tokens in Hive,
   /// then immediately fetches current user via GET /api/v1/users/me with access token.
   Future<bool> login({required String phone, required String password}) async {
+    if (_isLoading) return false;
+
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -276,30 +382,11 @@ class AuthProvider extends ChangeNotifier {
     try {
       final loginUser = await _loginUseCase(phone: phone, password: password);
 
-      final authToken = loginUser.token;
-      final refToken = loginUser.refreshToken;
-
-      if (authToken != null && authToken.isNotEmpty) {
-        _token = authToken;
-        _refreshToken = refToken;
-
-        // Keep token data into Hive
-        await StorageService().saveAuthTokens(
-          accessToken: authToken,
-          refreshToken: refToken,
-        );
-
-        // Fetch current user via /users/me using the access token
-        final meUser = await fetchCurrentUser(authToken);
-        if (meUser == null) {
-          _currentUser = _mapUserEntityToAppUser(loginUser);
-        }
-      } else {
-        _currentUser = _mapUserEntityToAppUser(loginUser);
-      }
-      if (_currentUser != null && _currentUser!.role != UserRole.admin) {
-        _browseRole = _currentUser!.role;
-      }
+      await _completeAuthenticatedSession(
+        accessToken: loginUser.token,
+        refreshToken: loginUser.refreshToken,
+        fallbackUser: loginUser,
+      );
 
       _isLoading = false;
       notifyListeners();
@@ -320,6 +407,8 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     required String role,
   }) async {
+    if (_isLoading) return false;
+
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -334,30 +423,11 @@ class AuthProvider extends ChangeNotifier {
 
       _registeredUser = regUser;
 
-      final authToken = regUser.token;
-      final refToken = regUser.refreshToken;
-
-      if (authToken != null && authToken.isNotEmpty) {
-        _token = authToken;
-        _refreshToken = refToken;
-
-        // Keep token data into Hive
-        await StorageService().saveAuthTokens(
-          accessToken: authToken,
-          refreshToken: refToken,
-        );
-
-        // Fetch current user via /users/me using the access token
-        final meUser = await fetchCurrentUser(authToken);
-        if (meUser == null) {
-          _currentUser = _mapUserEntityToAppUser(regUser);
-        }
-      } else {
-        _currentUser = _mapUserEntityToAppUser(regUser);
-      }
-      if (_currentUser != null && _currentUser!.role != UserRole.admin) {
-        _browseRole = _currentUser!.role;
-      }
+      await _completeAuthenticatedSession(
+        accessToken: regUser.token,
+        refreshToken: regUser.refreshToken,
+        fallbackUser: regUser,
+      );
 
       _isLoading = false;
       notifyListeners();
@@ -373,7 +443,7 @@ class AuthProvider extends ChangeNotifier {
   /// Logs out user: calls POST /api/v1/auth/logout API with bearer token,
   /// cleans Hive data, clears in-memory state and notifies listeners.
   Future<void> logout() async {
-    final tokenToInvalidate = _token ?? await StorageService().getAccessToken();
+    final tokenToInvalidate = _token ?? await _storageService.getAccessToken();
 
     if (tokenToInvalidate != null && tokenToInvalidate.isNotEmpty) {
       try {
@@ -388,7 +458,7 @@ class AuthProvider extends ChangeNotifier {
     _refreshToken = null;
     _currentUser = null;
     // Clean Hive data
-    await StorageService().clearAuthData();
+    await _storageService.clearAuthData();
     notifyListeners();
   }
 
@@ -409,7 +479,7 @@ class AuthProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
-    final token = _token ?? await StorageService().getAccessToken();
+    final token = _token ?? await _storageService.getAccessToken();
     if (token == null || token.isEmpty) {
       _errorMessage = 'User not authenticated.';
       _isLoading = false;

@@ -191,7 +191,12 @@ class AuthGuard {
                       final result = await Navigator.push<bool>(
                         sheetCtx,
                         MaterialPageRoute(
-                          builder: (_) => const LoginScreen(returnToCaller: true),
+                          builder: (_) => LoginScreen(
+                            returnToCaller: true,
+                            suggestedRole: requiredRole != null
+                                ? initialRegisterRole
+                                : null,
+                          ),
                         ),
                       );
                       if (sheetCtx.mounted && result == true) {
@@ -352,7 +357,10 @@ class AuthGuard {
                       final result = await Navigator.push<bool>(
                         sheetCtx,
                         MaterialPageRoute(
-                          builder: (_) => const LoginScreen(returnToCaller: true),
+                          builder: (_) => LoginScreen(
+                            returnToCaller: true,
+                            suggestedRole: initialRegisterRole,
+                          ),
                         ),
                       );
                       if (sheetCtx.mounted && result == true) {

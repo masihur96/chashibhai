@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import '../../../../configs/network/api_logger.dart';
 import '../../../../core/constants/api_path.dart';
+import '../models/login_or_register_response_model.dart';
 import '../models/login_request_model.dart';
 import '../models/refresh_token_request_model.dart';
 import '../models/register_request_model.dart';
@@ -15,7 +17,27 @@ class TokenExpiredException implements Exception {
   String toString() => message;
 }
 
+class AuthApiException implements Exception {
+  final String message;
+  final int? statusCode;
+  final String? code;
+  final bool isNetworkError;
+
+  const AuthApiException(
+    this.message, {
+    this.statusCode,
+    this.code,
+    this.isNetworkError = false,
+  });
+
+  @override
+  String toString() => message;
+}
+
 abstract class AuthRemoteDataSource {
+  Future<LoginOrRegisterResponseModel> loginOrRegister(
+    LoginOrRegisterRequestModel request,
+  );
   Future<UserModel> register(RegisterRequestModel request);
   Future<UserModel> login(LoginRequestModel request);
   Future<UserModel> getMe(String token);
@@ -28,6 +50,7 @@ abstract class AuthRemoteDataSource {
 }
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
+  static const Duration _requestTimeout = Duration(seconds: 20);
   final HttpClient _client;
 
   AuthRemoteDataSourceImpl({HttpClient? client})
@@ -35,9 +58,32 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     _client.connectionTimeout = const Duration(seconds: 15);
   }
 
-  @override
-  Future<UserModel> register(RegisterRequestModel request) async {
-    final endpoint = ApiPath.register;
+  String _extractErrorMessage(
+    dynamic decodedJson,
+    String responseBody,
+    String fallbackMessage,
+  ) {
+    if (decodedJson is Map<String, dynamic>) {
+      final raw = decodedJson['error'] ??
+          decodedJson['message'] ??
+          decodedJson['detail'];
+      if (raw is List) {
+        return raw.map((e) => e.toString()).join('; ');
+      }
+      if (raw != null && raw.toString().trim().isNotEmpty) {
+        return raw.toString();
+      }
+    } else if (responseBody.trim().isNotEmpty) {
+      return responseBody;
+    }
+    return fallbackMessage;
+  }
+
+  Future<Map<String, dynamic>?> _postJson({
+    required String endpoint,
+    required Map<String, dynamic> body,
+    required String failureContext,
+  }) async {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
@@ -50,21 +96,24 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       method: 'POST',
       uri: uri,
       headers: headers,
-      body: request.toJson(),
+      body: body,
     );
 
     try {
-      final httpRequest = await _client.postUrl(uri);
+      final httpRequest = await _client.postUrl(uri).timeout(_requestTimeout);
       headers.forEach((key, value) => httpRequest.headers.set(key, value));
 
-      final bodyBytes = utf8.encode(jsonEncode(request.toJson()));
+      final bodyBytes = utf8.encode(jsonEncode(body));
       httpRequest.contentLength = bodyBytes.length;
       httpRequest.add(bodyBytes);
 
-      final httpResponse = await httpRequest.close();
+      final httpResponse = await httpRequest.close().timeout(_requestTimeout);
       stopwatch.stop();
 
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      final responseBody = await httpResponse
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_requestTimeout);
 
       dynamic decodedJson;
       try {
@@ -81,144 +130,143 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           duration: stopwatch.elapsed,
           body: decodedJson ?? responseBody,
         );
+        return decodedJson is Map<String, dynamic> ? decodedJson : null;
+      }
 
-        if (decodedJson is Map<String, dynamic>) {
-          return UserModel.fromJson(decodedJson);
-        } else {
-          return UserModel(
-            name: request.name,
-            phone: request.phone,
-            role: request.role,
-          );
-        }
-      } else {
-        String errorMessage =
-            'Registration failed with status code ${httpResponse.statusCode}';
-        if (decodedJson is Map<String, dynamic>) {
-          errorMessage = decodedJson['message']?.toString() ??
-              decodedJson['error']?.toString() ??
-              decodedJson['detail']?.toString() ??
-              errorMessage;
-        } else if (responseBody.isNotEmpty) {
-          errorMessage = responseBody;
-        }
+      final errorMessage = _extractErrorMessage(
+        decodedJson,
+        responseBody,
+        '$failureContext with status code ${httpResponse.statusCode}',
+      );
+      final errorCode = decodedJson is Map<String, dynamic>
+          ? decodedJson['code']?.toString()
+          : null;
 
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        statusCode: httpResponse.statusCode,
+        duration: stopwatch.elapsed,
+        error: errorMessage,
+        body: decodedJson ?? responseBody,
+      );
+
+      throw AuthApiException(
+        errorMessage,
+        statusCode: httpResponse.statusCode,
+        code: errorCode,
+      );
+    } on SocketException catch (e) {
+      stopwatch.stop();
+      final err =
+          'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection and try again.';
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw AuthApiException(err, isNetworkError: true);
+    } on TimeoutException catch (_) {
+      stopwatch.stop();
+      const err =
+          'Connection timed out. Please check your internet connection and try again.';
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw const AuthApiException(err, isNetworkError: true);
+    } on HandshakeException catch (e) {
+      stopwatch.stop();
+      final err =
+          'Secure connection failed ($e). Please check your network and try again.';
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw AuthApiException(err, isNetworkError: true);
+    } on HttpException catch (e) {
+      stopwatch.stop();
+      final err =
+          'Network error occurred ($e). Please check your internet connection and try again.';
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw AuthApiException(err, isNetworkError: true);
+    } catch (e) {
+      stopwatch.stop();
+      if (e is! AuthApiException && e is! Exception) {
         ApiLogger.logError(
           method: 'POST',
           uri: uri,
-          statusCode: httpResponse.statusCode,
           duration: stopwatch.elapsed,
-          error: errorMessage,
-          body: decodedJson ?? responseBody,
+          error: e,
         );
-
-        throw Exception(errorMessage);
-      }
-    } on SocketException catch (e) {
-      stopwatch.stop();
-      final err = 'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection and try again.';
-      ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: err);
-      throw Exception(err);
-    } catch (e) {
-      stopwatch.stop();
-      if (e is! Exception) {
-        ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: e);
       }
       rethrow;
     }
   }
 
   @override
-  Future<UserModel> login(LoginRequestModel request) async {
-    final endpoint = ApiPath.login;
-    final uri = Uri.parse(endpoint);
-    final stopwatch = Stopwatch()..start();
-
-    final headers = {
-      'accept': '*/*',
-      'Content-Type': 'application/json; charset=utf-8',
-    };
-
-    ApiLogger.logRequest(
-      method: 'POST',
-      uri: uri,
-      headers: headers,
+  Future<LoginOrRegisterResponseModel> loginOrRegister(
+    LoginOrRegisterRequestModel request,
+  ) async {
+    final decodedJson = await _postJson(
+      endpoint: ApiPath.loginOrRegister,
       body: request.toJson(),
+      failureContext: 'Authentication failed',
     );
 
-    try {
-      final httpRequest = await _client.postUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      final bodyBytes = utf8.encode(jsonEncode(request.toJson()));
-      httpRequest.contentLength = bodyBytes.length;
-      httpRequest.add(bodyBytes);
-
-      final httpResponse = await httpRequest.close();
-      stopwatch.stop();
-
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
-
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 201) {
-        ApiLogger.logResponse(
-          method: 'POST',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-
-        if (decodedJson is Map<String, dynamic>) {
-          return UserModel.fromJson(decodedJson);
-        } else {
-          return UserModel(
-            name: 'User',
-            phone: request.phone,
-            role: 'BUYER',
-          );
-        }
-      } else {
-        String errorMessage =
-            'Login failed with status code ${httpResponse.statusCode}';
-        if (decodedJson is Map<String, dynamic>) {
-          errorMessage = decodedJson['message']?.toString() ??
-              decodedJson['error']?.toString() ??
-              decodedJson['detail']?.toString() ??
-              errorMessage;
-        } else if (responseBody.isNotEmpty) {
-          errorMessage = responseBody;
-        }
-
-        ApiLogger.logError(
-          method: 'POST',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          error: errorMessage,
-          body: decodedJson ?? responseBody,
-        );
-
-        throw Exception(errorMessage);
-      }
-    } on SocketException catch (e) {
-      stopwatch.stop();
-      final err = 'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection and try again.';
-      ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: err);
-      throw Exception(err);
-    } catch (e) {
-      stopwatch.stop();
-      if (e is! Exception) {
-        ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: e);
-      }
-      rethrow;
+    if (decodedJson == null) {
+      throw const AuthApiException(
+        'Invalid response format from /auth/login-or-register',
+      );
     }
+
+    return LoginOrRegisterResponseModel.fromJson(decodedJson);
+  }
+
+  @override
+  Future<UserModel> register(RegisterRequestModel request) async {
+    final decodedJson = await _postJson(
+      endpoint: ApiPath.register,
+      body: request.toJson(),
+      failureContext: 'Registration failed',
+    );
+
+    if (decodedJson != null) {
+      return UserModel.fromJson(decodedJson);
+    }
+    return UserModel(
+      name: request.name,
+      phone: request.phone,
+      role: request.role,
+    );
+  }
+
+  @override
+  Future<UserModel> login(LoginRequestModel request) async {
+    final decodedJson = await _postJson(
+      endpoint: ApiPath.login,
+      body: request.toJson(),
+      failureContext: 'Login failed',
+    );
+
+    if (decodedJson != null) {
+      return UserModel.fromJson(decodedJson);
+    }
+    return UserModel(
+      name: 'User',
+      phone: request.phone,
+      role: 'BUYER',
+    );
   }
 
   @override
@@ -239,13 +287,16 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     );
 
     try {
-      final httpRequest = await _client.getUrl(uri);
+      final httpRequest = await _client.getUrl(uri).timeout(_requestTimeout);
       headers.forEach((key, value) => httpRequest.headers.set(key, value));
 
-      final httpResponse = await httpRequest.close();
+      final httpResponse = await httpRequest.close().timeout(_requestTimeout);
       stopwatch.stop();
 
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      final responseBody = await httpResponse
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_requestTimeout);
 
       dynamic decodedJson;
       try {
@@ -266,7 +317,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         if (decodedJson is Map<String, dynamic>) {
           return UserModel.fromJson(decodedJson, token);
         } else {
-          throw Exception('Invalid response format from /users/me');
+          throw const AuthApiException('Invalid response format from /users/me');
         }
       } else if (httpResponse.statusCode == 401) {
         ApiLogger.logError(
@@ -279,16 +330,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         );
         throw TokenExpiredException('Access token expired or unauthorized (HTTP 401)');
       } else {
-        String errorMessage =
-            'Failed to fetch user with status ${httpResponse.statusCode}';
-        if (decodedJson is Map<String, dynamic>) {
-          errorMessage = decodedJson['message']?.toString() ??
-              decodedJson['error']?.toString() ??
-              decodedJson['detail']?.toString() ??
-              errorMessage;
-        } else if (responseBody.isNotEmpty) {
-          errorMessage = responseBody;
-        }
+        final errorMessage = _extractErrorMessage(
+          decodedJson,
+          responseBody,
+          'Failed to fetch user with status ${httpResponse.statusCode}',
+        );
 
         ApiLogger.logError(
           method: 'GET',
@@ -299,13 +345,27 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           body: decodedJson ?? responseBody,
         );
 
-        throw Exception(errorMessage);
+        throw AuthApiException(
+          errorMessage,
+          statusCode: httpResponse.statusCode,
+        );
       }
     } on SocketException catch (e) {
       stopwatch.stop();
-      final err = 'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection and try again.';
+      final err =
+          'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection and try again.';
       ApiLogger.logError(method: 'GET', uri: uri, duration: stopwatch.elapsed, error: err);
-      throw Exception(err);
+      throw AuthApiException(err, isNetworkError: true);
+    } on TimeoutException catch (_) {
+      stopwatch.stop();
+      const err = 'Connection timed out while loading user profile.';
+      ApiLogger.logError(method: 'GET', uri: uri, duration: stopwatch.elapsed, error: err);
+      throw const AuthApiException(err, isNetworkError: true);
+    } on HttpException catch (e) {
+      stopwatch.stop();
+      final err = 'Network error occurred ($e). Please try again.';
+      ApiLogger.logError(method: 'GET', uri: uri, duration: stopwatch.elapsed, error: err);
+      throw AuthApiException(err, isNetworkError: true);
     } catch (e) {
       stopwatch.stop();
       if (e is! Exception) {
@@ -317,91 +377,17 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
 
   @override
   Future<TokenModel> refreshToken(RefreshTokenRequestModel request) async {
-    final endpoint = ApiPath.refresh;
-    final uri = Uri.parse(endpoint);
-    final stopwatch = Stopwatch()..start();
-
-    final headers = {
-      'accept': '*/*',
-      'Content-Type': 'application/json; charset=utf-8',
-    };
-
-    ApiLogger.logRequest(
-      method: 'POST',
-      uri: uri,
-      headers: headers,
+    final decodedJson = await _postJson(
+      endpoint: ApiPath.refresh,
       body: request.toJson(),
+      failureContext: 'Token refresh failed',
     );
 
-    try {
-      final httpRequest = await _client.postUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      final bodyBytes = utf8.encode(jsonEncode(request.toJson()));
-      httpRequest.contentLength = bodyBytes.length;
-      httpRequest.add(bodyBytes);
-
-      final httpResponse = await httpRequest.close();
-      stopwatch.stop();
-
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
-
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 201) {
-        ApiLogger.logResponse(
-          method: 'POST',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-
-        if (decodedJson is Map<String, dynamic>) {
-          return TokenModel.fromJson(decodedJson, request.refreshToken);
-        } else {
-          throw Exception('Invalid response format from /auth/refresh');
-        }
-      } else {
-        String errorMessage =
-            'Token refresh failed with status code ${httpResponse.statusCode}';
-        if (decodedJson is Map<String, dynamic>) {
-          errorMessage = decodedJson['message']?.toString() ??
-              decodedJson['error']?.toString() ??
-              decodedJson['detail']?.toString() ??
-              errorMessage;
-        } else if (responseBody.isNotEmpty) {
-          errorMessage = responseBody;
-        }
-
-        ApiLogger.logError(
-          method: 'POST',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          error: errorMessage,
-          body: decodedJson ?? responseBody,
-        );
-
-        throw Exception(errorMessage);
-      }
-    } on SocketException catch (e) {
-      stopwatch.stop();
-      final err = 'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection and try again.';
-      ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: err);
-      throw Exception(err);
-    } catch (e) {
-      stopwatch.stop();
-      if (e is! Exception) {
-        ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: e);
-      }
-      rethrow;
+    if (decodedJson == null) {
+      throw const AuthApiException('Invalid response format from /auth/refresh');
     }
+
+    return TokenModel.fromJson(decodedJson, request.refreshToken);
   }
 
   @override
@@ -423,14 +409,17 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     );
 
     try {
-      final httpRequest = await _client.postUrl(uri);
+      final httpRequest = await _client.postUrl(uri).timeout(_requestTimeout);
       headers.forEach((key, value) => httpRequest.headers.set(key, value));
       httpRequest.write('');
 
-      final httpResponse = await httpRequest.close();
+      final httpResponse = await httpRequest.close().timeout(_requestTimeout);
       stopwatch.stop();
 
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      final responseBody = await httpResponse
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_requestTimeout);
 
       dynamic decodedJson;
       try {
@@ -490,17 +479,20 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     );
 
     try {
-      final httpRequest = await _client.patchUrl(uri);
+      final httpRequest = await _client.patchUrl(uri).timeout(_requestTimeout);
       headers.forEach((key, value) => httpRequest.headers.set(key, value));
 
       final bodyBytes = utf8.encode(jsonEncode(data));
       httpRequest.contentLength = bodyBytes.length;
       httpRequest.add(bodyBytes);
 
-      final httpResponse = await httpRequest.close();
+      final httpResponse = await httpRequest.close().timeout(_requestTimeout);
       stopwatch.stop();
 
-      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      final responseBody = await httpResponse
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_requestTimeout);
 
       dynamic decodedJson;
       try {
@@ -530,16 +522,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           );
         }
       } else {
-        String errorMessage =
-            'Failed to update profile with status ${httpResponse.statusCode}';
-        if (decodedJson is Map<String, dynamic>) {
-          errorMessage = decodedJson['message']?.toString() ??
-              decodedJson['error']?.toString() ??
-              decodedJson['detail']?.toString() ??
-              errorMessage;
-        } else if (responseBody.isNotEmpty) {
-          errorMessage = responseBody;
-        }
+        final errorMessage = _extractErrorMessage(
+          decodedJson,
+          responseBody,
+          'Failed to update profile with status ${httpResponse.statusCode}',
+        );
 
         ApiLogger.logError(
           method: 'PATCH',
@@ -550,13 +537,21 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           body: decodedJson ?? responseBody,
         );
 
-        throw Exception(errorMessage);
+        throw AuthApiException(
+          errorMessage,
+          statusCode: httpResponse.statusCode,
+        );
       }
     } on SocketException catch (e) {
       stopwatch.stop();
       final err = 'Cannot connect to server at ${uri.host}:${uri.port} ($e)';
       ApiLogger.logError(method: 'PATCH', uri: uri, duration: stopwatch.elapsed, error: err);
-      throw Exception(err);
+      throw AuthApiException(err, isNetworkError: true);
+    } on TimeoutException catch (_) {
+      stopwatch.stop();
+      const err = 'Connection timed out while updating profile.';
+      ApiLogger.logError(method: 'PATCH', uri: uri, duration: stopwatch.elapsed, error: err);
+      throw const AuthApiException(err, isNetworkError: true);
     } catch (e) {
       stopwatch.stop();
       if (e is! Exception) {

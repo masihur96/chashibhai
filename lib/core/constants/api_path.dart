@@ -22,6 +22,7 @@ class ApiPath {
   static String get upload => '$baseUrl/upload';
 
   // Auth endpoints
+  static String get loginOrRegister => '$baseUrl/auth/login-or-register';
   static String get login => '$baseUrl/auth/login';
   static String get register => '$baseUrl/auth/register';
   static String get logout => '$baseUrl/auth/logout';

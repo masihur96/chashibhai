@@ -49,6 +49,9 @@ class AppTranslations {
 
       // Auth & Registration
       'create_account': 'Create Account',
+      'complete_registration': 'Complete Registration',
+      'complete_registration_subtitle': 'Enter your name and choose your role to finish creating your account.',
+      'registering_for_phone': 'Phone Number',
       'join_community': 'Join ChashiBhai to buy, sell, and grow together.',
       'select_role': 'Select Your Role',
       'farmer': 'Farmer',
@@ -69,14 +72,16 @@ class AppTranslations {
       'passwords_dont_match': 'Passwords do not match',
       'enter_name': 'Please enter your full name',
       'enter_phone': 'Please enter your phone number',
+      'valid_bd_phone': 'Enter a valid Bangladeshi number (e.g. 017XXXXXXXX)',
       'phone_min_digits': 'Phone number must be at least 11 digits',
       'enter_password': 'Please enter a password',
-      'password_min_chars': 'Password must be at least 6 characters',
+      'password_min_chars': 'Password must be at least 8 characters',
 
       // Login
       'welcome_back': 'Welcome to ChashiBhai',
-      'login_subtitle': 'Your trusted B2B agri marketplace. Login to continue trading.',
+      'login_subtitle': 'Your trusted B2B agri marketplace. Enter your phone & password to continue.',
       'login_button': 'Login',
+      'continue_button': 'Continue',
       'login_success': 'Login successful!',
       'send_otp': 'Send OTP',
       'dont_have_account': "Don't have an account?",
@@ -133,6 +138,9 @@ class AppTranslations {
 
       // Auth & Registration
       'create_account': 'অ্যাকাউন্ট তৈরি করুন',
+      'complete_registration': 'নিবন্ধন সম্পূর্ণ করুন',
+      'complete_registration_subtitle': 'আপনার অ্যাকাউন্ট তৈরি সম্পন্ন করতে নাম লিখুন এবং ভূমিকা নির্বাচন করুন।',
+      'registering_for_phone': 'ফোন নম্বর',
       'join_community': 'পণ্য কেনাবেচা ও অগ্রগতির জন্য চাষীভাইয়ে যোগ দিন।',
       'select_role': 'আপনার ভূমিকা নির্বাচন করুন',
       'farmer': 'কৃষক',
@@ -153,14 +161,16 @@ class AppTranslations {
       'passwords_dont_match': 'পাসওয়ার্ড দুটি মেলেনি',
       'enter_name': 'অনুগ্রহ করে আপনার পুরো নাম লিখুন',
       'enter_phone': 'অনুগ্রহ করে ফোন নম্বর লিখুন',
+      'valid_bd_phone': 'সঠিক বাংলাদেশি ফোন নম্বর দিন (যেমন: 017XXXXXXXX)',
       'phone_min_digits': 'ফোন নম্বর কমপক্ষে ১১ ডিজিটের হতে হবে',
       'enter_password': 'অনুগ্রহ করে পাসওয়ার্ড দিন',
-      'password_min_chars': 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে',
+      'password_min_chars': 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে',
 
       // Login
       'welcome_back': 'চাষীভাইয়ে স্বাগতম',
-      'login_subtitle': 'আপনার বিশ্বস্ত কৃষি মার্কেটপ্লেস। লেনদেন চালিয়ে যেতে লগইন করুন।',
+      'login_subtitle': 'আপনার বিশ্বস্ত কৃষি মার্কেটপ্লেস। চালিয়ে যেতে ফোন নম্বর ও পাসওয়ার্ড দিন।',
       'login_button': 'লগইন করুন',
+      'continue_button': 'চালিয়ে যান',
       'login_success': 'সফলভাবে লগইন হয়েছে!',
       'send_otp': 'ওটিপি পাঠান',
       'dont_have_account': 'অ্যাকাউন্ট নেই?',

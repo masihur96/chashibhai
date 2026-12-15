@@ -5,17 +5,24 @@ import '../../../../core/utils/localization.dart';
 import '../../../../core/widgets/language_toggle_button.dart';
 import '../../../../main.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
+import '../../domain/entities/auth_flow_result.dart';
 import '../providers/auth_provider.dart';
 import './login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   final bool returnToCaller;
   final String? initialRole;
+  final String? initialPhone;
+  final String? initialPassword;
+  final bool isRegistrationCompletion;
 
   const RegisterScreen({
     super.key,
     this.returnToCaller = false,
     this.initialRole,
+    this.initialPhone,
+    this.initialPassword,
+    this.isRegistrationCompletion = false,
   });
 
   @override
@@ -23,6 +30,8 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  static final RegExp _bdPhoneRegex = RegExp(r'^(?:\+88)?01[3-9]\d{8}$');
+
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
@@ -30,15 +39,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  // Role: "FARMER" or "BUYER" matching curl specification
+  // Role: "FARMER" or "BUYER"
   late String _selectedRole;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedRole = widget.initialRole ?? 'FARMER';
+    final roleUpper = widget.initialRole?.trim().toUpperCase();
+    _selectedRole =
+        (roleUpper == 'FARMER' || roleUpper == 'BUYER') ? roleUpper! : 'FARMER';
+    if (widget.initialPhone != null) {
+      _phoneController.text = widget.initialPhone!;
+    }
+    if (widget.initialPassword != null) {
+      _passwordController.text = widget.initialPassword!;
+      _confirmPasswordController.text = widget.initialPassword!;
+    }
   }
 
   @override
@@ -50,69 +69,99 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  String _normalizePhoneInput(String input) {
+    return input.replaceAll(RegExp(r'[\s-]+'), '').trim();
+  }
+
   Future<void> _handleRegister(String languageCode) async {
+    final authProvider = context.read<AuthProvider>();
+    if (_isSubmitting || authProvider.isLoading) {
+      return;
+    }
+
     // Clear any previous error
-    context.read<AuthProvider>().clearError();
+    authProvider.clearError();
 
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    final authProvider = context.read<AuthProvider>();
+    final phone = widget.isRegistrationCompletion
+        ? _normalizePhoneInput(widget.initialPhone ?? _phoneController.text)
+        : _normalizePhoneInput(_phoneController.text);
+    final password = widget.isRegistrationCompletion
+        ? (widget.initialPassword ?? _passwordController.text)
+        : _passwordController.text;
 
-    final success = await authProvider.register(
-      name: _nameController.text.trim(),
-      phone: _phoneController.text.trim(),
-      password: _passwordController.text,
-      role: _selectedRole,
-    );
+    setState(() => _isSubmitting = true);
 
-    if (!mounted) return;
+    try {
+      final result = await authProvider.loginOrRegister(
+        phone: phone,
+        password: password,
+        name: _nameController.text.trim(),
+        role: _selectedRole,
+      );
 
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_outline, color: Colors.white),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'registration_success'.tr(languageCode),
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+      if (!mounted) return;
+
+      if (result != null &&
+          (result.status == AuthFlowStatus.registrationSuccess ||
+              result.status == AuthFlowStatus.loginSuccess)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_outline, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'registration_success'.tr(languageCode),
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            backgroundColor: const Color(0xFF2E7D32),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            duration: const Duration(seconds: 3),
           ),
-          backgroundColor: const Color(0xFF2E7D32),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+        );
 
-      if (widget.returnToCaller) {
-        Navigator.pop(context, true);
+        if (widget.returnToCaller) {
+          Navigator.pop(context, true);
+        } else {
+          RoleWrapper.navigate(context, authProvider.userRole);
+        }
       } else {
-        RoleWrapper.navigate(context, authProvider.userRole);
-      }
-    } else {
-      final error = authProvider.errorMessage ?? 'Registration failed. Please try again.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.error_outline, color: Colors.white),
-              const SizedBox(width: 12),
-              Expanded(child: Text(error)),
-            ],
+        final error =
+            authProvider.errorMessage ??
+            'Registration failed. Please try again.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(child: Text(error)),
+              ],
+            ),
+            backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            duration: const Duration(seconds: 4),
           ),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 4),
-        ),
-      );
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -120,7 +169,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final languageCode = context.watch<AppStateProvider>().appLocale;
     final authProvider = context.watch<AuthProvider>();
-    final isLoading = authProvider.isLoading;
+    final isLoading = authProvider.isLoading || _isSubmitting;
+    final isCompletion = widget.isRegistrationCompletion;
 
     final roleTitle = _selectedRole == 'FARMER'
         ? 'farmer'.tr(languageCode)
@@ -134,7 +184,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
-          onPressed: () => Navigator.maybePop(context),
+          onPressed: isLoading
+              ? null
+              : () {
+                  context.read<AuthProvider>().clearError();
+                  Navigator.maybePop(context);
+                },
         ),
         actions: const [
           Padding(
@@ -153,7 +208,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
               children: [
                 // Header
                 Text(
-                  'create_account'.tr(languageCode),
+                  isCompletion
+                      ? 'complete_registration'.tr(languageCode)
+                      : 'create_account'.tr(languageCode),
                   style: GoogleFonts.outfit(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
@@ -162,13 +219,71 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'join_community'.tr(languageCode),
+                  isCompletion
+                      ? 'complete_registration_subtitle'.tr(languageCode)
+                      : 'join_community'.tr(languageCode),
                   style: TextStyle(
                     fontSize: 14,
                     color: Colors.grey.shade600,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
+
+                // Preserved Phone Summary (shown in registration completion mode)
+                if (isCompletion) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9).withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF2E7D32).withOpacity(0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.phone_android_rounded,
+                          color: Color(0xFF2E7D32),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'registering_for_phone'.tr(languageCode),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Colors.grey.shade700,
+                                ),
+                              ),
+                              Text(
+                                _phoneController.text,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: const Color(0xFF1B5E20),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.lock_rounded,
+                          color: Color(0xFF2E7D32),
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
 
                 // Role Selection
                 Text(
@@ -189,7 +304,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         roleValue: 'FARMER',
                         icon: Icons.agriculture_rounded,
                         isSelected: _selectedRole == 'FARMER',
-                        onTap: () => setState(() => _selectedRole = 'FARMER'),
+                        onTap: isLoading
+                            ? () {}
+                            : () => setState(() => _selectedRole = 'FARMER'),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -200,7 +317,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         roleValue: 'BUYER',
                         icon: Icons.storefront_rounded,
                         isSelected: _selectedRole == 'BUYER',
-                        onTap: () => setState(() => _selectedRole = 'BUYER'),
+                        onTap: isLoading
+                            ? () {}
+                            : () => setState(() => _selectedRole = 'BUYER'),
                       ),
                     ),
                   ],
@@ -211,7 +330,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 if (authProvider.errorMessage != null) ...[
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.red.shade50,
                       borderRadius: BorderRadius.circular(12),
@@ -220,7 +342,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: Colors.red.shade700,
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -243,6 +369,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _nameController,
                   enabled: !isLoading,
                   textCapitalization: TextCapitalization.words,
+                  textInputAction: isCompletion
+                      ? TextInputAction.done
+                      : TextInputAction.next,
+                  onFieldSubmitted: isCompletion
+                      ? (_) => _handleRegister(languageCode)
+                      : null,
                   decoration: InputDecoration(
                     labelText: 'full_name'.tr(languageCode),
                     hintText: 'full_name_hint'.tr(languageCode),
@@ -259,7 +391,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF2E7D32),
+                        width: 2,
+                      ),
                     ),
                   ),
                   validator: (value) {
@@ -272,128 +407,150 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 16),
 
-                // Phone Number field
-                TextFormField(
-                  controller: _phoneController,
-                  enabled: !isLoading,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: 'phone_number'.tr(languageCode),
-                    hintText: 'phone_hint'.tr(languageCode),
-                    prefixIcon: const Icon(Icons.phone_outlined),
-                    filled: true,
-                    fillColor: Colors.grey.shade50,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'enter_phone'.tr(languageCode);
-                    }
-                    final cleanPhone = value.replaceAll(RegExp(r'\s+'), '');
-                    if (cleanPhone.length < 11) {
-                      return 'phone_min_digits'.tr(languageCode);
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
+                // Phone + Password fields (only shown when RegisterScreen is opened standalone)
+                if (!isCompletion) ...[
+                  const SizedBox(height: 16),
 
-                // Password field
-                TextFormField(
-                  controller: _passwordController,
-                  enabled: !isLoading,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'password'.tr(languageCode),
-                    hintText: 'password_hint'.tr(languageCode),
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        color: Colors.grey.shade600,
+                  // Phone Number field
+                  TextFormField(
+                    controller: _phoneController,
+                    enabled: !isLoading,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: 'phone_number'.tr(languageCode),
+                      hintText: 'phone_hint'.tr(languageCode),
+                      prefixIcon: const Icon(Icons.phone_outlined),
+                      filled: true,
+                      fillColor: Colors.grey.shade50,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
                       ),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey.shade50,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'enter_password'.tr(languageCode);
-                    }
-                    if (value.length < 6) {
-                      return 'password_min_chars'.tr(languageCode);
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                // Confirm Password field
-                TextFormField(
-                  controller: _confirmPasswordController,
-                  enabled: !isLoading,
-                  obscureText: _obscureConfirmPassword,
-                  decoration: InputDecoration(
-                    labelText: 'confirm_password'.tr(languageCode),
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        color: Colors.grey.shade600,
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
                       ),
-                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2E7D32),
+                          width: 2,
+                        ),
+                      ),
                     ),
-                    filled: true,
-                    fillColor: Colors.grey.shade50,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
-                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'enter_phone'.tr(languageCode);
+                      }
+                      final cleanPhone = _normalizePhoneInput(value);
+                      if (!_bdPhoneRegex.hasMatch(cleanPhone)) {
+                        return 'valid_bd_phone'.tr(languageCode);
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'confirm_password'.tr(languageCode);
-                    }
-                    if (value != _passwordController.text) {
-                      return 'passwords_dont_match'.tr(languageCode);
-                    }
-                    return null;
-                  },
-                ),
+                  const SizedBox(height: 16),
+
+                  // Password field
+                  TextFormField(
+                    controller: _passwordController,
+                    enabled: !isLoading,
+                    obscureText: _obscurePassword,
+                    decoration: InputDecoration(
+                      labelText: 'password'.tr(languageCode),
+                      hintText: 'password_hint'.tr(languageCode),
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: Colors.grey.shade600,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                      ),
+                      filled: true,
+                      fillColor: Colors.grey.shade50,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2E7D32),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'enter_password'.tr(languageCode);
+                      }
+                      if (value.length < 8) {
+                        return 'password_min_chars'.tr(languageCode);
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Confirm Password field
+                  TextFormField(
+                    controller: _confirmPasswordController,
+                    enabled: !isLoading,
+                    obscureText: _obscureConfirmPassword,
+                    decoration: InputDecoration(
+                      labelText: 'confirm_password'.tr(languageCode),
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscureConfirmPassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: Colors.grey.shade600,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscureConfirmPassword =
+                              !_obscureConfirmPassword,
+                        ),
+                      ),
+                      filled: true,
+                      fillColor: Colors.grey.shade50,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2E7D32),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'confirm_password'.tr(languageCode);
+                      }
+                      if (value != _passwordController.text) {
+                        return 'passwords_dont_match'.tr(languageCode);
+                      }
+                      return null;
+                    },
+                  ),
+                ],
                 const SizedBox(height: 28),
 
                 // Register Submit Button
@@ -401,7 +558,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: isLoading ? null : () => _handleRegister(languageCode),
+                    onPressed: isLoading
+                        ? null
+                        : () => _handleRegister(languageCode),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2E7D32),
                       foregroundColor: Colors.white,
@@ -409,7 +568,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      disabledBackgroundColor: const Color(0xFF2E7D32).withOpacity(0.6),
+                      disabledBackgroundColor:
+                          const Color(0xFF2E7D32).withOpacity(0.6),
                     ),
                     child: isLoading
                         ? const SizedBox(
@@ -417,7 +577,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             height: 24,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           )
                         : Text(
@@ -431,36 +593,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 24),
 
-                // Link to Login
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '${'already_have_account'.tr(languageCode)} ',
-                      style: TextStyle(color: Colors.grey.shade700, fontSize: 14),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => LoginScreen(
-                              returnToCaller: widget.returnToCaller,
-                            ),
-                          ),
-                        );
-                      },
-                      child: Text(
-                        'login_link'.tr(languageCode),
-                        style: const TextStyle(
-                          color: Color(0xFF2E7D32),
-                          fontWeight: FontWeight.bold,
+                // Link to Login (only in standalone mode; completion screen already came from LoginScreen)
+                if (!isCompletion)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '${'already_have_account'.tr(languageCode)} ',
+                        style: TextStyle(
+                          color: Colors.grey.shade700,
                           fontSize: 14,
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                      GestureDetector(
+                        onTap: isLoading
+                            ? null
+                            : () {
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => LoginScreen(
+                                      returnToCaller: widget.returnToCaller,
+                                    ),
+                                  ),
+                                );
+                              },
+                        child: Text(
+                          'login_link'.tr(languageCode),
+                          style: const TextStyle(
+                            color: Color(0xFF2E7D32),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 const SizedBox(height: 20),
               ],
             ),
@@ -533,7 +701,9 @@ class _RoleCard extends StatelessWidget {
               subtitle,
               style: TextStyle(
                 fontSize: 12,
-                color: isSelected ? Colors.white.withOpacity(0.85) : Colors.grey.shade600,
+                color: isSelected
+                    ? Colors.white.withOpacity(0.85)
+                    : Colors.grey.shade600,
               ),
               textAlign: TextAlign.center,
             ),

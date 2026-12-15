@@ -9,6 +9,8 @@ class UserEntity {
   final String? avatarUrl;
   final String? district;
   final bool isVerified;
+  final double walletBalance;
+  final double rating;
 
   const UserEntity({
     this.id,
@@ -21,5 +23,7 @@ class UserEntity {
     this.avatarUrl,
     this.district,
     this.isVerified = false,
+    this.walletBalance = 0.0,
+    this.rating = 0.0,
   });
 }

@@ -7,24 +7,33 @@ import '../../../../core/utils/localization.dart';
 import '../../../../core/widgets/language_toggle_button.dart';
 import '../../../../main.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
+import '../../domain/entities/auth_flow_result.dart';
 import '../providers/auth_provider.dart';
 import './register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final bool returnToCaller;
+  final String? suggestedRole;
 
-  const LoginScreen({super.key, this.returnToCaller = false});
+  const LoginScreen({
+    super.key,
+    this.returnToCaller = false,
+    this.suggestedRole,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  static final RegExp _bdPhoneRegex = RegExp(r'^(?:\+88)?01[3-9]\d{8}$');
+
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -33,52 +42,92 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _handleLogin(String languageCode) async {
-    context.read<AuthProvider>().clearError();
+  String _normalizePhoneInput(String input) {
+    return input.replaceAll(RegExp(r'[\s-]+'), '').trim();
+  }
+
+  Future<void> _handleContinue(String languageCode) async {
+    final authProvider = context.read<AuthProvider>();
+    if (_isSubmitting || authProvider.isLoading) {
+      return;
+    }
+
+    authProvider.clearError();
 
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    final authProvider = context.read<AuthProvider>();
+    final phone = _normalizePhoneInput(_phoneController.text);
+    final password = _passwordController.text;
 
-    final success = await authProvider.login(
-      phone: _phoneController.text.trim(),
-      password: _passwordController.text,
-    );
+    setState(() => _isSubmitting = true);
 
-    if (!mounted) return;
-
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_outline, color: Colors.white),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'login_success'.tr(languageCode),
-                  style: const TextStyle(fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: const Color(0xFF2E7D32),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 2),
-        ),
+    try {
+      final result = await authProvider.loginOrRegister(
+        phone: phone,
+        password: password,
       );
 
-      // Navigate to caller if requested, otherwise to the authenticated role's home
-      if (widget.returnToCaller) {
-        Navigator.pop(context, true);
-      } else {
-        RoleWrapper.navigate(context, authProvider.userRole);
+      if (!mounted) return;
+
+      if (result != null && result.requiresRegistration) {
+        final completed = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => RegisterScreen(
+              returnToCaller: widget.returnToCaller,
+              initialPhone: phone,
+              initialPassword: password,
+              initialRole: widget.suggestedRole,
+              isRegistrationCompletion: true,
+            ),
+          ),
+        );
+        if (widget.returnToCaller && completed == true && mounted) {
+          Navigator.pop(context, true);
+        }
+        return;
       }
-    } else {
-      final error = authProvider.errorMessage ?? 'Login failed. Please check your credentials.';
+
+      if (result != null &&
+          (result.status == AuthFlowStatus.loginSuccess ||
+              result.status == AuthFlowStatus.registrationSuccess)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_outline, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'login_success'.tr(languageCode),
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: const Color(0xFF2E7D32),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+
+        // Navigate to caller if requested, otherwise to the authenticated role's home
+        if (widget.returnToCaller) {
+          Navigator.pop(context, true);
+        } else {
+          RoleWrapper.navigate(context, authProvider.userRole);
+        }
+        return;
+      }
+
+      final error =
+          authProvider.errorMessage ??
+          'Login failed. Please check your credentials.';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
@@ -90,10 +139,16 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           backgroundColor: Colors.red.shade700,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           duration: const Duration(seconds: 4),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -101,7 +156,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final languageCode = context.watch<AppStateProvider>().appLocale;
     final authProvider = context.watch<AuthProvider>();
-    final isLoading = authProvider.isLoading;
+    final isLoading = authProvider.isLoading || _isSubmitting;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -158,7 +213,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.eco_rounded, size: 52, color: Colors.white),
+                      child: const Icon(
+                        Icons.eco_rounded,
+                        size: 52,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -179,7 +238,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   Center(
                     child: Text(
                       'login_subtitle'.tr(languageCode),
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 14,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -189,7 +251,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   if (authProvider.errorMessage != null) ...[
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.red.shade50,
                         borderRadius: BorderRadius.circular(12),
@@ -198,7 +263,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+                          Icon(
+                            Icons.error_outline_rounded,
+                            color: Colors.red.shade700,
+                            size: 20,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -221,6 +290,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _phoneController,
                     enabled: !isLoading,
                     keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: 'phone_number'.tr(languageCode),
                       hintText: 'phone_hint'.tr(languageCode),
@@ -237,16 +307,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2E7D32),
+                          width: 2,
+                        ),
                       ),
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
                         return 'enter_phone'.tr(languageCode);
                       }
-                      final clean = value.replaceAll(RegExp(r'\s+'), '');
-                      if (clean.length < 11) {
-                        return 'phone_min_digits'.tr(languageCode);
+                      final clean = _normalizePhoneInput(value);
+                      if (!_bdPhoneRegex.hasMatch(clean)) {
+                        return 'valid_bd_phone'.tr(languageCode);
                       }
                       return null;
                     },
@@ -258,16 +331,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _passwordController,
                     enabled: !isLoading,
                     obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _handleContinue(languageCode),
                     decoration: InputDecoration(
                       labelText: 'password'.tr(languageCode),
                       hintText: 'password_hint'.tr(languageCode),
                       prefixIcon: const Icon(Icons.lock_outline_rounded),
                       suffixIcon: IconButton(
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
                           color: Colors.grey.shade600,
                         ),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
                       ),
                       filled: true,
                       fillColor: Colors.grey.shade50,
@@ -281,14 +360,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
+                        borderSide: const BorderSide(
+                          color: Color(0xFF2E7D32),
+                          width: 2,
+                        ),
                       ),
                     ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'enter_password'.tr(languageCode);
                       }
-                      if (value.length < 6) {
+                      if (value.length < 8) {
                         return 'password_min_chars'.tr(languageCode);
                       }
                       return null;
@@ -296,12 +378,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Login Button
+                  // Continue Button
                   SizedBox(
                     width: double.infinity,
                     height: 54,
                     child: ElevatedButton(
-                      onPressed: isLoading ? null : () => _handleLogin(languageCode),
+                      onPressed: isLoading
+                          ? null
+                          : () => _handleContinue(languageCode),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2E7D32),
                         foregroundColor: Colors.white,
@@ -309,7 +393,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        disabledBackgroundColor: const Color(0xFF2E7D32).withOpacity(0.6),
+                        disabledBackgroundColor:
+                            const Color(0xFF2E7D32).withOpacity(0.6),
                       ),
                       child: isLoading
                           ? const SizedBox(
@@ -317,11 +402,13 @@ class _LoginScreenState extends State<LoginScreen> {
                               height: 24,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                               ),
                             )
                           : Text(
-                              'login_button'.tr(languageCode),
+                              'continue_button'.tr(languageCode),
                               style: GoogleFonts.outfit(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
@@ -349,11 +436,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               .read<AuthProvider>()
                               .authenticateWithBiometrics(languageCode);
                           if (authenticated) {
-                            context.read<AuthProvider>().setCurrentUser(MockData.currentUser);
+                            context.read<AuthProvider>().setCurrentUser(
+                              MockData.currentUser,
+                            );
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('login_success_biometric'.tr(languageCode)),
+                                content: Text(
+                                  'login_success_biometric'.tr(languageCode),
+                                ),
                                 backgroundColor: const Color(0xFF2E7D32),
                               ),
                             );
@@ -372,7 +463,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF2E7D32),
                           side: const BorderSide(color: Color(0xFF2E7D32)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ),
@@ -385,24 +478,31 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Text(
                         '${'dont_have_account'.tr(languageCode)} ',
-                        style: TextStyle(color: Colors.grey.shade700, fontSize: 14),
+                        style: TextStyle(
+                          color: Colors.grey.shade700,
+                          fontSize: 14,
+                        ),
                       ),
                       GestureDetector(
-                        onTap: () async {
-                          final result = await Navigator.push<bool>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => RegisterScreen(
-                                returnToCaller: widget.returnToCaller,
-                              ),
-                            ),
-                          );
-                          if (widget.returnToCaller &&
-                              result == true &&
-                              context.mounted) {
-                            Navigator.pop(context, true);
-                          }
-                        },
+                        onTap: isLoading
+                            ? null
+                            : () async {
+                                authProvider.clearError();
+                                final result = await Navigator.push<bool>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => RegisterScreen(
+                                      returnToCaller: widget.returnToCaller,
+                                      initialRole: widget.suggestedRole,
+                                    ),
+                                  ),
+                                );
+                                if (widget.returnToCaller &&
+                                    result == true &&
+                                    context.mounted) {
+                                  Navigator.pop(context, true);
+                                }
+                              },
                         child: Text(
                           'register_now'.tr(languageCode),
                           style: const TextStyle(
@@ -420,7 +520,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Center(
                     child: Text(
                       '--- DEVELOPMENT SHORTCUTS ---',
-                      style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 10),
+                      style: TextStyle(
+                        color: Colors.grey,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -430,11 +534,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.blue.shade700,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           textStyle: const TextStyle(fontSize: 13),
                         ),
                         onPressed: () {
-                          final user = MockData.currentUser.copyWith(role: UserRole.admin);
+                          final user = MockData.currentUser.copyWith(
+                            role: UserRole.admin,
+                          );
                           context.read<AuthProvider>().setCurrentUser(user);
                           if (widget.returnToCaller) {
                             Navigator.pop(context, true);
@@ -447,11 +556,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green.shade700,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           textStyle: const TextStyle(fontSize: 13),
                         ),
                         onPressed: () {
-                          final user = MockData.currentUser.copyWith(role: UserRole.buyer);
+                          final user = MockData.currentUser.copyWith(
+                            role: UserRole.buyer,
+                          );
                           context.read<AuthProvider>().setCurrentUser(user);
                           if (widget.returnToCaller) {
                             Navigator.pop(context, true);
@@ -464,11 +578,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.orange.shade700,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           textStyle: const TextStyle(fontSize: 13),
                         ),
                         onPressed: () {
-                          final user = MockData.currentUser.copyWith(role: UserRole.farmer);
+                          final user = MockData.currentUser.copyWith(
+                            role: UserRole.farmer,
+                          );
                           context.read<AuthProvider>().setCurrentUser(user);
                           if (widget.returnToCaller) {
                             Navigator.pop(context, true);

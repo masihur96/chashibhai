@@ -1,7 +1,14 @@
 import '../../data/models/token_model.dart';
+import '../entities/auth_flow_result.dart';
 import '../entities/user_entity.dart';
 
 abstract class AuthRepository {
+  Future<AuthFlowResult> loginOrRegister({
+    required String phone,
+    required String password,
+    String? name,
+    String? role,
+  });
   Future<UserEntity> register({
     required String name,
     required String phone,

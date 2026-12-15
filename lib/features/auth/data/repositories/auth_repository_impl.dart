@@ -1,3 +1,4 @@
+import '../../domain/entities/auth_flow_result.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
@@ -11,6 +12,22 @@ class AuthRepositoryImpl implements AuthRepository {
 
   AuthRepositoryImpl({AuthRemoteDataSource? remoteDataSource})
       : remoteDataSource = remoteDataSource ?? AuthRemoteDataSourceImpl();
+
+  @override
+  Future<AuthFlowResult> loginOrRegister({
+    required String phone,
+    required String password,
+    String? name,
+    String? role,
+  }) async {
+    final request = LoginOrRegisterRequestModel(
+      phone: phone,
+      password: password,
+      name: name,
+      role: role,
+    );
+    return await remoteDataSource.loginOrRegister(request);
+  }
 
   @override
   Future<UserEntity> register({
