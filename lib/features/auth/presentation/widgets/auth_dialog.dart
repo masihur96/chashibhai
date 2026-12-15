@@ -103,12 +103,12 @@ class _AuthDialogState extends State<AuthDialog> {
   }
 
   String _resolveInitialRole() {
+    if (widget.requiredRole == UserRole.farmer) return 'FARMER';
+    if (widget.requiredRole == UserRole.buyer) return 'BUYER';
     final suggested = widget.suggestedRole?.trim().toUpperCase();
     if (suggested == 'FARMER' || suggested == 'BUYER') {
       return suggested!;
     }
-    if (widget.requiredRole == UserRole.farmer) return 'FARMER';
-    if (widget.requiredRole == UserRole.buyer) return 'BUYER';
     try {
       final browseRole = Provider.of<AuthProvider>(context, listen: false).browseRole;
       if (browseRole == UserRole.farmer) return 'FARMER';
@@ -302,11 +302,10 @@ class _AuthDialogState extends State<AuthDialog> {
     final String headerSubtitle;
     if (_isRegistrationCompletion) {
       headerTitle = 'complete_registration'.tr(languageCode);
-      headerSubtitle = widget.requiredRole != null
-          ? (isBn
-                ? 'নতুন নম্বর! আপনার নাম লিখুন — "${_apiRoleLabel(_selectedRole, languageCode)}" ভূমিকা স্বয়ংক্রিয়ভাবে নির্বাচিত হয়েছে।'
-                : 'New phone number! Confirm your role (${_apiRoleLabel(_selectedRole, languageCode)} auto-selected) and enter your name.')
-          : 'complete_registration_subtitle'.tr(languageCode);
+      final dynamicRoleText = _apiRoleLabel(_selectedRole, languageCode);
+      headerSubtitle = isBn
+          ? 'নতুন নম্বর! "$dynamicRoleText" হিসেবে নিবন্ধন সম্পন্ন করতে আপনার পুরো নাম লিখুন।'
+          : 'New phone number! Enter your full name to register as a $dynamicRoleText.';
     } else if (isMismatch) {
       final neededLabel = _roleLabel(widget.requiredRole!, languageCode);
       final currentLabel = _roleLabel(widget.mismatchCurrentRole!, languageCode);
@@ -610,7 +609,7 @@ class _AuthDialogState extends State<AuthDialog> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 10,
+                      vertical: 12,
                     ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFE8F5E9).withValues(alpha: 0.6),
@@ -649,81 +648,44 @@ class _AuthDialogState extends State<AuthDialog> {
                             ],
                           ),
                         ),
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: Color(0xFF2E7D32),
-                          size: 18,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: const Color(0xFF2E7D32).withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _selectedRole == 'FARMER'
+                                    ? Icons.agriculture_rounded
+                                    : Icons.storefront_rounded,
+                                size: 14,
+                                color: const Color(0xFF2E7D32),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                roleTitle,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF1B5E20),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 16),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'select_role'.tr(languageCode),
-                          style: GoogleFonts.outfit(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (widget.requiredRole != null) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F5E9),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            isBn ? 'স্বয়ংক্রিয় নির্বাচিত' : 'Auto-selected',
-                            style: GoogleFonts.outfit(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF2E7D32),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _RoleCard(
-                          title: 'farmer'.tr(languageCode),
-                          subtitle: 'farmer_desc'.tr(languageCode),
-                          icon: Icons.agriculture_rounded,
-                          isSelected: _selectedRole == 'FARMER',
-                          onTap: isLoading
-                              ? () {}
-                              : () => setState(() => _selectedRole = 'FARMER'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _RoleCard(
-                          title: 'buyer'.tr(languageCode),
-                          subtitle: 'buyer_desc'.tr(languageCode),
-                          icon: Icons.storefront_rounded,
-                          isSelected: _selectedRole == 'BUYER',
-                          onTap: isLoading
-                              ? () {}
-                              : () => setState(() => _selectedRole = 'BUYER'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
                   TextFormField(
                     controller: _nameController,
                     enabled: !isLoading,
@@ -905,82 +867,6 @@ class _AuthDialogState extends State<AuthDialog> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
-      ),
-    );
-  }
-}
-
-class _RoleCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _RoleCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF2E7D32) : Colors.grey.shade50,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF2E7D32) : Colors.grey.shade300,
-            width: isSelected ? 2 : 1,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 28,
-              color: isSelected ? Colors.white : const Color(0xFF2E7D32),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              style: GoogleFonts.outfit(
-                fontSize: 14.5,
-                fontWeight: FontWeight.bold,
-                color: isSelected ? Colors.white : Colors.black87,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 11,
-                color: isSelected
-                    ? Colors.white.withValues(alpha: 0.85)
-                    : Colors.grey.shade600,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
       ),
     );
   }

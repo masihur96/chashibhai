@@ -788,9 +788,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Step 2 Case B: Transitioned inside the same AuthDialog to completion mode
+    // Step 2 Case B: Transitioned inside the same AuthDialog to completion mode (no role selector shown; dynamically set from browseRole/BUYER)
     expect(find.byType(AuthDialog), findsOneWidget);
     expect(find.text('Complete Registration'), findsOneWidget);
+    expect(find.text('Select Your Role'), findsNothing);
     expect(find.text('01812345678'), findsOneWidget);
     // Only Name TextFormField is rendered (Phone & Password fields are preserved)
     expect(
@@ -798,15 +799,11 @@ void main() {
       findsOneWidget,
     );
 
-    // Step 3: Enter Name and select Buyer role
+    // Step 3: Enter Name and submit (role Buyer is already dynamically set)
     await tester.enterText(
       find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).first,
       'Karim Buyer',
     );
-    await tester.tap(
-      find.descendant(of: find.byType(AuthDialog), matching: find.text('Buyer')),
-    );
-    await tester.pumpAndSettle();
     final registerBuyerBtn = find.descendant(
       of: find.byType(AuthDialog),
       matching: find.text('Register (Buyer)'),
@@ -863,8 +860,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Auto-selected Farmer without tapping role card!
-    expect(find.text('Auto-selected'), findsOneWidget);
+    // Dynamically set to Farmer with no Select Role cards shown
+    expect(find.text('Select Your Role'), findsNothing);
     expect(find.text('Register (Farmer)'), findsOneWidget);
 
     await tester.enterText(
@@ -1094,7 +1091,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Complete Registration'), findsOneWidget);
-    expect(find.text('Auto-selected'), findsOneWidget);
+    expect(find.text('Select Your Role'), findsNothing);
     expect(find.text('Register (Farmer)'), findsOneWidget);
 
     await tester.enterText(
