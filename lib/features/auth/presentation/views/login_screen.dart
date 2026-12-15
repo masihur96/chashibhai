@@ -166,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              const Color(0xFF2E7D32).withOpacity(0.08),
+              const Color(0xFF2E7D32).withValues(alpha: 0.08),
               Colors.white,
             ],
           ),
@@ -207,7 +207,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF2E7D32).withOpacity(0.3),
+                            color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
                             blurRadius: 18,
                             offset: const Offset(0, 8),
                           ),
@@ -394,7 +394,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           borderRadius: BorderRadius.circular(14),
                         ),
                         disabledBackgroundColor:
-                            const Color(0xFF2E7D32).withOpacity(0.6),
+                            const Color(0xFF2E7D32).withValues(alpha: 0.6),
                       ),
                       child: isLoading
                           ? const SizedBox(
@@ -435,11 +435,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           final authenticated = await context
                               .read<AuthProvider>()
                               .authenticateWithBiometrics(languageCode);
+                          if (!context.mounted) return;
                           if (authenticated) {
                             context.read<AuthProvider>().setCurrentUser(
                               MockData.currentUser,
                             );
-                            if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(

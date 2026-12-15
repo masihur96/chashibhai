@@ -238,10 +238,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9).withOpacity(0.6),
+                      color: const Color(0xFFE8F5E9).withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: const Color(0xFF2E7D32).withOpacity(0.3),
+                        color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
                       ),
                     ),
                     child: Row(
@@ -569,7 +569,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       disabledBackgroundColor:
-                          const Color(0xFF2E7D32).withOpacity(0.6),
+                          const Color(0xFF2E7D32).withValues(alpha: 0.6),
                     ),
                     child: isLoading
                         ? const SizedBox(
@@ -673,7 +673,7 @@ class _RoleCard extends StatelessWidget {
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: const Color(0xFF2E7D32).withOpacity(0.25),
+                    color: const Color(0xFF2E7D32).withValues(alpha: 0.25),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -702,7 +702,7 @@ class _RoleCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 color: isSelected
-                    ? Colors.white.withOpacity(0.85)
+                    ? Colors.white.withValues(alpha: 0.85)
                     : Colors.grey.shade600,
               ),
               textAlign: TextAlign.center,
