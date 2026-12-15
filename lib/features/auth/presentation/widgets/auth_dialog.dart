@@ -12,10 +12,7 @@ import '../../../account/presentation/state/app_state_provider.dart';
 import '../../domain/entities/auth_flow_result.dart';
 import '../providers/auth_provider.dart';
 
-enum AuthDialogMode { login, register, completeRegistration }
-
 class AuthDialog extends StatefulWidget {
-  final AuthDialogMode initialMode;
   final String? suggestedRole;
   final UserRole? requiredRole;
   final UserRole? mismatchCurrentRole;
@@ -23,7 +20,6 @@ class AuthDialog extends StatefulWidget {
 
   const AuthDialog({
     super.key,
-    this.initialMode = AuthDialogMode.login,
     this.suggestedRole,
     this.requiredRole,
     this.mismatchCurrentRole,
@@ -34,28 +30,22 @@ class AuthDialog extends StatefulWidget {
   /// completed login or registration, or `false` if dismissed/cancelled.
   static Future<bool> show(
     BuildContext context, {
-    AuthDialogMode initialMode = AuthDialogMode.login,
     String? suggestedRole,
     UserRole? requiredRole,
     UserRole? mismatchCurrentRole,
     String? actionName,
   }) async {
-    AuthProvider? authProvider;
-    try {
-      authProvider = Provider.of<AuthProvider>(context, listen: false);
-      authProvider.clearError();
-    } catch (_) {}
+    final authProvider = _tryReadAuth(context);
+    authProvider?.clearError();
 
     final effectiveSuggestedRole = suggestedRole ??
-        (requiredRole == UserRole.farmer
-            ? 'FARMER'
-            : (requiredRole == UserRole.buyer ? 'BUYER' : null));
+        _roleToApiValue(requiredRole) ??
+        _roleToApiValue(authProvider?.browseRole);
 
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (_) => AuthDialog(
-        initialMode: initialMode,
         suggestedRole: effectiveSuggestedRole,
         requiredRole: requiredRole,
         mismatchCurrentRole: mismatchCurrentRole,
@@ -71,6 +61,12 @@ class AuthDialog extends StatefulWidget {
     }
 
     return result == true;
+  }
+
+  static String? _roleToApiValue(UserRole? role) {
+    if (role == UserRole.farmer) return 'FARMER';
+    if (role == UserRole.buyer) return 'BUYER';
+    return null;
   }
 
   static AuthProvider? _tryReadAuth(BuildContext context) {
@@ -92,25 +88,32 @@ class _AuthDialogState extends State<AuthDialog> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
 
-  late AuthDialogMode _mode;
+  bool _isRegistrationCompletion = false;
   late String _selectedRole;
   String? _pendingPhone;
   String? _pendingPassword;
   bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
   bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode == AuthDialogMode.completeRegistration
-        ? AuthDialogMode.login
-        : widget.initialMode;
-    final roleUpper = widget.suggestedRole?.trim().toUpperCase();
-    _selectedRole =
-        (roleUpper == 'FARMER' || roleUpper == 'BUYER') ? roleUpper! : 'FARMER';
+    _selectedRole = _resolveInitialRole();
+  }
+
+  String _resolveInitialRole() {
+    final suggested = widget.suggestedRole?.trim().toUpperCase();
+    if (suggested == 'FARMER' || suggested == 'BUYER') {
+      return suggested!;
+    }
+    if (widget.requiredRole == UserRole.farmer) return 'FARMER';
+    if (widget.requiredRole == UserRole.buyer) return 'BUYER';
+    try {
+      final browseRole = Provider.of<AuthProvider>(context, listen: false).browseRole;
+      if (browseRole == UserRole.farmer) return 'FARMER';
+    } catch (_) {}
+    return 'BUYER';
   }
 
   @override
@@ -118,7 +121,6 @@ class _AuthDialogState extends State<AuthDialog> {
     _nameController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
-    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -147,11 +149,17 @@ class _AuthDialogState extends State<AuthDialog> {
     }
   }
 
-  void _switchMode(AuthDialogMode nextMode) {
-    if (_isSubmitting || _mode == nextMode) return;
+  String _apiRoleLabel(String apiRole, String languageCode) {
+    return apiRole == 'FARMER'
+        ? _roleLabel(UserRole.farmer, languageCode)
+        : _roleLabel(UserRole.buyer, languageCode);
+  }
+
+  void _backToCredentialsStep() {
+    if (_isSubmitting) return;
     context.read<AuthProvider>().clearError();
     setState(() {
-      _mode = nextMode;
+      _isRegistrationCompletion = false;
       _formKey.currentState?.reset();
     });
   }
@@ -181,7 +189,7 @@ class _AuthDialogState extends State<AuthDialog> {
     );
   }
 
-  Future<void> _handleLoginContinue(String languageCode) async {
+  Future<void> _handleContinue(String languageCode) async {
     final authProvider = context.read<AuthProvider>();
     if (_isSubmitting || authProvider.isLoading) return;
 
@@ -205,7 +213,8 @@ class _AuthDialogState extends State<AuthDialog> {
         setState(() {
           _pendingPhone = phone;
           _pendingPassword = password;
-          _mode = AuthDialogMode.completeRegistration;
+          _selectedRole = _resolveInitialRole();
+          _isRegistrationCompletion = true;
           _isSubmitting = false;
         });
         return;
@@ -224,20 +233,15 @@ class _AuthDialogState extends State<AuthDialog> {
     }
   }
 
-  Future<void> _handleRegisterSubmit(String languageCode) async {
+  Future<void> _handleCompleteRegistration(String languageCode) async {
     final authProvider = context.read<AuthProvider>();
     if (_isSubmitting || authProvider.isLoading) return;
 
     authProvider.clearError();
     if (!_formKey.currentState!.validate()) return;
 
-    final isCompletion = _mode == AuthDialogMode.completeRegistration;
-    final phone = isCompletion
-        ? _normalizePhoneInput(_pendingPhone ?? _phoneController.text)
-        : _normalizePhoneInput(_phoneController.text);
-    final password = isCompletion
-        ? (_pendingPassword ?? _passwordController.text)
-        : _passwordController.text;
+    final phone = _normalizePhoneInput(_pendingPhone ?? _phoneController.text);
+    final password = _pendingPassword ?? _passwordController.text;
 
     setState(() => _isSubmitting = true);
 
@@ -264,10 +268,17 @@ class _AuthDialogState extends State<AuthDialog> {
     }
   }
 
-  void _handleDevShortcut(UserRole role) {
-    final user = MockData.currentUser.copyWith(role: role);
-    context.read<AuthProvider>().setCurrentUser(user);
-    Navigator.pop(context, true);
+  Future<void> _handleBiometricLogin(String languageCode) async {
+    final authProvider = context.read<AuthProvider>();
+    final authenticated = await authProvider.authenticateWithBiometrics(
+      languageCode,
+    );
+    if (!mounted) return;
+    if (authenticated) {
+      authProvider.setCurrentUser(MockData.currentUser);
+      _showSuccessSnackBar('login_success_biometric'.tr(languageCode));
+      Navigator.pop(context, true);
+    }
   }
 
   @override
@@ -287,11 +298,15 @@ class _AuthDialogState extends State<AuthDialog> {
         ? 'farmer'.tr(languageCode)
         : 'buyer'.tr(languageCode);
 
-    String headerTitle;
-    String headerSubtitle;
-    if (_mode == AuthDialogMode.completeRegistration) {
+    final String headerTitle;
+    final String headerSubtitle;
+    if (_isRegistrationCompletion) {
       headerTitle = 'complete_registration'.tr(languageCode);
-      headerSubtitle = 'complete_registration_subtitle'.tr(languageCode);
+      headerSubtitle = widget.requiredRole != null
+          ? (isBn
+                ? 'নতুন নম্বর! আপনার নাম লিখুন — "${_apiRoleLabel(_selectedRole, languageCode)}" ভূমিকা স্বয়ংক্রিয়ভাবে নির্বাচিত হয়েছে।'
+                : 'New phone number! Confirm your role (${_apiRoleLabel(_selectedRole, languageCode)} auto-selected) and enter your name.')
+          : 'complete_registration_subtitle'.tr(languageCode);
     } else if (isMismatch) {
       final neededLabel = _roleLabel(widget.requiredRole!, languageCode);
       final currentLabel = _roleLabel(widget.mismatchCurrentRole!, languageCode);
@@ -300,7 +315,7 @@ class _AuthDialogState extends State<AuthDialog> {
           : '$neededLabel Account Required';
       headerSubtitle = isBn
           ? 'আপনি বর্তমানে $currentLabel হিসেবে লগইন আছেন। ${widget.actionName ?? 'এই কাজটি করতে'} একটি $neededLabel অ্যাকাউন্ট দিয়ে লগইন বা নিবন্ধন করুন।'
-          : 'You are currently signed in as a $currentLabel. Please login or register with a $neededLabel account to ${widget.actionName ?? 'perform this action'}.';
+          : 'You are signed in as a $currentLabel. Enter your phone & password to sign in or create a $neededLabel account to ${widget.actionName ?? 'continue'}.';
     } else if (isGuardedAction) {
       final roleText = widget.requiredRole != null
           ? _roleLabel(widget.requiredRole!, languageCode)
@@ -309,43 +324,40 @@ class _AuthDialogState extends State<AuthDialog> {
           ? 'লগইন বা নিবন্ধন প্রয়োজন'
           : 'Login or Register Required';
       headerSubtitle = isBn
-          ? '${widget.actionName ?? 'এই কাজটি করতে'} অনুগ্রহ করে আপনার অ্যাকাউন্টে লগইন বা নিবন্ধন করুন${roleText != null ? ' ($roleText)' : ''}।'
-          : 'Please login or register${roleText != null ? ' as a $roleText' : ''} to ${widget.actionName ?? 'continue with this action'}.';
-    } else if (_mode == AuthDialogMode.register) {
-      headerTitle = 'create_account'.tr(languageCode);
-      headerSubtitle = 'join_community'.tr(languageCode);
+          ? '${widget.actionName ?? 'এই কাজটি করতে'} ফোন নম্বর ও পাসওয়ার্ড দিন${roleText != null ? ' ($roleText)' : ''}। নতুন নম্বর হলে পরের ধাপে দ্রুত নিবন্ধন সম্পন্ন হবে।'
+          : 'Enter your phone & password${roleText != null ? ' for a $roleText account' : ''} to ${widget.actionName ?? 'continue'}. New numbers register automatically in the next step.';
     } else {
-      headerTitle = 'welcome_back'.tr(languageCode);
-      headerSubtitle = 'login_subtitle'.tr(languageCode);
+      headerTitle = 'login_or_register'.tr(languageCode);
+      headerSubtitle = isBn
+          ? 'আপনার ফোন নম্বর ও পাসওয়ার্ড দিন। অ্যাকাউন্ট থাকলে সরাসরি লগইন হবে, নতুন হলে পরের ধাপে নাম ও ভূমিকা দিয়ে নিবন্ধন সম্পন্ন হবে।'
+          : 'Enter your phone & password. Existing accounts sign in right away; new numbers complete quick setup in the next step.';
     }
 
     return Dialog(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 440,
+          maxWidth: 420,
           maxHeight: MediaQuery.of(context).size.height * 0.88,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
           child: Form(
             key: _formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Top Row: Language toggle + Close button
+                // Top Bar: Language Toggle (or Back) + Close
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (_mode == AuthDialogMode.completeRegistration)
+                    if (_isRegistrationCompletion)
                       TextButton.icon(
-                        onPressed: isLoading
-                            ? null
-                            : () => _switchMode(AuthDialogMode.login),
+                        onPressed: isLoading ? null : _backToCredentialsStep,
                         icon: const Icon(Icons.arrow_back_rounded, size: 18),
                         label: Text(
                           'edit_phone'.tr(languageCode),
@@ -373,9 +385,9 @@ class _AuthDialogState extends State<AuthDialog> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
 
-                // Header Icon + Title + Subtitle
+                // Header Icon
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(12),
@@ -386,23 +398,27 @@ class _AuthDialogState extends State<AuthDialog> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      isMismatch
-                          ? Icons.swap_horiz_rounded
-                          : (isGuardedAction
-                              ? Icons.lock_person_rounded
-                              : Icons.eco_rounded),
+                      _isRegistrationCompletion
+                          ? Icons.person_add_alt_1_rounded
+                          : (isMismatch
+                                ? Icons.swap_horiz_rounded
+                                : (isGuardedAction
+                                      ? Icons.lock_person_rounded
+                                      : Icons.eco_rounded)),
                       color: isMismatch
                           ? Colors.orange.shade800
                           : AppColors.primary,
-                      size: 30,
+                      size: 28,
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
+
+                // Title & Informative Subtitle
                 Text(
                   headerTitle,
                   style: GoogleFonts.outfit(
-                    fontSize: 21,
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: isMismatch
                         ? Colors.orange.shade900
@@ -420,38 +436,59 @@ class _AuthDialogState extends State<AuthDialog> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 16),
 
-                // Mode Switcher (Login | Register) when not in completion step
-                if (_mode != AuthDialogMode.completeRegistration) ...[
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _ModeTabButton(
-                            label: 'login_button'.tr(languageCode),
-                            isSelected: _mode == AuthDialogMode.login,
-                            onTap: () => _switchMode(AuthDialogMode.login),
-                          ),
+                // Context Role Chip on Step 1 when requiredRole is specified
+                if (!_isRegistrationCompletion &&
+                    widget.requiredRole != null) ...[
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMismatch
+                            ? Colors.orange.shade50
+                            : const Color(0xFFE8F5E9),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isMismatch
+                              ? Colors.orange.shade200
+                              : const Color(0xFF2E7D32).withValues(alpha: 0.25),
                         ),
-                        Expanded(
-                          child: _ModeTabButton(
-                            label: 'register_button'.tr(languageCode),
-                            isSelected: _mode == AuthDialogMode.register,
-                            onTap: () => _switchMode(AuthDialogMode.register),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            widget.requiredRole == UserRole.farmer
+                                ? Icons.agriculture_rounded
+                                : Icons.storefront_rounded,
+                            size: 15,
+                            color: isMismatch
+                                ? Colors.orange.shade800
+                                : const Color(0xFF2E7D32),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          Text(
+                            isBn
+                                ? 'ভূমিকা: ${_roleLabel(widget.requiredRole!, languageCode)}'
+                                : 'Role: ${_roleLabel(widget.requiredRole!, languageCode)}',
+                            style: GoogleFonts.outfit(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isMismatch
+                                  ? Colors.orange.shade900
+                                  : const Color(0xFF1B5E20),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 16),
                 ],
+                const SizedBox(height: 18),
 
                 // Error Banner
                 if (authProvider.errorMessage != null) ...[
@@ -491,75 +528,17 @@ class _AuthDialogState extends State<AuthDialog> {
                   const SizedBox(height: 14),
                 ],
 
-                // Preserved Phone Badge in Registration Completion Mode
-                if (_mode == AuthDialogMode.completeRegistration) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9).withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.phone_android_rounded,
-                          color: Color(0xFF2E7D32),
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'registering_for_phone'.tr(languageCode),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey.shade700,
-                                ),
-                              ),
-                              Text(
-                                _pendingPhone ?? _phoneController.text,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF1B5E20),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.lock_rounded,
-                          color: Color(0xFF2E7D32),
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // Body fields by mode
-                if (_mode == AuthDialogMode.login) ...[
+                if (!_isRegistrationCompletion) ...[
+                  // Step 1: Phone + Password
                   _buildPhoneField(
                     languageCode: languageCode,
                     isLoading: isLoading,
-                    textInputAction: TextInputAction.next,
                   ),
                   const SizedBox(height: 12),
                   _buildPasswordField(
                     languageCode: languageCode,
                     isLoading: isLoading,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _handleLoginContinue(languageCode),
+                    onSubmitted: (_) => _handleContinue(languageCode),
                   ),
                   const SizedBox(height: 18),
                   SizedBox(
@@ -567,7 +546,7 @@ class _AuthDialogState extends State<AuthDialog> {
                     child: ElevatedButton(
                       onPressed: isLoading
                           ? null
-                          : () => _handleLoginContinue(languageCode),
+                          : () => _handleContinue(languageCode),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2E7D32),
                         foregroundColor: Colors.white,
@@ -612,21 +591,7 @@ class _AuthDialogState extends State<AuthDialog> {
                       child: OutlinedButton.icon(
                         onPressed: isLoading
                             ? null
-                            : () async {
-                                final authenticated = await context
-                                    .read<AuthProvider>()
-                                    .authenticateWithBiometrics(languageCode);
-                                if (!mounted) return;
-                                if (authenticated) {
-                                  context.read<AuthProvider>().setCurrentUser(
-                                    MockData.currentUser,
-                                  );
-                                  _showSuccessSnackBar(
-                                    'login_success_biometric'.tr(languageCode),
-                                  );
-                                  Navigator.pop(context, true);
-                                }
-                              },
+                            : () => _handleBiometricLogin(languageCode),
                         icon: const Icon(Icons.fingerprint_rounded, size: 20),
                         label: Text('login_biometric'.tr(languageCode)),
                         style: OutlinedButton.styleFrom(
@@ -639,53 +604,96 @@ class _AuthDialogState extends State<AuthDialog> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  const Center(
-                    child: Text(
-                      '--- DEVELOPMENT SHORTCUTS ---',
-                      style: TextStyle(
-                        color: Colors.grey,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _DevShortcutButton(
-                        label: 'Admin',
-                        color: Colors.blue.shade700,
-                        onPressed: isLoading
-                            ? null
-                            : () => _handleDevShortcut(UserRole.admin),
-                      ),
-                      _DevShortcutButton(
-                        label: 'Buyer',
-                        color: Colors.green.shade700,
-                        onPressed: isLoading
-                            ? null
-                            : () => _handleDevShortcut(UserRole.buyer),
-                      ),
-                      _DevShortcutButton(
-                        label: 'Farmer',
-                        color: Colors.orange.shade700,
-                        onPressed: isLoading
-                            ? null
-                            : () => _handleDevShortcut(UserRole.farmer),
-                      ),
-                    ],
-                  ),
                 ] else ...[
-                  // Role selection (both register and completeRegistration)
-                  Text(
-                    'select_role'.tr(languageCode),
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                  // Step 2: Complete Registration (Preserved Phone + Dynamic Role + Full Name)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9).withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.phone_android_rounded,
+                          color: Color(0xFF2E7D32),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'registering_for_phone'.tr(languageCode),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade700,
+                                ),
+                              ),
+                              Text(
+                                _pendingPhone ?? _phoneController.text,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: const Color(0xFF1B5E20),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: Color(0xFF2E7D32),
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'select_role'.tr(languageCode),
+                          style: GoogleFonts.outfit(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (widget.requiredRole != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            isBn ? 'স্বয়ংক্রিয় নির্বাচিত' : 'Auto-selected',
+                            style: GoogleFonts.outfit(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF2E7D32),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -719,15 +727,11 @@ class _AuthDialogState extends State<AuthDialog> {
                   TextFormField(
                     controller: _nameController,
                     enabled: !isLoading,
-                    autofocus: _mode == AuthDialogMode.completeRegistration,
+                    autofocus: true,
                     textCapitalization: TextCapitalization.words,
-                    textInputAction: _mode == AuthDialogMode.completeRegistration
-                        ? TextInputAction.done
-                        : TextInputAction.next,
-                    onFieldSubmitted:
-                        _mode == AuthDialogMode.completeRegistration
-                            ? (_) => _handleRegisterSubmit(languageCode)
-                            : null,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) =>
+                        _handleCompleteRegistration(languageCode),
                     decoration: _inputDecoration(
                       labelText: 'full_name'.tr(languageCode),
                       hintText: 'full_name_hint'.tr(languageCode),
@@ -740,61 +744,13 @@ class _AuthDialogState extends State<AuthDialog> {
                       return null;
                     },
                   ),
-                  if (_mode == AuthDialogMode.register) ...[
-                    const SizedBox(height: 12),
-                    _buildPhoneField(
-                      languageCode: languageCode,
-                      isLoading: isLoading,
-                      textInputAction: TextInputAction.next,
-                    ),
-                    const SizedBox(height: 12),
-                    _buildPasswordField(
-                      languageCode: languageCode,
-                      isLoading: isLoading,
-                      textInputAction: TextInputAction.next,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _confirmPasswordController,
-                      enabled: !isLoading,
-                      obscureText: _obscureConfirmPassword,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) =>
-                          _handleRegisterSubmit(languageCode),
-                      decoration: _inputDecoration(
-                        labelText: 'confirm_password'.tr(languageCode),
-                        prefixIcon: Icons.lock_outline_rounded,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscureConfirmPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            color: Colors.grey.shade600,
-                          ),
-                          onPressed: () => setState(
-                            () => _obscureConfirmPassword =
-                                !_obscureConfirmPassword,
-                          ),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'confirm_password'.tr(languageCode);
-                        }
-                        if (value != _passwordController.text) {
-                          return 'passwords_dont_match'.tr(languageCode);
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
                   const SizedBox(height: 18),
                   SizedBox(
                     height: 50,
                     child: ElevatedButton(
                       onPressed: isLoading
                           ? null
-                          : () => _handleRegisterSubmit(languageCode),
+                          : () => _handleCompleteRegistration(languageCode),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2E7D32),
                         foregroundColor: Colors.white,
@@ -841,8 +797,8 @@ class _AuthDialogState extends State<AuthDialog> {
                         isMismatch
                             ? (isBn ? 'বাতিল' : 'Cancel')
                             : (isBn
-                                ? 'ব্রাউজিং চালিয়ে যান'
-                                : 'Continue Browsing'),
+                                  ? 'ব্রাউজিং চালিয়ে যান'
+                                  : 'Continue Browsing'),
                         style: GoogleFonts.outfit(
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w600,
@@ -862,13 +818,12 @@ class _AuthDialogState extends State<AuthDialog> {
   Widget _buildPhoneField({
     required String languageCode,
     required bool isLoading,
-    required TextInputAction textInputAction,
   }) {
     return TextFormField(
       controller: _phoneController,
       enabled: !isLoading,
       keyboardType: TextInputType.phone,
-      textInputAction: textInputAction,
+      textInputAction: TextInputAction.next,
       decoration: _inputDecoration(
         labelText: 'phone_number'.tr(languageCode),
         hintText: 'phone_hint'.tr(languageCode),
@@ -890,14 +845,13 @@ class _AuthDialogState extends State<AuthDialog> {
   Widget _buildPasswordField({
     required String languageCode,
     required bool isLoading,
-    required TextInputAction textInputAction,
     ValueChanged<String>? onSubmitted,
   }) {
     return TextFormField(
       controller: _passwordController,
       enabled: !isLoading,
       obscureText: _obscurePassword,
-      textInputAction: textInputAction,
+      textInputAction: TextInputAction.done,
       onFieldSubmitted: onSubmitted,
       decoration: _inputDecoration(
         labelText: 'password'.tr(languageCode),
@@ -951,51 +905,6 @@ class _AuthDialogState extends State<AuthDialog> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
-      ),
-    );
-  }
-}
-
-class _ModeTabButton extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _ModeTabButton({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF2E7D32) : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: isSelected ? Colors.white : Colors.grey.shade700,
-          ),
-        ),
       ),
     );
   }
@@ -1073,33 +982,6 @@ class _RoleCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _DevShortcutButton extends StatelessWidget {
-  final String label;
-  final Color color;
-  final VoidCallback? onPressed;
-
-  const _DevShortcutButton({
-    required this.label,
-    required this.color,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      onPressed: onPressed,
-      child: Text(label),
     );
   }
 }

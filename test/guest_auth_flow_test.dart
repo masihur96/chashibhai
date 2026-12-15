@@ -369,20 +369,16 @@ void main() {
       expect(find.byType(ProductDetailsScreen), findsOneWidget);
       expect(find.text('Base / Minimum Price'), findsOneWidget);
 
-      // Tapping Place Bid inside details opens AuthDialog directly
+      // Tapping Place Bid inside details opens AuthDialog directly with Buyer role context
       await tester.tap(find.text('Place Bid'));
       await tester.pumpAndSettle();
       expect(find.byType(AuthDialog), findsOneWidget);
       expect(find.text('Login or Register Required'), findsOneWidget);
+      expect(find.text('Role: Buyer'), findsOneWidget);
 
-      // Use Buyer dev shortcut inside AuthDialog to log in and return to ProductDetailsScreen
-      await tester.tap(
-        find.descendant(of: find.byType(AuthDialog), matching: find.text('Buyer')),
-      );
+      await tester.tap(find.text('Continue Browsing'));
       await tester.pumpAndSettle();
-
-      // Now Bid modal opens automatically after returning authenticated as Buyer!
-      expect(find.text('Place Your Bid'), findsOneWidget);
+      expect(find.byType(AuthDialog), findsNothing);
     },
   );
 

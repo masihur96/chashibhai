@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
+import 'package:chashibhai/core/models/mock_data.dart';
 import 'package:chashibhai/core/models/models.dart';
+import 'package:chashibhai/core/utils/auth_guard.dart';
 import 'package:chashibhai/core/utils/storage_service.dart';
 import 'package:chashibhai/features/account/presentation/state/app_state_provider.dart';
 import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
@@ -627,7 +629,8 @@ Widget _wrapWithApp({
 
 Widget _buildAuthDialogHost({
   required AuthProvider authProvider,
-  AuthDialogMode initialMode = AuthDialogMode.login,
+  UserRole? requiredRole,
+  String? actionName,
 }) {
   return _wrapWithApp(
     authProvider: authProvider,
@@ -643,7 +646,8 @@ Widget _buildAuthDialogHost({
                 key: const Key('open_auth_dialog'),
                 onPressed: () => AuthDialog.show(
                   context,
-                  initialMode: initialMode,
+                  requiredRole: requiredRole,
+                  actionName: actionName,
                 ),
                 child: const Text('Open Auth'),
               ),
@@ -803,9 +807,13 @@ void main() {
       find.descendant(of: find.byType(AuthDialog), matching: find.text('Buyer')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(AuthDialog), matching: find.text('Register (Buyer)')),
+    final registerBuyerBtn = find.descendant(
+      of: find.byType(AuthDialog),
+      matching: find.text('Register (Buyer)'),
     );
+    await tester.ensureVisible(registerBuyerBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(registerBuyerBtn);
     await tester.pumpAndSettle();
 
     expect(find.byType(AuthDialog), findsNothing);
@@ -823,45 +831,58 @@ void main() {
     expect(find.byType(BuyerHomeScreen), findsOneWidget);
   });
 
-  testWidgets('3b. Direct Register tab inside AuthDialog completes registration without separate page', (tester) async {
+  testWidgets('3b. Dynamic role auto-selection: Add Product (UserRole.farmer) auto-selects Farmer in AuthDialog', (tester) async {
     final mockClient = MockAuthHttpClient();
     HttpOverrides.global = _OfflineHttpOverrides(mockClient);
     final authProvider = _createAuthProvider(mockClient);
 
-    await tester.pumpWidget(_buildAuthDialogHost(authProvider: authProvider));
+    await tester.pumpWidget(
+      _buildAuthDialogHost(
+        authProvider: authProvider,
+        requiredRole: UserRole.farmer,
+        actionName: 'add a new product listing',
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('open_auth_dialog')));
     await tester.pumpAndSettle();
 
-    // Switch to Register tab inside AuthDialog
+    expect(find.text('Role: Seller (Farmer)'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(0),
+      '01912345678',
+    );
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(1),
+      'secret1234',
+    );
     await tester.tap(
-      find.descendant(of: find.byType(AuthDialog), matching: find.text('Register')),
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Continue')),
     );
     await tester.pumpAndSettle();
 
-    final fields = find.descendant(
-      of: find.byType(AuthDialog),
-      matching: find.byType(TextFormField),
+    // Auto-selected Farmer without tapping role card!
+    expect(find.text('Auto-selected'), findsOneWidget);
+    expect(find.text('Register (Farmer)'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).first,
+      'Jamal Farmer',
     );
-    expect(fields, findsNWidgets(4));
-
-    await tester.enterText(fields.at(0), 'Jamal Farmer');
-    await tester.enterText(fields.at(1), '01912345678');
-    await tester.enterText(fields.at(2), 'secret1234');
-    await tester.enterText(fields.at(3), 'secret1234');
-
-    final registerBtn = find.descendant(
+    final registerFarmerBtn = find.descendant(
       of: find.byType(AuthDialog),
       matching: find.text('Register (Farmer)'),
     );
-    await tester.ensureVisible(registerBtn);
-    await tester.tap(registerBtn);
+    await tester.ensureVisible(registerFarmerBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(registerFarmerBtn);
     await tester.pumpAndSettle();
 
     expect(find.byType(AuthDialog), findsNothing);
-    expect(mockClient.loginOrRegisterCalls, 1);
-    expect(mockClient.capturedBodies.first, {
+    expect(mockClient.loginOrRegisterCalls, 2);
+    expect(mockClient.capturedBodies[1], {
       'phone': '01912345678',
       'password': 'secret1234',
       'name': 'Jamal Farmer',
@@ -988,8 +1009,10 @@ void main() {
     // Rapidly tap Continue twice (button switches to CircularProgressIndicator & disables on 1st tap)
     final continueBtn = find.descendant(
       of: find.byType(AuthDialog),
-      matching: find.text('Continue'),
-    );
+      matching: find.byType(ElevatedButton),
+    ).first;
+    await tester.ensureVisible(continueBtn);
+    await tester.pumpAndSettle();
     await tester.tap(continueBtn);
     await tester.pump();
     await tester.tap(continueBtn, warnIfMissed: false);
@@ -1019,5 +1042,122 @@ void main() {
     expect(mockClient.loginOrRegisterCalls, 1);
     expect(results[0]?.status, AuthFlowStatus.loginSuccess);
     expect(results[1], isNull);
+  });
+
+  testWidgets('AuthGuard opens AuthDialog directly, auto-selects Farmer for Add Product, and completes registration', (tester) async {
+    final mockClient = MockAuthHttpClient();
+    HttpOverrides.global = _OfflineHttpOverrides(mockClient);
+    final authProvider = _createAuthProvider(mockClient);
+    bool? guardResult;
+
+    await tester.pumpWidget(
+      _wrapWithApp(
+        authProvider: authProvider,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  guardResult = await AuthGuard.ensureAuthenticated(
+                    context,
+                    requiredRole: UserRole.farmer,
+                    actionName: 'add a new product listing',
+                  );
+                },
+                child: const Text('Add Product'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add Product'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthDialog), findsOneWidget);
+    expect(find.text('Login or Register Required'), findsOneWidget);
+    expect(find.text('Role: Seller (Farmer)'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(0),
+      '01612345678',
+    );
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(1),
+      'pass1234',
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Continue')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Complete Registration'), findsOneWidget);
+    expect(find.text('Auto-selected'), findsOneWidget);
+    expect(find.text('Register (Farmer)'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).first,
+      'Kamal Farmer',
+    );
+    final registerBtn = find.descendant(
+      of: find.byType(AuthDialog),
+      matching: find.text('Register (Farmer)'),
+    );
+    await tester.ensureVisible(registerBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(registerBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthDialog), findsNothing);
+    expect(guardResult, isTrue);
+    expect(authProvider.currentUser?.role, UserRole.farmer);
+  });
+
+  testWidgets('AuthGuard role mismatch opens AuthDialog with Seller (Farmer) Account Required notice', (tester) async {
+    final mockClient = MockAuthHttpClient();
+    HttpOverrides.global = _OfflineHttpOverrides(mockClient);
+    final authProvider = _createAuthProvider(mockClient)
+      ..setCurrentUser(MockData.currentUser); // buyer
+    bool? guardResult;
+
+    await tester.pumpWidget(
+      _wrapWithApp(
+        authProvider: authProvider,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  guardResult = await AuthGuard.ensureAuthenticated(
+                    context,
+                    requiredRole: UserRole.farmer,
+                    actionName: 'add a new product listing',
+                  );
+                },
+                child: const Text('Add Product'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add Product'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthDialog), findsOneWidget);
+    expect(find.text('Seller (Farmer) Account Required'), findsOneWidget);
+
+    final cancelBtn = find.text('Cancel');
+    await tester.ensureVisible(cancelBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(cancelBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthDialog), findsNothing);
+    expect(guardResult, isFalse);
   });
 }
