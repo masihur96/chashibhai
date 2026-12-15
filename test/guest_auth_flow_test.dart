@@ -8,10 +8,11 @@ import 'package:chashibhai/core/services/upload_service.dart';
 import 'package:chashibhai/features/account/presentation/state/app_state_provider.dart';
 import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
-import 'package:chashibhai/features/auth/presentation/views/login_screen.dart';
+import 'package:chashibhai/features/auth/presentation/widgets/auth_dialog.dart';
 import 'package:chashibhai/features/buyer/data/models/create_bid_request_model.dart';
 import 'package:chashibhai/features/buyer/data/models/create_demand_offer_request_model.dart';
 import 'package:chashibhai/features/buyer/data/models/create_demand_request_model.dart';
+import 'package:chashibhai/features/buyer/data/models/create_negotiation_request_model.dart';
 import 'package:chashibhai/features/buyer/data/models/update_demand_request_model.dart';
 import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
 import 'package:chashibhai/features/buyer/presentation/state/demand_provider.dart';
@@ -129,6 +130,51 @@ class _TestBuyerRepo implements BuyerRepository {
   Future<List<Negotiation>> getMyNegotiations({String? token}) async => [];
 
   @override
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  }) async =>
+      [];
+
+  @override
+  Future<Negotiation> createNegotiation({
+    required CreateNegotiationRequestModel request,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<Negotiation> getNegotiationById({
+    required String negotiationId,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    double? quantity,
+    String? note,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
   Future<DemandOffer> submitDemandOffer({
     required String demandId,
     required CreateDemandOfferRequestModel request,
@@ -240,7 +286,7 @@ Widget _wrapWithProviders({
 
 void main() {
   testWidgets(
-    'Initial AuthWrapper opens Buyer & Seller marketplace without LoginScreen',
+    'Initial AuthWrapper opens Buyer & Seller marketplace without AuthDialog',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -250,8 +296,8 @@ void main() {
       await tester.pumpWidget(_wrapWithProviders(child: const AuthWrapper()));
       await tester.pumpAndSettle();
 
-      // Should NOT start on LoginScreen
-      expect(find.byType(LoginScreen), findsNothing);
+      // Should NOT start with AuthDialog open
+      expect(find.byType(AuthDialog), findsNothing);
       // Should start on BuyerHomeScreen inside RoleWrapper
       expect(find.byType(BuyerHomeScreen), findsOneWidget);
       // Buyer & Seller switcher should be visible
@@ -323,17 +369,16 @@ void main() {
       expect(find.byType(ProductDetailsScreen), findsOneWidget);
       expect(find.text('Base / Minimum Price'), findsOneWidget);
 
-      // Tapping Place Bid inside details prompts Login or Register
+      // Tapping Place Bid inside details opens AuthDialog directly
       await tester.tap(find.text('Place Bid'));
       await tester.pumpAndSettle();
+      expect(find.byType(AuthDialog), findsOneWidget);
       expect(find.text('Login or Register Required'), findsOneWidget);
 
-      // Use Login -> Buyer dev shortcut to log in and return to ProductDetailsScreen
-      await tester.tap(find.text('Login'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LoginScreen), findsOneWidget);
-
-      await tester.tap(find.text('Buyer'));
+      // Use Buyer dev shortcut inside AuthDialog to log in and return to ProductDetailsScreen
+      await tester.tap(
+        find.descendant(of: find.byType(AuthDialog), matching: find.text('Buyer')),
+      );
       await tester.pumpAndSettle();
 
       // Now Bid modal opens automatically after returning authenticated as Buyer!

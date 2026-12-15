@@ -22,8 +22,7 @@ import 'package:chashibhai/features/auth/domain/usecases/refresh_token_usecase.d
 import 'package:chashibhai/features/auth/domain/usecases/register_usecase.dart';
 import 'package:chashibhai/features/auth/domain/usecases/update_profile_usecase.dart';
 import 'package:chashibhai/features/auth/presentation/providers/auth_provider.dart';
-import 'package:chashibhai/features/auth/presentation/views/login_screen.dart';
-import 'package:chashibhai/features/auth/presentation/views/register_screen.dart';
+import 'package:chashibhai/features/auth/presentation/widgets/auth_dialog.dart';
 import 'package:chashibhai/features/buyer/presentation/state/demand_provider.dart';
 import 'package:chashibhai/features/buyer/presentation/state/negotiation_provider.dart';
 import 'package:chashibhai/features/buyer/presentation/state/product_provider.dart';
@@ -33,6 +32,7 @@ import 'package:chashibhai/features/group/presentation/state/group_provider.dart
 import 'package:chashibhai/features/notification/presentation/state/notification_provider.dart';
 import 'package:chashibhai/features/splash/presentation/views/splash_screen.dart';
 import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
+import 'package:chashibhai/main.dart';
 
 class TestBackendUser {
   final String id;
@@ -625,6 +625,36 @@ Widget _wrapWithApp({
   );
 }
 
+Widget _buildAuthDialogHost({
+  required AuthProvider authProvider,
+  AuthDialogMode initialMode = AuthDialogMode.login,
+}) {
+  return _wrapWithApp(
+    authProvider: authProvider,
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Stack(
+          children: [
+            const AuthWrapper(),
+            Positioned(
+              bottom: 16,
+              right: 16,
+              child: ElevatedButton(
+                key: const Key('open_auth_dialog'),
+                onPressed: () => AuthDialog.show(
+                  context,
+                  initialMode: initialMode,
+                ),
+                child: const Text('Open Auth'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -646,7 +676,7 @@ void main() {
     await StorageService().clearAuthData();
   });
 
-  testWidgets('1 & 9. Existing Farmer phone + correct password -> LOGIN_SUCCESS, Hive tokens, /users/me, FarmerDashboard', (tester) async {
+  testWidgets('1 & 9. Existing Farmer phone + correct password via AuthDialog -> LOGIN_SUCCESS, Hive tokens, /users/me, FarmerDashboard', (tester) async {
     final mockClient = MockAuthHttpClient()
       ..seedUser(
         id: 'farmer_1',
@@ -658,14 +688,27 @@ void main() {
     HttpOverrides.global = _OfflineHttpOverrides(mockClient);
     final authProvider = _createAuthProvider(mockClient);
 
-    await tester.pumpWidget(_wrapWithApp(home: const LoginScreen(), authProvider: authProvider));
+    await tester.pumpWidget(_buildAuthDialogHost(authProvider: authProvider));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).at(0), '01712345678');
-    await tester.enterText(find.byType(TextFormField).at(1), 'password123');
-    await tester.tap(find.text('Continue'));
+    await tester.tap(find.byKey(const Key('open_auth_dialog')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AuthDialog), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(0),
+      '01712345678',
+    );
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(1),
+      'password123',
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Continue')),
+    );
     await tester.pumpAndSettle();
 
+    expect(find.byType(AuthDialog), findsNothing);
     expect(mockClient.loginOrRegisterCalls, 1);
     expect(mockClient.getMeCalls, greaterThanOrEqualTo(1));
     expect(mockClient.capturedBodies.first, {
@@ -678,7 +721,7 @@ void main() {
     expect(find.byType(FarmerDashboard), findsOneWidget);
   });
 
-  testWidgets('2. Existing phone + incorrect password -> clear error, NEVER redirects to registration', (tester) async {
+  testWidgets('2. Existing phone + incorrect password -> clear error inside AuthDialog, NEVER switches to registration', (tester) async {
     final mockClient = MockAuthHttpClient()
       ..seedUser(
         id: 'farmer_1',
@@ -690,49 +733,82 @@ void main() {
     HttpOverrides.global = _OfflineHttpOverrides(mockClient);
     final authProvider = _createAuthProvider(mockClient);
 
-    await tester.pumpWidget(_wrapWithApp(home: const LoginScreen(), authProvider: authProvider));
+    await tester.pumpWidget(_buildAuthDialogHost(authProvider: authProvider));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).at(0), '01712345678');
-    await tester.enterText(find.byType(TextFormField).at(1), 'wrongpass99');
-    await tester.tap(find.text('Continue'));
+    await tester.tap(find.byKey(const Key('open_auth_dialog')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(RegisterScreen), findsNothing);
-    expect(find.byType(LoginScreen), findsOneWidget);
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(0),
+      '01712345678',
+    );
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(1),
+      'wrongpass99',
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Continue')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthDialog), findsOneWidget);
+    expect(find.text('Complete Registration'), findsNothing);
     expect(find.text('Invalid phone number or password'), findsWidgets);
     expect(authProvider.isAuthenticated, isFalse);
     expect(await StorageService().getAccessToken(), isNull);
   });
 
-  testWidgets('3, 4 & 10. New phone -> Registration completion screen (Name & Buyer role only) -> auto-login & BuyerHomeScreen', (tester) async {
+  testWidgets('3, 4 & 10. New phone -> Registration completion inside same AuthDialog (Name & Buyer role only) -> auto-login & BuyerHomeScreen', (tester) async {
     final mockClient = MockAuthHttpClient();
     HttpOverrides.global = _OfflineHttpOverrides(mockClient);
     final authProvider = _createAuthProvider(mockClient);
 
-    await tester.pumpWidget(_wrapWithApp(home: const LoginScreen(), authProvider: authProvider));
+    await tester.pumpWidget(_buildAuthDialogHost(authProvider: authProvider));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_auth_dialog')));
     await tester.pumpAndSettle();
 
     // Step 1: Enter new phone + password & tap Continue
-    await tester.enterText(find.byType(TextFormField).at(0), '01812345678');
-    await tester.enterText(find.byType(TextFormField).at(1), 'secure1234');
-    await tester.tap(find.text('Continue'));
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(0),
+      '01812345678',
+    );
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(1),
+      'secure1234',
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Continue')),
+    );
     await tester.pumpAndSettle();
 
-    // Step 2 Case B: Navigated to RegisterScreen in completion mode
-    expect(find.byType(RegisterScreen), findsOneWidget);
+    // Step 2 Case B: Transitioned inside the same AuthDialog to completion mode
+    expect(find.byType(AuthDialog), findsOneWidget);
     expect(find.text('Complete Registration'), findsOneWidget);
     expect(find.text('01812345678'), findsOneWidget);
-    // Only Name TextFormField is rendered (Phone & Password fields are hidden/preserved)
-    expect(find.byType(TextFormField), findsOneWidget);
+    // Only Name TextFormField is rendered (Phone & Password fields are preserved)
+    expect(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)),
+      findsOneWidget,
+    );
 
     // Step 3: Enter Name and select Buyer role
-    await tester.enterText(find.byType(TextFormField).first, 'Karim Buyer');
-    await tester.tap(find.text('Buyer'));
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).first,
+      'Karim Buyer',
+    );
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Buyer')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Register (Buyer)'));
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Register (Buyer)')),
+    );
     await tester.pumpAndSettle();
 
+    expect(find.byType(AuthDialog), findsNothing);
     expect(mockClient.loginOrRegisterCalls, 2);
     expect(mockClient.capturedBodies[1], {
       'phone': '01812345678',
@@ -745,6 +821,54 @@ void main() {
     expect(await StorageService().getRefreshToken(), 'refresh_user_1');
     expect(authProvider.currentUser?.role, UserRole.buyer);
     expect(find.byType(BuyerHomeScreen), findsOneWidget);
+  });
+
+  testWidgets('3b. Direct Register tab inside AuthDialog completes registration without separate page', (tester) async {
+    final mockClient = MockAuthHttpClient();
+    HttpOverrides.global = _OfflineHttpOverrides(mockClient);
+    final authProvider = _createAuthProvider(mockClient);
+
+    await tester.pumpWidget(_buildAuthDialogHost(authProvider: authProvider));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_auth_dialog')));
+    await tester.pumpAndSettle();
+
+    // Switch to Register tab inside AuthDialog
+    await tester.tap(
+      find.descendant(of: find.byType(AuthDialog), matching: find.text('Register')),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.descendant(
+      of: find.byType(AuthDialog),
+      matching: find.byType(TextFormField),
+    );
+    expect(fields, findsNWidgets(4));
+
+    await tester.enterText(fields.at(0), 'Jamal Farmer');
+    await tester.enterText(fields.at(1), '01912345678');
+    await tester.enterText(fields.at(2), 'secret1234');
+    await tester.enterText(fields.at(3), 'secret1234');
+
+    final registerBtn = find.descendant(
+      of: find.byType(AuthDialog),
+      matching: find.text('Register (Farmer)'),
+    );
+    await tester.ensureVisible(registerBtn);
+    await tester.tap(registerBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthDialog), findsNothing);
+    expect(mockClient.loginOrRegisterCalls, 1);
+    expect(mockClient.capturedBodies.first, {
+      'phone': '01912345678',
+      'password': 'secret1234',
+      'name': 'Jamal Farmer',
+      'role': 'FARMER',
+    });
+    expect(authProvider.currentUser?.role, UserRole.farmer);
+    expect(find.byType(FarmerDashboard), findsOneWidget);
   });
 
   test('5. Duplicate registration -> proper Conflict error message', () async {
@@ -846,17 +970,29 @@ void main() {
     HttpOverrides.global = _OfflineHttpOverrides(mockClient);
     final authProvider = _createAuthProvider(mockClient);
 
-    await tester.pumpWidget(_wrapWithApp(home: const LoginScreen(), authProvider: authProvider));
+    await tester.pumpWidget(_buildAuthDialogHost(authProvider: authProvider));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).at(0), '01722222222');
-    await tester.enterText(find.byType(TextFormField).at(1), 'password123');
+    await tester.tap(find.byKey(const Key('open_auth_dialog')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(0),
+      '01722222222',
+    );
+    await tester.enterText(
+      find.descendant(of: find.byType(AuthDialog), matching: find.byType(TextFormField)).at(1),
+      'password123',
+    );
 
     // Rapidly tap Continue twice (button switches to CircularProgressIndicator & disables on 1st tap)
-    final continueBtn = find.byType(ElevatedButton).first;
+    final continueBtn = find.descendant(
+      of: find.byType(AuthDialog),
+      matching: find.text('Continue'),
+    );
     await tester.tap(continueBtn);
     await tester.pump();
-    await tester.tap(continueBtn);
+    await tester.tap(continueBtn, warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(mockClient.loginOrRegisterCalls, 1);

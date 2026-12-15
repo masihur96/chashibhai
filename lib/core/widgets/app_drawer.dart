@@ -7,8 +7,7 @@ import '../../features/account/presentation/views/profile_screen.dart';
 import '../../features/account/presentation/views/settings_screen.dart';
 import '../../features/admin/presentation/views/analytics_screen.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
-import '../../features/auth/presentation/views/login_screen.dart';
-import '../../features/auth/presentation/views/register_screen.dart';
+import '../../features/auth/presentation/widgets/auth_dialog.dart';
 import '../../features/buyer/presentation/views/orders_screen.dart';
 import '../../features/buyer/presentation/views/my_bids_screen.dart';
 import '../../features/buyer/presentation/views/my_demands_screen.dart';
@@ -385,45 +384,21 @@ class AppDrawer extends StatelessWidget {
           if (isGuest)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const LoginScreen(returnToCaller: true),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.login_rounded, size: 18),
-                      label: Text('login_button'.tr(languageCode)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => RegisterScreen(
-                              returnToCaller: true,
-                              initialRole: activeBrowseRole == UserRole.farmer
-                                  ? 'FARMER'
-                                  : 'BUYER',
-                            ),
-                          ),
-                        );
-                      },
-                      child: Text('register_button'.tr(languageCode)),
-                    ),
-                  ),
-                ],
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    AuthDialog.show(
+                      context,
+                      suggestedRole: activeBrowseRole == UserRole.farmer
+                          ? 'FARMER'
+                          : 'BUYER',
+                    );
+                  },
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: Text('login_or_register'.tr(languageCode)),
+                ),
               ),
             )
           else

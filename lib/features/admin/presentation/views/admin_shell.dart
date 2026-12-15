@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../main.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
-import '../../../auth/presentation/views/login_screen.dart';
 import './admin_dashboard_screen.dart';
 import './admin_escrow_screen.dart';
 import './admin_orders_screen.dart';
@@ -233,10 +233,9 @@ class _AdminShellState extends State<AdminShell> {
                       await context.read<AuthProvider>().logout();
 
                       if (context.mounted) {
-                        // Navigate back to the login screen and clear navigation history
                         Navigator.of(context).pushAndRemoveUntil(
                           MaterialPageRoute(
-                            builder: (context) => const LoginScreen(),
+                            builder: (context) => const RoleWrapper(),
                           ),
                           (route) => false,
                         );

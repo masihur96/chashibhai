@@ -11,7 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../../features/order/presentation/views/order_details_screen.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
-import '../../../auth/presentation/views/login_screen.dart';
+import '../../../auth/presentation/widgets/auth_dialog.dart';
 import '../../../wallet/data/datasources/wallet_remote_data_source.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 
@@ -292,13 +292,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
           if (showLoginAction)
             TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LoginScreen(returnToCaller: true),
-                  ),
-                ).then((_) => _loadOrders(page: 1));
+              onPressed: () async {
+                final loggedIn = await AuthDialog.show(context);
+                if (loggedIn && mounted) {
+                  _loadOrders(page: 1);
+                }
               },
               child: const Text('Login'),
             ),

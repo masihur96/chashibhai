@@ -20,8 +20,7 @@ import './features/admin/presentation/providers/admin_user_provider.dart';
 import './features/admin/presentation/providers/admin_wallet_provider.dart';
 import './features/admin/presentation/views/admin_shell.dart';
 import './features/auth/presentation/state/auth_provider.dart';
-import './features/auth/presentation/views/login_screen.dart';
-import './features/auth/presentation/views/register_screen.dart';
+import './features/auth/presentation/widgets/auth_dialog.dart';
 import './features/buyer/presentation/state/demand_provider.dart';
 import './features/buyer/presentation/state/negotiation_provider.dart';
 import './features/buyer/presentation/state/product_provider.dart';
@@ -663,57 +662,26 @@ class _RoleWrapperState extends State<RoleWrapper> {
             Padding(
               padding: const EdgeInsets.all(20),
               child: isGuest
-                  ? Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      const LoginScreen(returnToCaller: true),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.login_rounded, size: 18),
-                            label: Text('login_button'.tr(languageCode)),
-                            style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
+                  ? SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          AuthDialog.show(
+                            context,
+                            suggestedRole:
+                                role == UserRole.farmer ? 'FARMER' : 'BUYER',
+                          );
+                        },
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: Text('login_or_register'.tr(languageCode)),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => RegisterScreen(
-                                    returnToCaller: true,
-                                    initialRole: role == UserRole.farmer
-                                        ? 'FARMER'
-                                        : 'BUYER',
-                                  ),
-                                ),
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: Text('register_button'.tr(languageCode)),
-                          ),
-                        ),
-                      ],
+                      ),
                     )
                   : ListTile(
                       onTap: () async {

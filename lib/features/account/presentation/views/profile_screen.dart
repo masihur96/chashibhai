@@ -10,8 +10,7 @@ import '../../../../core/utils/localization.dart';
 import '../../../../core/widgets/language_toggle_button.dart';
 import '../../../../main.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../../auth/presentation/views/login_screen.dart';
-import '../../../auth/presentation/views/register_screen.dart';
+import '../../../auth/presentation/widgets/auth_dialog.dart';
 import '../state/app_state_provider.dart';
 import './edit_profile_screen.dart';
 
@@ -1082,16 +1081,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     height: 50,
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        Navigator.push(
+                        AuthDialog.show(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => const LoginScreen(returnToCaller: true),
-                          ),
+                          suggestedRole: initialRegisterRole,
                         );
                       },
                       icon: const Icon(Icons.login_rounded),
                       label: Text(
-                        'login_button'.tr(languageCode),
+                        'login_or_register'.tr(languageCode),
                         style: GoogleFonts.outfit(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -1100,39 +1097,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => RegisterScreen(
-                              returnToCaller: true,
-                              initialRole: initialRegisterRole,
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.person_add_alt_1_rounded),
-                      label: Text(
-                        'register_button'.tr(languageCode),
-                        style: GoogleFonts.outfit(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.primary, width: 1.5),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),

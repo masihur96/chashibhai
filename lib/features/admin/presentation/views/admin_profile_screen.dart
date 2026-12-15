@@ -7,10 +7,10 @@ import '../../../../core/models/models.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/bangla_text_renderer.dart';
 import '../../../../core/utils/localization.dart';
+import '../../../../main.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../account/presentation/views/edit_profile_screen.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../../auth/presentation/views/login_screen.dart';
 
 class AdminProfileScreen extends StatefulWidget {
   const AdminProfileScreen({super.key});
@@ -136,7 +136,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       await authProvider.logout();
       if (context.mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          MaterialPageRoute(builder: (_) => const RoleWrapper()),
           (route) => false,
         );
       }
