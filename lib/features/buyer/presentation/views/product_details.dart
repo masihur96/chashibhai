@@ -204,7 +204,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     const SizedBox(height: 24),
                     _buildFarmerInfo(context),
                     const SizedBox(height: 24),
-                    if (_product.tradeType != TradeType.negotiation)
+                    if (_product.tradeType != TradeType.negotiation &&
+                        bids.isNotEmpty)
                       _buildAuctionSection(
                         context,
                         bids,
@@ -212,10 +213,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         demandProvider,
                       ),
                     if (_product.tradeType == TradeType.both &&
+                        bids.isNotEmpty &&
+                        negotiations.isNotEmpty &&
                         negotiationProvider != null)
                       const SizedBox(height: 24),
                     if (_product.tradeType != TradeType.auction &&
-                        negotiationProvider != null)
+                        negotiationProvider != null &&
+                        negotiations.isNotEmpty)
                       _buildNegotiationsSection(
                         context,
                         negotiations,
