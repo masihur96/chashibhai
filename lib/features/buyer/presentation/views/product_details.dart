@@ -1704,24 +1704,29 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
-  bool _ensureSufficientWalletBalance(BuildContext context) {
+  bool _ensureSufficientWalletBalance(
+    BuildContext context, {
+    double? requiredAmount,
+  }) {
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) return true;
 
-    final estTotalValue = _product.minimumPrice * _product.quantity;
+    final estTotalValue =
+        requiredAmount ?? (_product.minimumPrice * _product.quantity);
     final walletBalance = authProvider.walletBalance;
     if (walletBalance < estTotalValue) {
       final currencyFormat = NumberFormat.currency(
         symbol: '৳',
         decimalDigits: 0,
       );
+      final label = requiredAmount != null ? 'Offer Total' : 'Est. Total Value';
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 3),
             content: Text(
-              'Wallet balance (${currencyFormat.format(walletBalance)}) is less than Est. Total Value (${currencyFormat.format(estTotalValue)}). Redirecting to recharge wallet...',
+              'Wallet balance (${currencyFormat.format(walletBalance)}) is less than $label (${currencyFormat.format(estTotalValue)}). Redirecting to recharge wallet...',
             ),
             backgroundColor: Colors.orange.shade800,
           ),
@@ -2003,7 +2008,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       actionName: 'negotiate on this product',
     );
     if (!ok || !context.mounted) return;
-    if (!_ensureSufficientWalletBalance(context)) return;
 
     final product = _product;
     final defaultPrice = product.minimumPrice > 0
@@ -2026,6 +2030,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       submitLabel: 'Send Offer',
       requireQuantity: product.quantity > 0,
       onSubmit: (parsedAmount, parsedQuantity, note) async {
+        final selectedTotal =
+            parsedAmount *
+            (parsedQuantity ?? (product.quantity > 0 ? product.quantity : 1));
+        if (!_ensureSufficientWalletBalance(
+          context,
+          requiredAmount: selectedTotal,
+        )) {
+          return false;
+        }
+
         final authProvider = context.read<AuthProvider>();
         final negotiationProvider = context.read<NegotiationProvider>();
         final token = await _resolveToken();
@@ -2045,7 +2059,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         );
 
         _fetchNegotiations();
-        if (!context.mounted) return;
+        if (!context.mounted) return true;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -2069,6 +2083,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             ),
           ),
         );
+        return true;
       },
     );
   }
@@ -2121,7 +2136,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         );
 
         _fetchNegotiations();
-        if (!context.mounted) return;
+        if (!context.mounted) return true;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -2130,6 +2145,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             backgroundColor: Colors.green.shade800,
           ),
         );
+        return true;
       },
     );
   }
@@ -2144,7 +2160,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     required String noteHint,
     required String submitLabel,
     required bool requireQuantity,
-    required Future<void> Function(
+    required Future<bool> Function(
       double amount,
       double? quantity,
       String note,
@@ -2332,14 +2348,20 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             });
 
                             try {
-                              await onSubmit(
+                              final submitted = await onSubmit(
                                 parsedAmount,
                                 parsedQuantity,
                                 noteController.text.trim(),
                               );
 
                               if (!bottomSheetContext.mounted) return;
-                              Navigator.pop(bottomSheetContext);
+                              if (submitted) {
+                                Navigator.pop(bottomSheetContext);
+                              } else {
+                                setSheetState(() {
+                                  isSubmitting = false;
+                                });
+                              }
                             } catch (e) {
                               if (!bottomSheetContext.mounted) return;
                               setSheetState(() {
