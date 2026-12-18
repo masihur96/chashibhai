@@ -331,10 +331,17 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<NegotiationProvider>();
+    final currentUser = context.watch<AuthProvider>().currentUser;
     final negotiation = _resolveDisplayedNegotiation(provider);
     final isLoading = provider.isDetailLoading;
     final error = provider.detailError;
     final isSubmitting = provider.isActionSubmitting;
+    final canAccept = negotiation != null &&
+        currentUser != null &&
+        ((negotiation.farmerId.isNotEmpty &&
+                currentUser.id == negotiation.farmerId) ||
+            (negotiation.farmerId.isEmpty &&
+                currentUser.role == UserRole.farmer));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -438,28 +445,31 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                         child: const Text('Counter'),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed:
-                            isSubmitting ? null : () => _handleAccept(negotiation),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2E7D32),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(0, 46),
+                    if (canAccept) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () => _handleAccept(negotiation),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2E7D32),
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 46),
+                          ),
+                          child: isSubmitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Accept'),
                         ),
-                        child: isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Accept'),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
