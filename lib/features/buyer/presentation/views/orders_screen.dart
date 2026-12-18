@@ -109,6 +109,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final error = orderProvider.ordersError;
     final selectedStatus = orderProvider.selectedOrderStatus;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
+    final hasActiveFilter =
+        selectedStatus != 'all' || _searchQuery.trim().isNotEmpty;
+    final showGuestSignIn = currentUser == null &&
+        allOrders.isEmpty &&
+        !isLoading &&
+        !hasActiveFilter;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F8),
@@ -123,7 +129,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 fontSize: 20,
               ),
             ),
-            if (orderProvider.ordersTotal > 0)
+            if (orderProvider.ordersTotal > 0 && !showGuestSignIn)
               Text(
                 '${orderProvider.ordersTotal} ${orderProvider.ordersTotal == 1 ? 'order' : 'orders'} synced',
                 style: TextStyle(
@@ -138,44 +144,165 @@ class _OrdersScreenState extends State<OrdersScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
-          IconButton(
-            tooltip: 'Refresh Orders',
-            onPressed: isLoading ? null : () => _loadOrders(page: 1),
-            icon: isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.refresh_rounded),
-          ),
+          if (!showGuestSignIn)
+            IconButton(
+              tooltip: 'Refresh Orders',
+              onPressed: isLoading ? null : () => _loadOrders(page: 1),
+              icon: isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
-      body: Column(
-        children: [
-          _buildSearchAndFilters(selectedStatus, isLoading),
-          if (error != null) _buildErrorBanner(error, currentUser == null),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => _loadOrders(page: 1),
-              color: AppColors.primary,
-              child: _buildBody(
-                context: context,
-                orders: filteredOrders,
-                allOrders: allOrders,
-                isLoading: isLoading,
-                error: error,
-                selectedStatus: selectedStatus,
-                orderProvider: orderProvider,
-                currencyFormat: currencyFormat,
-                currentUserId: currentUser?.id,
-              ),
+      body: showGuestSignIn
+          ? _buildGuestSignInView(context)
+          : Column(
+              children: [
+                _buildSearchAndFilters(selectedStatus, isLoading),
+                if (error != null) _buildErrorBanner(error, currentUser == null),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => _loadOrders(page: 1),
+                    color: AppColors.primary,
+                    child: _buildBody(
+                      context: context,
+                      orders: filteredOrders,
+                      allOrders: allOrders,
+                      isLoading: isLoading,
+                      error: error,
+                      selectedStatus: selectedStatus,
+                      orderProvider: orderProvider,
+                      currencyFormat: currencyFormat,
+                      currentUserId: currentUser?.id,
+                    ),
+                  ),
+                ),
+              ],
             ),
+    );
+  }
+
+  Widget _buildGuestSignInView(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFE5E9E6)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.receipt_long_rounded,
+                  size: 32,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Sign in to view your orders',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Track your direct purchases, accepted negotiations, and delivery updates in one place.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFEDF0ED)),
+                ),
+                child: const Column(
+                  children: [
+                    _GuestFeatureRow(
+                      icon: Icons.local_shipping_outlined,
+                      text: 'Real-time dispatch & delivery tracking',
+                    ),
+                    SizedBox(height: 10),
+                    _GuestFeatureRow(
+                      icon: Icons.description_outlined,
+                      text: 'Digital invoices & payment breakdown',
+                    ),
+                    SizedBox(height: 10),
+                    _GuestFeatureRow(
+                      icon: Icons.star_outline_rounded,
+                      text: 'Rate farmers and buyers after delivery',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    final loggedIn = await AuthDialog.show(context);
+                    if (loggedIn && mounted) {
+                      _loadOrders(page: 1);
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    elevation: 0,
+                  ),
+                  icon: const Icon(Icons.login_rounded, size: 19),
+                  label: Text(
+                    'Sign In / Register',
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -590,6 +717,36 @@ class _SummaryMetric extends StatelessWidget {
             fontSize: 16,
             fontWeight: FontWeight.w700,
             color: Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GuestFeatureRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _GuestFeatureRow({
+    required this.icon,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
       ],
