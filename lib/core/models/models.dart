@@ -2030,6 +2030,53 @@ class BuyingGroup {
   };
 }
 
+class ReviewUserSummary {
+  final String id;
+  final String name;
+  final String role;
+  final double rating;
+  final int ratingCount;
+  final String? avatarUrl;
+  final int? totalReviews;
+
+  const ReviewUserSummary({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.rating,
+    required this.ratingCount,
+    this.avatarUrl,
+    this.totalReviews,
+  });
+
+  factory ReviewUserSummary.fromJson(
+    Map<String, dynamic> json, {
+    int? totalReviews,
+  }) {
+    final parsedRating = (json['rating'] is num)
+        ? (json['rating'] as num).toDouble()
+        : (double.tryParse(json['rating']?.toString() ?? '0') ?? 0.0);
+    final parsedCount = (json['ratingCount'] is num)
+        ? (json['ratingCount'] as num).toInt()
+        : (int.tryParse(
+                (json['ratingCount'] ?? json['rating_count'] ?? '0').toString(),
+              ) ??
+            0);
+    final rawAvatar =
+        (json['avatarUrl'] ?? json['avatar_url'])?.toString().trim();
+
+    return ReviewUserSummary(
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString().trim(),
+      role: (json['role'] ?? '').toString().trim(),
+      rating: parsedRating,
+      ratingCount: parsedCount,
+      avatarUrl: (rawAvatar != null && rawAvatar.isNotEmpty) ? rawAvatar : null,
+      totalReviews: totalReviews,
+    );
+  }
+}
+
 class Review {
   final String id;
   final String reviewerId;
@@ -2038,6 +2085,9 @@ class Review {
   final double rating;
   final String? comment;
   final DateTime createdAt;
+  final String? reviewerName;
+  final String? reviewerAvatarUrl;
+  final String? reviewerRole;
 
   Review({
     required this.id,
@@ -2047,18 +2097,41 @@ class Review {
     required this.rating,
     this.comment,
     required this.createdAt,
+    this.reviewerName,
+    this.reviewerAvatarUrl,
+    this.reviewerRole,
   });
 
   factory Review.fromJson(Map<String, dynamic> json) {
+    final reviewerMap = json['reviewer'] is Map
+        ? Map<String, dynamic>.from(json['reviewer'] as Map)
+        : null;
+    final rawReviewerName =
+        (reviewerMap?['name'] ?? json['reviewerName'] ?? json['reviewer_name'])
+            ?.toString()
+            .trim();
+    final rawReviewerAvatar = (reviewerMap?['avatarUrl'] ??
+            reviewerMap?['avatar_url'] ??
+            json['reviewerAvatarUrl'])
+        ?.toString()
+        .trim();
+    final rawReviewerRole =
+        (reviewerMap?['role'] ?? json['reviewerRole'] ?? json['reviewer_role'])
+            ?.toString()
+            .trim();
+
+    final parsedReviewerId = json['reviewerId']?.toString() ??
+        json['reviewer_id']?.toString() ??
+        reviewerMap?['id']?.toString() ??
+        json['userId']?.toString() ??
+        '';
+
     return Review(
       id: json['id']?.toString() ??
           json['_id']?.toString() ??
           json['reviewId']?.toString() ??
           'rev_${DateTime.now().millisecondsSinceEpoch}',
-      reviewerId: json['reviewerId']?.toString() ??
-          json['reviewer_id']?.toString() ??
-          json['userId']?.toString() ??
-          '',
+      reviewerId: parsedReviewerId,
       revieweeId: json['revieweeId']?.toString() ??
           json['reviewee_id']?.toString() ??
           json['targetUserId']?.toString() ??
@@ -2074,6 +2147,16 @@ class Review {
                 '',
           ) ??
           DateTime.now(),
+      reviewerName: (rawReviewerName != null && rawReviewerName.isNotEmpty)
+          ? rawReviewerName
+          : null,
+      reviewerAvatarUrl:
+          (rawReviewerAvatar != null && rawReviewerAvatar.isNotEmpty)
+              ? rawReviewerAvatar
+              : null,
+      reviewerRole: (rawReviewerRole != null && rawReviewerRole.isNotEmpty)
+          ? rawReviewerRole
+          : null,
     );
   }
 
@@ -2086,6 +2169,9 @@ class Review {
       'rating': rating,
       if (comment != null) 'comment': comment,
       'createdAt': createdAt.toIso8601String(),
+      if (reviewerName != null) 'reviewerName': reviewerName,
+      if (reviewerAvatarUrl != null) 'reviewerAvatarUrl': reviewerAvatarUrl,
+      if (reviewerRole != null) 'reviewerRole': reviewerRole,
     };
   }
 
@@ -2097,6 +2183,9 @@ class Review {
     double? rating,
     String? comment,
     DateTime? createdAt,
+    String? reviewerName,
+    String? reviewerAvatarUrl,
+    String? reviewerRole,
   }) {
     return Review(
       id: id ?? this.id,
@@ -2106,6 +2195,9 @@ class Review {
       rating: rating ?? this.rating,
       comment: comment ?? this.comment,
       createdAt: createdAt ?? this.createdAt,
+      reviewerName: reviewerName ?? this.reviewerName,
+      reviewerAvatarUrl: reviewerAvatarUrl ?? this.reviewerAvatarUrl,
+      reviewerRole: reviewerRole ?? this.reviewerRole,
     );
   }
 }

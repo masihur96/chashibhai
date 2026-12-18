@@ -437,14 +437,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify endpoint pill matches curl
-      expect(find.text('/api/v1/reviews/order/%20rfs%20dfsd'), findsOneWidget);
-      expect(find.text('Order:  rfs dfsd'), findsOneWidget);
-
-      // Verify review content rendered
+      // Verify header & review content rendered
       expect(find.text('Order Reviews'), findsOneWidget);
-      expect(find.text('Masihur Rahman (Buyer)'), findsOneWidget);
-      expect(find.text('Order # rfs dfsd'), findsOneWidget);
+      expect(find.text('Order #RFS DFSD'), findsAtLeastNWidgets(1));
+      expect(find.text('Masihur Rahman'), findsOneWidget);
       expect(
         find.text('Fresh produce, arrived promptly as described. Highly recommended!'),
         findsOneWidget,

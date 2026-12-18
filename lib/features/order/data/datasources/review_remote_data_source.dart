@@ -27,6 +27,10 @@ abstract class ReviewRemoteDataSource {
 
 class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
   final HttpClient _client;
+  final Map<String, ReviewUserSummary> _cachedUserSummaries = {};
+
+  ReviewUserSummary? getCachedUserSummary(String userId) =>
+      _cachedUserSummaries[userId];
 
   /// Default bearer token from cURL specification
   static const String defaultFallbackToken =
@@ -287,6 +291,23 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
           duration: stopwatch.elapsed,
           body: decodedJson ?? responseBody,
         );
+        if (decodedJson is Map<String, dynamic> &&
+            decodedJson['user'] is Map) {
+          final metaMap = decodedJson['meta'] is Map
+              ? Map<String, dynamic>.from(decodedJson['meta'] as Map)
+              : null;
+          final totalReviews = metaMap?['total'] is num
+              ? (metaMap!['total'] as num).toInt()
+              : int.tryParse(metaMap?['total']?.toString() ?? '');
+          final summary = ReviewUserSummary.fromJson(
+            Map<String, dynamic>.from(decodedJson['user'] as Map),
+            totalReviews: totalReviews,
+          );
+          _cachedUserSummaries[userId] = summary;
+          if (summary.id.isNotEmpty) {
+            _cachedUserSummaries[summary.id] = summary;
+          }
+        }
         return _parseReviewsList(decodedJson);
       }
 
@@ -418,6 +439,22 @@ class ReviewRemoteDataSourceImpl implements ReviewRemoteDataSource {
           duration: stopwatch.elapsed,
           body: decodedJson ?? responseBody,
         );
+        if (decodedJson is Map<String, dynamic> &&
+            decodedJson['user'] is Map) {
+          final metaMap = decodedJson['meta'] is Map
+              ? Map<String, dynamic>.from(decodedJson['meta'] as Map)
+              : null;
+          final totalReviews = metaMap?['total'] is num
+              ? (metaMap!['total'] as num).toInt()
+              : int.tryParse(metaMap?['total']?.toString() ?? '');
+          final summary = ReviewUserSummary.fromJson(
+            Map<String, dynamic>.from(decodedJson['user'] as Map),
+            totalReviews: totalReviews,
+          );
+          if (summary.id.isNotEmpty) {
+            _cachedUserSummaries[summary.id] = summary;
+          }
+        }
         return _parseReviewsList(decodedJson);
       } else {
         String errorMessage =

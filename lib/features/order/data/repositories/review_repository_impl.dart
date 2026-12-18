@@ -9,6 +9,14 @@ class ReviewRepositoryImpl implements ReviewRepository {
   ReviewRepositoryImpl({ReviewRemoteDataSource? remoteDataSource})
       : _remoteDataSource = remoteDataSource ?? ReviewRemoteDataSourceImpl();
 
+  ReviewUserSummary? getCachedUserSummary(String userId) {
+    final ds = _remoteDataSource;
+    if (ds is ReviewRemoteDataSourceImpl) {
+      return ds.getCachedUserSummary(userId);
+    }
+    return null;
+  }
+
   @override
   Future<Review> createReview({
     required CreateReviewRequestModel request,

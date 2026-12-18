@@ -40,7 +40,6 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
     final reviewProvider = context.read<ReviewProvider>();
 
     if (_hasOrderId) {
-      // Fetch review(s) for the specified order using GET /api/v1/reviews/order/{orderId}
       await reviewProvider.fetchReviewsForOrder(
         orderId: widget.orderId!,
         token: token,
@@ -48,7 +47,6 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
       if (!mounted) return;
     }
 
-    // Fetch reviews for the specified user when userId is provided
     if (_hasUserId) {
       await reviewProvider.fetchReviewsForUser(
         widget.userId!,
@@ -57,19 +55,55 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
     }
   }
 
+  String _shortId(String id) {
+    final trimmed = id.trim();
+    if (trimmed.length <= 8) return trimmed.toUpperCase();
+    return trimmed.substring(0, 8).toUpperCase();
+  }
+
+  String _formatRole(String role) {
+    final lower = role.trim().toLowerCase();
+    if (lower.isEmpty) return '';
+    return lower[0].toUpperCase() + lower.substring(1);
+  }
+
+  Color _roleColor(String? role) {
+    final lower = (role ?? '').trim().toLowerCase();
+    if (lower == 'farmer' || lower == 'seller') {
+      return AppColors.primary;
+    }
+    if (lower == 'buyer') {
+      return AppColors.info;
+    }
+    return AppColors.textSecondary;
+  }
+
+  String _resolveReviewerName(Review review) {
+    if (review.reviewerName != null && review.reviewerName!.trim().isNotEmpty) {
+      return review.reviewerName!.trim();
+    }
+    if (review.reviewerId == 'u1') return 'Masihur Rahman';
+    if (review.reviewerId == 'f1') return 'Farmer Abdul';
+    if (review.reviewerId.length >= 6) {
+      return 'User ${review.reviewerId.substring(0, 6).toUpperCase()}';
+    }
+    if (review.reviewerId.isNotEmpty) {
+      return 'User ${review.reviewerId}';
+    }
+    return 'Verified User';
+  }
+
   @override
   Widget build(BuildContext context) {
     final rp = context.watch<ReviewProvider>();
     final isLoading = _hasOrderId ? rp.isLoadingOrderReviews : rp.isLoadingReviews;
     final error = _hasOrderId ? rp.orderReviewsError : rp.reviewsError;
 
-    // Order reviews fetched from GET /api/v1/reviews/order/{orderId}
     final orderReviews = _hasOrderId ? rp.orderReviews : const <Review>[];
-    final userReviews = _hasUserId
-        ? rp.getReviewsForUser(widget.userId!)
-        : const <Review>[];
+    final userReviews =
+        _hasUserId ? rp.getReviewsForUser(widget.userId!) : const <Review>[];
 
-    final reviews = _hasOrderId
+    final rawReviews = _hasOrderId
         ? (orderReviews.isNotEmpty
             ? orderReviews
             : (rp.getReviewsForOrder(widget.orderId!).isNotEmpty
@@ -77,28 +111,46 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                 : userReviews))
         : userReviews;
 
-    final averageRating = reviews.isNotEmpty
+    final userReviewsById = {
+      for (final r in userReviews) r.id: r,
+    };
+    final reviews = rawReviews.map((r) {
+      final enriched = userReviewsById[r.id];
+      if (enriched == null) return r;
+      return r.copyWith(
+        reviewerName: r.reviewerName ?? enriched.reviewerName,
+        reviewerAvatarUrl: r.reviewerAvatarUrl ?? enriched.reviewerAvatarUrl,
+        reviewerRole: r.reviewerRole ?? enriched.reviewerRole,
+      );
+    }).toList();
+
+    final displayRating = reviews.isNotEmpty
         ? reviews.map((r) => r.rating).reduce((a, b) => a + b) / reviews.length
         : (_hasUserId ? rp.getAverageRating(widget.userId!) : 0.0);
 
+    final totalCount = reviews.length;
+
     return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       padding: EdgeInsets.only(
-        top: 14,
+        top: 12,
         left: 20,
         right: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.85,
+        maxHeight: MediaQuery.of(context).size.height * 0.86,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Drag handle
           Center(
             child: Container(
-              width: 38,
+              width: 40,
               height: 4,
               margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
@@ -108,20 +160,17 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
             ),
           ),
 
-          // Header Row
+          // Header
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _hasOrderId
-                          ? 'Order Reviews'
-                          : 'Reviews',
+                      _hasOrderId ? 'Order Reviews' : 'Ratings & Reviews',
                       style: GoogleFonts.outfit(
-                        fontSize: 22,
+                        fontSize: 21,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
@@ -129,10 +178,10 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                     const SizedBox(height: 2),
                     Text(
                       _hasOrderId
-                          ? 'Order: ${widget.orderId}'
-                          : 'Verified Trade Reviews',
+                          ? 'Order #${_shortId(widget.orderId!)}'
+                          : 'Verified marketplace feedback',
                       style: GoogleFonts.outfit(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         color: AppColors.textSecondary,
                         fontWeight: FontWeight.w500,
                       ),
@@ -140,331 +189,604 @@ class _ReviewsListSheetState extends State<ReviewsListSheet> {
                   ],
                 ),
               ),
-              Row(
-                children: [
-                  if (reviews.isNotEmpty) ...[
-                    const Icon(Icons.star_rounded,
-                        color: Colors.amber, size: 22),
-                    const SizedBox(width: 4),
-                    Text(
-                      averageRating.toStringAsFixed(1),
-                      style: GoogleFonts.outfit(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: isLoading ? null : _fetchReviews,
+                icon: isLoading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.refresh_rounded,
+                        color: AppColors.primary,
                       ),
-                    ),
-                    Text(
-                      ' (${reviews.length})',
-                      style: GoogleFonts.outfit(
-                        color: Colors.grey.shade600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  IconButton(
-                    tooltip: 'Refresh Reviews',
-                    icon: isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primary,
-                            ),
-                          )
-                        : const Icon(Icons.refresh_rounded,
-                            color: AppColors.primary),
-                    onPressed: isLoading ? null : _fetchReviews,
-                  ),
-                ],
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: Colors.grey.shade600,
+                ),
               ),
             ],
           ),
 
-          // Endpoint Pill / Query Badge
-          if (_hasOrderId || _hasUserId)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              margin: const EdgeInsets.only(top: 8, bottom: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF9FAFB),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'GET',
-                      style: GoogleFonts.firaCode(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _hasOrderId
-                          ? '/api/v1/reviews/order/${Uri.encodeComponent(widget.orderId!)}'
-                          : '/api/v1/reviews/user/${Uri.encodeComponent(widget.userId!)}',
-                      style: GoogleFonts.firaCode(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: 10),
 
-          // Server error / notice banner
+          // Error Notice
           if (error != null && reviews.isEmpty) ...[
-            Container(
-              padding: const EdgeInsets.all(10),
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF7ED),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFDBA74)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline_rounded,
-                      color: Color(0xFFEA580C), size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Server Notice',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFFC2410C),
-                          ),
-                        ),
-                        Text(
-                          error,
-                          style: GoogleFonts.outfit(
-                            fontSize: 11,
-                            color: const Color(0xFF9A3412),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _fetchReviews,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: Text(
-                      'Retry',
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFFC2410C),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _buildErrorBanner(error),
+            const SizedBox(height: 12),
           ],
 
-          const Divider(height: 1),
-          const SizedBox(height: 8),
-
-          // Content body
+          // Loading
           if (isLoading && reviews.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
+              padding: EdgeInsets.symmetric(vertical: 48),
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CircularProgressIndicator(color: AppColors.primary),
-                    SizedBox(height: 12),
+                    SizedBox(height: 14),
                     Text(
-                      'Fetching review from server...',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      'Loading reviews...',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ],
                 ),
               ),
             )
           else if (reviews.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Center(
+            _buildEmptyState()
+          else
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 8),
+                children: [
+                  _buildSummaryCard(
+                    displayRating: displayRating,
+                    totalCount: totalCount,
+                    reviews: reviews,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Customer Feedback',
+                        style: GoogleFonts.outfit(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        '$totalCount ${totalCount == 1 ? 'review' : 'reviews'}',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ...reviews.map(
+                    (review) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _buildReviewCard(review),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryCard({
+    required double displayRating,
+    required int totalCount,
+    required List<Review> reviews,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        displayRating.toStringAsFixed(1),
+                        style: GoogleFonts.outfit(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          height: 1,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '/ 5',
+                        style: GoogleFonts.outfit(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade500,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  _StarRow(rating: displayRating, size: 17),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Based on $totalCount ${totalCount == 1 ? 'review' : 'reviews'}',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 20),
+              Expanded(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(5, (index) {
+                    final star = 5 - index;
+                    final count = reviews
+                        .where((r) => r.rating.round() == star)
+                        .length;
+                    final fraction =
+                        reviews.isNotEmpty ? count / reviews.length : 0.0;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            child: Text(
+                              '$star',
+                              style: GoogleFonts.outfit(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 12,
+                            color: Colors.amber,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: fraction,
+                                minHeight: 6,
+                                backgroundColor: const Color(0xFFF1F5F9),
+                                color: Colors.amber,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 18,
+                            child: Text(
+                              '$count',
+                              textAlign: TextAlign.end,
+                              style: GoogleFonts.outfit(
+                                fontSize: 11,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReviewCard(Review review) {
+    final reviewerName = _resolveReviewerName(review);
+    final roleLabel = _formatRole(review.reviewerRole ?? '');
+    final roleColor = _roleColor(review.reviewerRole);
+    final formattedDate =
+        DateFormat('dd MMM yyyy').format(review.createdAt.toLocal());
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E9E6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _UserAvatar(
+                name: reviewerName,
+                avatarUrl: review.reviewerAvatarUrl,
+                accentColor: roleColor,
+                radius: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.rate_review_outlined,
-                        size: 44, color: Colors.grey.shade400),
-                    const SizedBox(height: 10),
-                    Text(
-                      _hasOrderId
-                          ? 'No reviews found for this order'
-                          : 'No reviews found',
-                      style: GoogleFonts.outfit(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            reviewerName,
+                            style: GoogleFonts.outfit(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              color: AppColors.textPrimary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (roleLabel.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          _RoleBadge(label: roleLabel, color: roleColor),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
-                      _hasOrderId
-                          ? 'Order #${widget.orderId} has not received reviews yet.'
-                          : 'No reviews have been submitted yet.',
-                      textAlign: TextAlign.center,
+                      formattedDate,
                       style: GoogleFonts.outfit(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      onPressed: _fetchReviews,
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: const Text('Try Again'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.primary),
+                        fontSize: 11.5,
+                        color: Colors.grey.shade500,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
                 ),
               ),
-            )
-          else
-            Expanded(
-              child: ListView.separated(
-                itemCount: reviews.length,
-                separatorBuilder: (context, index) =>
-                    const Divider(height: 18),
-                itemBuilder: (context, index) {
-                  final review = reviews[index];
-                  String reviewerName = review.reviewerId == 'u1'
-                      ? 'Masihur Rahman (Buyer)'
-                      : review.reviewerId == 'f1'
-                          ? 'Farmer Abdul'
-                          : review.reviewerId.length >= 6
-                              ? 'User ${review.reviewerId.substring(0, 6)}'
-                              : 'User ${review.reviewerId}';
-
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 16,
-                                  backgroundColor: AppColors.primary
-                                      .withValues(alpha: 0.1),
-                                  child: const Icon(
-                                    Icons.person,
-                                    size: 18,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      reviewerName,
-                                      style: GoogleFonts.outfit(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                    if (review.orderId != null &&
-                                        review.orderId!.isNotEmpty)
-                                      Text(
-                                        'Order #${review.orderId}',
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 10,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            Text(
-                              DateFormat.yMMMd().format(review.createdAt),
-                              style: GoogleFonts.outfit(
-                                color: Colors.grey.shade500,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: List.generate(
-                            5,
-                            (starIndex) => Icon(
-                              starIndex < review.rating.floor()
-                                  ? Icons.star_rounded
-                                  : (starIndex < review.rating
-                                      ? Icons.star_half_rounded
-                                      : Icons.star_outline_rounded),
-                              size: 18,
-                              color: Colors.amber,
-                            ),
-                          ),
-                        ),
-                        if (review.comment != null &&
-                            review.comment!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF9FAFB),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.grey.shade200),
-                            ),
-                            child: Text(
-                              review.comment!,
-                              style: GoogleFonts.outfit(
-                                color: AppColors.textPrimary,
-                                fontSize: 13,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      size: 15,
+                      color: Colors.amber,
                     ),
-                  );
-                },
+                    const SizedBox(width: 3),
+                    Text(
+                      review.rating.toStringAsFixed(1),
+                      style: GoogleFonts.outfit(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFFB45309),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _StarRow(rating: review.rating, size: 16),
+          if (review.comment != null && review.comment!.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              review.comment!.trim(),
+              style: GoogleFonts.outfit(
+                color: const Color(0xFF374151),
+                fontSize: 13.5,
+                height: 1.45,
               ),
             ),
+          ],
+          if (review.orderId != null && review.orderId!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(
+                  Icons.verified_outlined,
+                  size: 14,
+                  color: AppColors.primary.withValues(alpha: 0.85),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'Verified Order',
+                  style: GoogleFonts.outfit(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'Order #${_shortId(review.orderId!)}',
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildErrorBanner(String error) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFDBA74)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            color: Color(0xFFEA580C),
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              error,
+              style: GoogleFonts.outfit(
+                fontSize: 12.5,
+                color: const Color(0xFF9A3412),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _fetchReviews,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              visualDensity: VisualDensity.compact,
+            ),
+            child: Text(
+              'Retry',
+              style: GoogleFonts.outfit(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: const Color(0xFFC2410C),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 42),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.rate_review_outlined,
+                size: 36,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              _hasOrderId ? 'No reviews for this order yet' : 'No reviews yet',
+              style: GoogleFonts.outfit(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _hasOrderId
+                  ? 'Reviews submitted for Order #${_shortId(widget.orderId!)} will appear here.'
+                  : 'Verified feedback from completed trades will appear here.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.outfit(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _fetchReviews,
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Refresh'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UserAvatar extends StatelessWidget {
+  final String name;
+  final String? avatarUrl;
+  final Color accentColor;
+  final double radius;
+
+  const _UserAvatar({
+    required this.name,
+    required this.avatarUrl,
+    required this.accentColor,
+    required this.radius,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = avatarUrl != null && avatarUrl!.trim().isNotEmpty;
+    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'U';
+
+    if (hasImage) {
+      return ClipOval(
+        child: Image.network(
+          avatarUrl!.trim(),
+          width: radius * 2,
+          height: radius * 2,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => _buildFallback(initial),
+        ),
+      );
+    }
+
+    return _buildFallback(initial);
+  }
+
+  Widget _buildFallback(String initial) {
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: accentColor.withValues(alpha: 0.12),
+      child: Text(
+        initial,
+        style: GoogleFonts.outfit(
+          fontWeight: FontWeight.w700,
+          fontSize: radius * 0.75,
+          color: accentColor,
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _RoleBadge({
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: GoogleFonts.outfit(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _StarRow extends StatelessWidget {
+  final double rating;
+  final double size;
+
+  const _StarRow({
+    required this.rating,
+    required this.size,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(5, (index) {
+        IconData icon;
+        if (index < rating.floor()) {
+          icon = Icons.star_rounded;
+        } else if (index < rating) {
+          icon = Icons.star_half_rounded;
+        } else {
+          icon = Icons.star_outline_rounded;
+        }
+        return Icon(icon, size: size, color: Colors.amber);
+      }),
     );
   }
 }

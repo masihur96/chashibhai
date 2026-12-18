@@ -348,11 +348,8 @@ void main() {
           fakeReviewRepo.lastFetchedUserId,
           '07c84d99-67d9-4ea3-8c4b-946779870cf2',
         );
-        expect(
-          find.text('/api/v1/reviews/user/07c84d99-67d9-4ea3-8c4b-946779870cf2'),
-          findsOneWidget,
-        );
-        expect(find.text('Verified Trade Reviews'), findsOneWidget);
+        expect(find.text('Ratings & Reviews'), findsOneWidget);
+        expect(find.text('Verified marketplace feedback'), findsOneWidget);
         expect(find.text('Excellent shalgom quality!'), findsOneWidget);
       },
     );

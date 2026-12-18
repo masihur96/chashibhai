@@ -16,6 +16,7 @@ class ReviewProvider with ChangeNotifier {
   final GetOrderReviewsUseCase _getOrderReviewsUseCase;
   final HttpClient _client;
   final List<Review> _reviews = [];
+  final Map<String, ReviewUserSummary> _userSummaries = {};
 
   bool _isSubmitting = false;
   String? _submitError;
@@ -69,6 +70,8 @@ class ReviewProvider with ChangeNotifier {
   String? get orderReviewsError => _orderReviewsError;
   String? get lastLoadedOrderId => _lastLoadedOrderId;
   ReviewRepository get reviewRepository => _reviewRepository;
+
+  ReviewUserSummary? getUserSummary(String userId) => _userSummaries[userId];
 
   List<Review> getReviewsForUser(String userId) {
     return _reviews.where((r) => r.revieweeId == userId).toList();
@@ -176,8 +179,23 @@ class ReviewProvider with ChangeNotifier {
 
     try {
       final list = await _reviewRepository.getReviewsByUser(userId: userId, token: token);
+      if (_reviewRepository is ReviewRepositoryImpl) {
+        final summary = _reviewRepository.getCachedUserSummary(userId);
+        if (summary != null) {
+          _userSummaries[userId] = summary;
+        }
+      }
       for (final r in list) {
-        if (!_reviews.any((existing) => existing.id == r.id)) {
+        final idx = _reviews.indexWhere((existing) => existing.id == r.id);
+        if (idx >= 0) {
+          final existing = _reviews[idx];
+          _reviews[idx] = r.copyWith(
+            reviewerName: r.reviewerName ?? existing.reviewerName,
+            reviewerAvatarUrl:
+                r.reviewerAvatarUrl ?? existing.reviewerAvatarUrl,
+            reviewerRole: r.reviewerRole ?? existing.reviewerRole,
+          );
+        } else {
           _reviews.add(r);
         }
       }
@@ -207,11 +225,22 @@ class ReviewProvider with ChangeNotifier {
         orderId: orderId,
         token: token,
       );
-      _orderReviews = list;
+      final mergedOrderReviews = <Review>[];
       for (final r in list) {
-        _reviews.removeWhere((existing) => existing.id == r.id);
-        _reviews.insert(0, r);
+        final idx = _reviews.indexWhere((existing) => existing.id == r.id);
+        final existing = idx >= 0 ? _reviews[idx] : null;
+        final merged = r.copyWith(
+          reviewerName: r.reviewerName ?? existing?.reviewerName,
+          reviewerAvatarUrl: r.reviewerAvatarUrl ?? existing?.reviewerAvatarUrl,
+          reviewerRole: r.reviewerRole ?? existing?.reviewerRole,
+        );
+        mergedOrderReviews.add(merged);
+        if (idx >= 0) {
+          _reviews.removeAt(idx);
+        }
+        _reviews.insert(0, merged);
       }
+      _orderReviews = mergedOrderReviews;
       _isLoadingOrderReviews = false;
       notifyListeners();
       return list;
