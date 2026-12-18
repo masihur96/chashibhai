@@ -146,6 +146,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             return _buildNotFoundScreen();
           }
 
+          final canEditListing = !_hasStartedAuctionOrNegotiation(
+            context,
+            product,
+          );
+
           return Stack(
             children: [
               RefreshIndicator(
@@ -154,7 +159,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    _buildSliverAppBar(product),
+                    _buildSliverAppBar(product, canEditListing: canEditListing),
                     SliverToBoxAdapter(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,14 +173,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               ),
                             ),
                           _buildMainContent(product, currencyFmt),
-                          const SizedBox(height: 100), // Spacing for bottom bar
+                          SizedBox(height: canEditListing ? 100 : 24),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-              _buildBottomActionBar(product),
+              if (canEditListing) _buildBottomActionBar(product),
             ],
           );
         },
@@ -185,7 +190,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   // ─── Sliver App Bar with Image Carousel ────────────────────────────────────
 
-  Widget _buildSliverAppBar(Product product) {
+  bool _hasStartedAuctionOrNegotiation(BuildContext context, Product product) {
+    final hasBids =
+        context.watch<DemandProvider>().getProductBids(product.id).isNotEmpty;
+    final hasNegotiations = context
+        .watch<NegotiationProvider>()
+        .getProductNegotiations(product.id)
+        .isNotEmpty;
+    return hasBids || hasNegotiations;
+  }
+
+  Widget _buildSliverAppBar(
+    Product product, {
+    required bool canEditListing,
+  }) {
     final images = product.imageUrls.isNotEmpty
         ? product.imageUrls
         : (product.imageUrl.isNotEmpty ? [product.imageUrl] : <String>[]);
@@ -212,14 +230,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             onTap: _loadAllData,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-          child: _buildCircularButton(
-            icon: Icons.edit_outlined,
-            tooltip: 'Edit Listing',
-            onTap: () => _navigateToEdit(product),
+        if (canEditListing)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
+            child: _buildCircularButton(
+              icon: Icons.edit_outlined,
+              tooltip: 'Edit Listing',
+              onTap: () => _navigateToEdit(product),
+            ),
           ),
-        ),
         const SizedBox(width: 8),
       ],
       flexibleSpace: FlexibleSpaceBar(
