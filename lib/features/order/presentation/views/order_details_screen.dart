@@ -178,6 +178,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         : order.id.toUpperCase();
 
     final isBuyer = currentUser?.id == order.buyerId;
+    final isSeller = currentUser != null &&
+        currentUser.id.isNotEmpty &&
+        currentUser.id == order.farmerId;
     final reviewerId = currentUser?.id ?? '';
     final revieweeId = isBuyer ? order.farmerId : order.buyerId;
     final hasReviewed = reviewProvider.hasReviewedOrder(order.id, reviewerId);
@@ -267,8 +270,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     _sectionTitle('Payment Summary'),
                     const SizedBox(height: 10),
                     _buildPaymentSummaryCard(context, order, currencyFormat),
-                    if (order.status == OrderStatus.pending ||
-                        order.status == OrderStatus.dispatched) ...[
+                    if (
+                        (order.status == OrderStatus.pending ||
+                            order.status == OrderStatus.dispatched)) ...[
                       const SizedBox(height: 22),
                       _sectionTitle('Order Actions'),
                       const SizedBox(height: 10),
@@ -954,6 +958,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     bool isActionLoading,
   ) {
     final orderProvider = context.read<OrderProvider>();
+    final lowerRawStatus = order.rawStatus.toLowerCase();
+    final canDispatch =
+        order.status == OrderStatus.pending && lowerRawStatus == 'pending';
+    final canDeliver = order.status == OrderStatus.dispatched;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -965,7 +973,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (order.status == OrderStatus.pending)
+          if (canDispatch)
             ElevatedButton.icon(
               onPressed: isActionLoading
                   ? null
@@ -1007,7 +1015,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 ),
               ),
             ),
-          if (order.status == OrderStatus.dispatched)
+          if (canDeliver)
             ElevatedButton.icon(
               onPressed: isActionLoading
                   ? null
@@ -1049,6 +1057,38 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 ),
               ),
             ),
+          if (!canDispatch && !canDeliver) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF00897B).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFF00897B).withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: Color(0xFF00897B),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Order status is "${order.rawStatus}". Dispatch is only available when status is "pending".',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF00695C),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: isActionLoading
