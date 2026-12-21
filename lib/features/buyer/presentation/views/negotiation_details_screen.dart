@@ -7,6 +7,8 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../wallet/presentation/state/order_provider.dart';
+import '../../../wallet/presentation/views/wallet_screen.dart';
 import '../../data/datasources/buyer_remote_data_source.dart';
 import '../state/negotiation_provider.dart';
 
@@ -79,6 +81,48 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
   }
 
   Future<void> _handleAccept(Negotiation neg) async {
+    final authProvider = context.read<AuthProvider>();
+    OrderProvider? orderProvider;
+    try {
+      orderProvider = context.read<OrderProvider>();
+    } catch (_) {}
+
+    final unitPrice = neg.counterPrice ?? neg.offerPrice ?? 0.0;
+    final qty = neg.quantity ?? neg.latestOffer?.quantity ?? 1.0;
+    final totalAmount = unitPrice * (qty > 0 ? qty : 1.0);
+    final isFarmer = authProvider.userRole == UserRole.farmer;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Confirm Final Acceptance',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          isFarmer
+              ? 'Accept the agreed offer of ${_formatAmount(unitPrice)} (Est. Total: ${_formatAmount(totalAmount)})? The buyer\'s funds will be locked in Escrow.'
+              : 'Accept the final agreed offer of ${_formatAmount(unitPrice)} (Total: ${_formatAmount(totalAmount)})? Your wallet balance will be locked in Escrow upon confirmation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dlgCtx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Confirm & Accept'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     try {
       final token = await _resolveToken();
       if (!mounted) return;
@@ -86,22 +130,113 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
             negotiationId: neg.id,
             token: token,
           );
+
+      // Refresh authoritative wallet balance & orders from backend
+      if (orderProvider != null) {
+        orderProvider
+            .fetchWalletBalance(token: token, authProvider: authProvider)
+            .ignore();
+        orderProvider.fetchMyOrders(token: token).ignore();
+      }
+
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Negotiation accepted!'),
-          backgroundColor: Color(0xFF2E7D32),
+      showDialog<void>(
+        context: context,
+        builder: (dlgCtx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Order Confirmed',
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            isFarmer
+                ? 'Negotiation accepted! Order has been confirmed and secured in Escrow.'
+                : 'Negotiation accepted! The agreed amount (${_formatAmount(totalAmount)}) is now locked in Escrow for your order.',
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dlgCtx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2E7D32),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('OK'),
+            ),
+          ],
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
+      final err = e.toString().replaceFirst('Exception: ', '');
+      final isInsufficient = err.toLowerCase().contains('insufficient') ||
+          err.toLowerCase().contains('balance') ||
+          err.toLowerCase().contains('wallet');
+      if (isInsufficient && !isFarmer) {
+        _showInsufficientBalanceDialog(requiredAmount: totalAmount);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(err),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
     }
+  }
+
+  void _showInsufficientBalanceDialog({required double requiredAmount}) {
+    showDialog<void>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(Icons.account_balance_wallet_outlined,
+                color: Colors.orange.shade800),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Insufficient Balance',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Insufficient wallet balance. Please add funds to confirm this order.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dlgCtx);
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WalletScreen(requiredAmount: requiredAmount),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Go to Wallet Deposit'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _handleReject(Negotiation neg) async {
@@ -336,12 +471,19 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
     final isLoading = provider.isDetailLoading;
     final error = provider.detailError;
     final isSubmitting = provider.isActionSubmitting;
+    final isFarmerParticipant = currentUser != null &&
+        ((negotiation?.farmerId.isNotEmpty == true &&
+                currentUser.id == negotiation!.farmerId) ||
+            (negotiation?.farmerId.isEmpty == true &&
+                currentUser.role == UserRole.farmer));
+    final isBuyerCounterAccept = currentUser != null &&
+        negotiation != null &&
+        negotiation.status == NegotiationStatus.countered &&
+        (currentUser.id == negotiation.buyerId ||
+            currentUser.role == UserRole.buyer);
     final canAccept = negotiation != null &&
         currentUser != null &&
-        ((negotiation.farmerId.isNotEmpty &&
-                currentUser.id == negotiation.farmerId) ||
-            (negotiation.farmerId.isEmpty &&
-                currentUser.role == UserRole.farmer));
+        (isFarmerParticipant || isBuyerCounterAccept);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),

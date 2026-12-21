@@ -9,6 +9,9 @@ import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/status_badge.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
+import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../wallet/presentation/state/order_provider.dart';
+import '../../../wallet/presentation/views/wallet_screen.dart';
 import '../state/demand_provider.dart';
 
 enum OfferSortOption {
@@ -1233,6 +1236,18 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
     );
     if (!ok || !mounted) return;
 
+    final authProvider = context.read<AuthProvider>();
+    OrderProvider? orderProvider;
+    try {
+      orderProvider = context.read<OrderProvider>();
+      orderProvider
+          .fetchWalletBalance(
+            token: authProvider.token,
+            authProvider: authProvider,
+          )
+          .ignore();
+    } catch (_) {}
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1240,6 +1255,15 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
+        final liveAuth = sheetContext.watch<AuthProvider>();
+        double availableBalance = liveAuth.walletBalance;
+        try {
+          final liveOrders = sheetContext.watch<OrderProvider>();
+          availableBalance =
+              liveOrders.walletBalance?.availableBalance ?? liveAuth.walletBalance;
+        } catch (_) {}
+        final hasInsufficientBalance = availableBalance < totalPrice;
+
         return Padding(
           padding: EdgeInsets.fromLTRB(
             20,
@@ -1263,7 +1287,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Accept Farmer Offer',
+                'Confirm Supplier & Order',
                 style: GoogleFonts.outfit(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -1272,7 +1296,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Review details before locking the agreement in escrow.',
+                'Selecting a farmer does not lock funds. Funds lock in Escrow only when you confirm.',
                 style: TextStyle(
                   fontSize: 13,
                   color: Colors.grey.shade600,
@@ -1308,15 +1332,64 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
                     ),
                     const Divider(height: 14),
                     _buildModalRow(
-                      'Total Escrow Deposit',
+                      'Total Order Amount',
                       _currencyFormat.format(totalPrice),
                       isHighlight: true,
+                    ),
+                    const Divider(height: 14),
+                    _buildModalRow(
+                      'Available Wallet Balance',
+                      _currencyFormat.format(availableBalance),
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+
+              if (hasInsufficientBalance)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.orange.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 20,
+                        color: Colors.orange.shade800,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Insufficient wallet balance. Please add funds to confirm this order.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.orange.shade900,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  WalletScreen(requiredAmount: totalPrice),
+                            ),
+                          );
+                        },
+                        child: const Text('Deposit'),
+                      ),
+                    ],
+                  ),
+                ),
 
               // Escrow notice
               Container(
@@ -1371,11 +1444,28 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
                     flex: 2,
                     child: ElevatedButton(
                       onPressed: () {
+                        if (hasInsufficientBalance) {
+                          Navigator.pop(sheetContext);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  WalletScreen(requiredAmount: totalPrice),
+                            ),
+                          );
+                          return;
+                        }
                         Navigator.pop(sheetContext);
-                        _confirmAcceptOffer(offer, farmerName);
+                        _confirmAcceptOffer(
+                          offer,
+                          farmerName,
+                          totalPrice: totalPrice,
+                        );
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: hasInsufficientBalance
+                            ? Colors.orange.shade700
+                            : AppColors.primary,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -1384,9 +1474,13 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: Text(
-                        'Confirm & Proceed',
+                        hasInsufficientBalance
+                            ? 'Add Funds to Wallet'
+                            : 'Confirm Supplier & Place Order',
+                        textAlign: TextAlign.center,
                         style: GoogleFonts.outfit(
                           fontWeight: FontWeight.bold,
+                          fontSize: 13,
                         ),
                       ),
                     ),
@@ -1424,8 +1518,18 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
     );
   }
 
-  Future<void> _confirmAcceptOffer(DemandOffer offer, String farmerName) async {
+  Future<void> _confirmAcceptOffer(
+    DemandOffer offer,
+    String farmerName, {
+    required double totalPrice,
+  }) async {
     final provider = context.read<DemandProvider>();
+    if (provider.isAcceptingOffer) return;
+    final authProvider = context.read<AuthProvider>();
+    OrderProvider? orderProvider;
+    try {
+      orderProvider = context.read<OrderProvider>();
+    } catch (_) {}
 
     // Show loading dialog while processing acceptance
     showDialog(
@@ -1472,13 +1576,22 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pop(); // dismiss loading dialog
 
-      // Update local state
+      // Update local state & refresh authoritative wallet & orders
       setState(() {
         if (_currentDemand != null) {
           _currentDemand = _currentDemand!.copyWith(status: DemandStatus.fulfilled);
         }
       });
       _loadData();
+      if (orderProvider != null) {
+        orderProvider
+            .fetchWalletBalance(
+              token: authProvider.token,
+              authProvider: authProvider,
+            )
+            .ignore();
+        orderProvider.fetchMyOrders(token: authProvider.token).ignore();
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1507,6 +1620,46 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
       Navigator.of(context, rootNavigator: true).pop(); // dismiss loading dialog
 
       final errMsg = e.toString().replaceFirst('Exception: ', '');
+      final isInsufficient = errMsg.toLowerCase().contains('insufficient') ||
+          errMsg.toLowerCase().contains('balance') ||
+          errMsg.toLowerCase().contains('wallet');
+      if (isInsufficient) {
+        showDialog<void>(
+          context: context,
+          builder: (dlgCtx) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: const Text('Insufficient Wallet Balance'),
+            content: const Text(
+              'Insufficient wallet balance. Please add funds to confirm this order.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dlgCtx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(dlgCtx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => WalletScreen(requiredAmount: totalPrice),
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Wallet Deposit'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(

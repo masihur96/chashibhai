@@ -10,6 +10,7 @@ import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../wallet/presentation/state/order_provider.dart';
 import '../../../wallet/presentation/views/wallet_screen.dart';
 import '../../data/datasources/buyer_remote_data_source.dart';
 import '../../data/models/create_negotiation_request_model.dart';
@@ -1704,44 +1705,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
-  bool _ensureSufficientWalletBalance(
-    BuildContext context, {
-    double? requiredAmount,
-  }) {
-    final authProvider = context.read<AuthProvider>();
-    if (!authProvider.isAuthenticated) return true;
-
-    final estTotalValue =
-        requiredAmount ?? (_product.minimumPrice * _product.quantity);
-    final walletBalance = authProvider.walletBalance;
-    if (walletBalance < estTotalValue) {
-      final currencyFormat = NumberFormat.currency(
-        symbol: '৳',
-        decimalDigits: 0,
-      );
-      final label = requiredAmount != null ? 'Offer Total' : 'Est. Total Value';
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 3),
-            content: Text(
-              'Wallet balance (${currencyFormat.format(walletBalance)}) is less than $label (${currencyFormat.format(estTotalValue)}). Redirecting to recharge wallet...',
-            ),
-            backgroundColor: Colors.orange.shade800,
-          ),
-        );
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => WalletScreen(requiredAmount: estTotalValue),
-        ),
-      );
-      return false;
-    }
-    return true;
-  }
-
   Future<void> _showBidSheet(BuildContext context) async {
     final ok = await AuthGuard.ensureAuthenticated(
       context,
@@ -1749,9 +1712,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       actionName: 'place a bid on this product',
     );
     if (!ok || !context.mounted) return;
-    if (!_ensureSufficientWalletBalance(context)) return;
 
     final demandProvider = context.read<DemandProvider>();
+    final orderProvider = context.read<OrderProvider>();
+    final authProvider = context.read<AuthProvider>();
+
+    // Fetch latest authoritative wallet balance from backend
+    final token = await _resolveToken();
+    if (!context.mounted) return;
+    orderProvider.fetchWalletBalance(token: token, authProvider: authProvider).ignore();
+
     final bids = demandProvider.getProductBids(widget.product.id);
     double currentHighest = widget.product.minimumPrice;
     if (bids.isNotEmpty) {
@@ -1781,6 +1751,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
       builder: (bottomSheetContext) => StatefulBuilder(
         builder: (context, setSheetState) {
+          final liveOrderProvider = context.watch<OrderProvider>();
+          final liveAuthProvider = context.watch<AuthProvider>();
+          final availableBalance =
+              liveOrderProvider.walletBalance?.availableBalance ??
+              liveAuthProvider.walletBalance;
+          final parsedPreview = double.tryParse(controller.text.trim()) ?? 0.0;
+          final isInsufficient = parsedPreview > 0 && availableBalance < parsedPreview;
+
           return Padding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(context).viewInsets.bottom + 20,
@@ -1805,7 +1783,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(bottomSheetContext),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => Navigator.pop(bottomSheetContext),
                     ),
                   ],
                 ),
@@ -1817,6 +1797,70 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                // Available Wallet Balance Banner
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isInsufficient
+                        ? Colors.orange.shade50
+                        : Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isInsufficient
+                          ? Colors.orange.shade300
+                          : Colors.blue.shade200,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 18,
+                        color: isInsufficient
+                            ? Colors.orange.shade800
+                            : Colors.blue.shade800,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Available Balance: ৳${availableBalance.toStringAsFixed(2)}',
+                          style: TextStyle(
+                            color: isInsufficient
+                                ? Colors.orange.shade900
+                                : Colors.blue.shade900,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      if (isInsufficient)
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(bottomSheetContext);
+                            Navigator.push(
+                              this.context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    WalletScreen(requiredAmount: parsedPreview),
+                              ),
+                            );
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          child: const Text(
+                            'Add Funds',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -1846,6 +1890,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ],
                   ),
                 ),
+                if (isInsufficient) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Insufficient available wallet balance for this bid amount. Please add funds first.',
+                    style: TextStyle(
+                      color: Colors.orange.shade900,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
                 if (localError != null) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -1853,15 +1908,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     style: const TextStyle(color: Colors.red, fontSize: 12),
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TextField(
                   controller: controller,
+                  onChanged: (_) => setSheetState(() {}),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   decoration: InputDecoration(
                     prefixText: '৳ ',
-                    labelText: 'Bid Amount',
+                    labelText: 'Bid Amount (Reserved on Bid)',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1871,12 +1927,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 Wrap(
                   spacing: 8,
                   children: [
-                    ActionChip(
-                      label: const Text('৳55 (Curl default)'),
-                      onPressed: () {
-                        setSheetState(() => controller.text = '55');
-                      },
-                    ),
                     ActionChip(
                       label: const Text('+৳2'),
                       onPressed: () {
@@ -1927,43 +1977,88 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               );
                               return;
                             }
+                            if (availableBalance < parsedAmount) {
+                              setSheetState(
+                                () => localError =
+                                    'Insufficient wallet balance. Required: ৳${parsedAmount.toStringAsFixed(2)}, Available: ৳${availableBalance.toStringAsFixed(2)}.',
+                              );
+                              return;
+                            }
+
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (dlgCtx) => AlertDialog(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                title: Text(
+                                  'Confirm Bid & Reservation',
+                                  style: GoogleFonts.outfit(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                content: Text(
+                                  'Confirm placing a bid of ৳${parsedAmount.toStringAsFixed(2)}? The required amount will be reserved from your wallet.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dlgCtx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dlgCtx, true),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF2E7D32),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Confirm Bid'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed != true || !bottomSheetContext.mounted) {
+                              return;
+                            }
+
                             setSheetState(() {
                               isSubmitting = true;
                               localError = null;
                             });
 
                             try {
-                              final authProvider = context.read<AuthProvider>();
-                              String? token = authProvider.token;
-                              if (token == null || token.isEmpty) {
-                                try {
-                                  token = await StorageService()
-                                      .getAccessToken();
-                                } catch (_) {}
-                              }
-                              await demandProvider.placeBid(
+                              final auth = this.context.read<AuthProvider>();
+                              final reqToken = await _resolveToken();
+                              final placedBid = await demandProvider.placeBid(
                                 productId: widget.product.id,
                                 amount: parsedAmount,
-                                token: token,
+                                token: reqToken,
                               );
 
-                              // Re-fetch auction bids to refresh leaderboard
+                              // Refresh auction bids and authoritative wallet balance from backend
                               _fetchBids(force: true);
+                              liveOrderProvider
+                                  .fetchWalletBalance(
+                                    token: reqToken,
+                                    authProvider: auth,
+                                  )
+                                  .ignore();
 
                               if (!bottomSheetContext.mounted) return;
                               Navigator.pop(bottomSheetContext);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '🎉 Bid of ৳${parsedAmount.toStringAsFixed(0)} placed successfully!',
-                                  ),
-                                  backgroundColor: Colors.green.shade800,
-                                ),
+                              if (!this.context.mounted) return;
+                              _showBidSuccessDialog(
+                                this.context,
+                                bid: placedBid,
+                                enteredAmount: parsedAmount,
                               );
                             } catch (e) {
                               setSheetState(() {
                                 isSubmitting = false;
-                                localError = 'Failed to place bid: $e';
+                                localError = e
+                                    .toString()
+                                    .replaceFirst('Exception: ', '');
                               });
                             }
                           },
@@ -1984,7 +2079,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             ),
                           )
                         : const Text(
-                            'Confirm Bid (POST /api/v1/bids)',
+                            'Confirm Bid',
                             style: TextStyle(fontWeight: FontWeight.bold),
                           ),
                   ),
@@ -1993,6 +2088,85 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _showBidSuccessDialog(
+    BuildContext context, {
+    required Bid bid,
+    required double enteredAmount,
+  }) {
+    final reservedAmt = bid.reservedAmount ?? enteredAmount;
+    final bidStatus = (bid.status ?? 'active').toUpperCase();
+    final reservationStatus =
+        (bid.reservationStatus ?? 'RESERVED').toUpperCase();
+    showDialog<void>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Bid Placed Successfully',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Your bid has been placed successfully. The required amount has been reserved from your wallet.',
+              style: TextStyle(fontSize: 13.5, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            _bidSummaryRow('Bid Amount', '৳${bid.amount.toStringAsFixed(2)}'),
+            _bidSummaryRow(
+              'Reserved Amount',
+              '৳${reservedAmt.toStringAsFixed(2)}',
+            ),
+            _bidSummaryRow('Bid Status', bidStatus),
+            _bidSummaryRow('Reservation Status', reservationStatus),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dlgCtx),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bidSummaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+          ),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+          ),
+        ],
       ),
     );
   }
@@ -2030,16 +2204,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       submitLabel: 'Send Offer',
       requireQuantity: product.quantity > 0,
       onSubmit: (parsedAmount, parsedQuantity, note) async {
-        final selectedTotal =
-            parsedAmount *
-            (parsedQuantity ?? (product.quantity > 0 ? product.quantity : 1));
-        if (!_ensureSufficientWalletBalance(
-          context,
-          requiredAmount: selectedTotal,
-        )) {
-          return false;
-        }
-
+        // Note: Do not reserve or lock any wallet amount while negotiation is ongoing.
         final authProvider = context.read<AuthProvider>();
         final negotiationProvider = context.read<NegotiationProvider>();
         final token = await _resolveToken();

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/custom_buttons.dart';
+import '../../../../core/presentation/widgets/escrow_status_widgets.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -15,6 +16,7 @@ import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/product_provider.dart';
 import '../../../wallet/data/datasources/wallet_remote_data_source.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
+import '../../../wallet/presentation/views/escrow_detail_screen.dart';
 import './invoice_screen.dart';
 import './rating_dialog.dart';
 
@@ -54,10 +56,18 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     if (!mounted) return;
     final token = await _resolveToken();
     if (!mounted) return;
-    await context.read<OrderProvider>().fetchOrderById(
-          orderId: widget.order.id,
-          token: token,
-        );
+    final orderProvider = context.read<OrderProvider>();
+    final fetched = await orderProvider.fetchOrderById(
+      orderId: widget.order.id,
+      token: token,
+    );
+    if (!mounted) return;
+    final escrowId = fetched?.escrowId ?? widget.order.escrowId;
+    if (escrowId != null && escrowId.isNotEmpty) {
+      orderProvider.fetchEscrowById(escrowId: escrowId, token: token).ignore();
+    } else {
+      orderProvider.fetchEscrows(token: token).ignore();
+    }
   }
 
   Order _resolveCurrentOrder(OrderProvider orderProvider) {
@@ -117,6 +127,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     try {
       await action(token);
       if (!mounted) return;
+      final orderProvider = context.read<OrderProvider>();
+      final authProvider = context.read<AuthProvider>();
+      orderProvider
+          .fetchWalletBalance(token: token, authProvider: authProvider)
+          .ignore();
+      orderProvider.fetchEscrows(token: token).ignore();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(successMessage),
@@ -181,6 +197,24 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final isSeller = currentUser != null &&
         currentUser.id.isNotEmpty &&
         currentUser.id == order.farmerId;
+    final viewerRole = isSeller
+        ? UserRole.farmer
+        : (isBuyer
+            ? UserRole.buyer
+            : (currentUser?.role ?? UserRole.buyer));
+    EscrowRecord? matchedEscrow;
+    if (order.escrowId != null &&
+        orderProvider.selectedEscrow?.id == order.escrowId) {
+      matchedEscrow = orderProvider.selectedEscrow;
+    } else {
+      for (final e in orderProvider.escrows) {
+        if (e.orderId == order.id ||
+            (order.escrowId != null && e.id == order.escrowId)) {
+          matchedEscrow = e;
+          break;
+        }
+      }
+    }
     final reviewerId = currentUser?.id ?? '';
     final revieweeId = isBuyer ? order.farmerId : order.buyerId;
     final hasReviewed = reviewProvider.hasReviewedOrder(order.id, reviewerId);
@@ -270,6 +304,28 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     _sectionTitle('Payment Summary'),
                     const SizedBox(height: 10),
                     _buildPaymentSummaryCard(context, order, currencyFormat),
+                    const SizedBox(height: 22),
+                    _sectionTitle('Escrow Payment Details'),
+                    const SizedBox(height: 10),
+                    EscrowPaymentDetailsCard(
+                      order: order,
+                      escrow: matchedEscrow,
+                      viewerRole: viewerRole,
+                      currencyFormat: currencyFormat,
+                      onOpenEscrowDetail: matchedEscrow != null
+                          ? () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => EscrowDetailScreen(
+                                    escrowId: matchedEscrow!.id,
+                                    initialEscrow: matchedEscrow,
+                                  ),
+                                ),
+                              );
+                            }
+                          : null,
+                    ),
                     if (
                         (order.status == OrderStatus.pending ||
                             order.status == OrderStatus.dispatched)) ...[

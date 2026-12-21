@@ -7,6 +7,7 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../wallet/presentation/state/order_provider.dart';
 import '../state/demand_provider.dart';
 import '../state/product_provider.dart';
 import './product_details.dart';
@@ -55,7 +56,16 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
 
     if (!mounted) return;
     final demandProvider = context.read<DemandProvider>();
+    OrderProvider? orderProvider;
+    try {
+      orderProvider = context.read<OrderProvider>();
+    } catch (_) {}
     await demandProvider.fetchMyBids(token: token);
+    if (orderProvider != null && mounted) {
+      orderProvider
+          .fetchWalletBalance(token: token, authProvider: authProvider)
+          .ignore();
+    }
   }
 
   @override
@@ -407,11 +417,31 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
 
   Widget _buildBidCard(Bid bid, NumberFormat currencyFormat) {
     final statusLower = (bid.status ?? '').toLowerCase();
-    final isOutbid = bid.isWinning == false || statusLower == 'outbid';
-    final isWinning = (bid.isWinning == true || statusLower == 'winning' || statusLower == 'active') && !isOutbid;
+    final resStatusUpper = (bid.reservationStatus ?? '').toUpperCase();
+    final escrowStatusUpper = (bid.escrowStatus ?? '').toUpperCase();
+    final isAuctionEnded = bid.auctionEnded == true ||
+        statusLower == 'won' ||
+        statusLower == 'lost' ||
+        (bid.productEndTime != null &&
+            bid.productEndTime!.isBefore(DateTime.now()));
+    final isOutbid = bid.isWinning == false || statusLower == 'outbid' || statusLower == 'lost';
+    final isWinning = (bid.isWinning == true ||
+            statusLower == 'winning' ||
+            statusLower == 'won' ||
+            statusLower == 'active') &&
+        !isOutbid;
+    final isEscrowLockedConfirmed = escrowStatusUpper == 'LOCKED' ||
+        escrowStatusUpper == 'ESCROW_LOCKED' ||
+        resStatusUpper == 'LOCKED' ||
+        resStatusUpper == 'ESCROW_LOCKED';
+    final reservedAmount = bid.reservedAmount ?? bid.amount;
 
     final badgeColor = isWinning ? const Color(0xFF2E7D32) : (isOutbid ? const Color(0xFFE65100) : Colors.blue.shade700);
-    final badgeLabel = isWinning ? '👑 HIGHEST BID' : (isOutbid ? '⚠️ OUTBID' : 'ACTIVE BID');
+    final badgeLabel = isAuctionEnded && isWinning
+        ? '🏆 AUCTION WON'
+        : isWinning
+            ? '👑 HIGHEST BID'
+            : (isOutbid ? '⚠️ OUTBID' : 'ACTIVE BID');
 
     final effectiveName = bid.productName ?? 'Agricultural Supply (${bid.productId.length > 8 ? bid.productId.substring(0, 8) : bid.productId})';
     final effectiveImage = bid.productImageUrl ?? 'assets/images/potato.png';
@@ -561,6 +591,46 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 10),
+            if (isOutbid && !isAuctionEnded)
+              _buildWalletNoticeBanner(
+                icon: Icons.lock_open_rounded,
+                color: Colors.orange.shade800,
+                bgColor: Colors.orange.shade50,
+                text:
+                    'Your bid is no longer the highest bid. Your reserved balance (${currencyFormat.format(reservedAmount)}) has been released.',
+              )
+            else if (isAuctionEnded && isOutbid)
+              _buildWalletNoticeBanner(
+                icon: Icons.info_outline_rounded,
+                color: Colors.grey.shade800,
+                bgColor: Colors.grey.shade100,
+                text:
+                    'Auction ended — you did not win. Your reserved balance (${currencyFormat.format(reservedAmount)}) has been released to your available wallet.',
+              )
+            else if (isAuctionEnded && isWinning)
+              _buildWalletNoticeBanner(
+                icon: isEscrowLockedConfirmed
+                    ? Icons.lock_outline_rounded
+                    : Icons.hourglass_top_rounded,
+                color: isEscrowLockedConfirmed
+                    ? const Color(0xFF2E7D32)
+                    : Colors.amber.shade900,
+                bgColor: isEscrowLockedConfirmed
+                    ? Colors.green.shade50
+                    : Colors.amber.shade50,
+                text: isEscrowLockedConfirmed
+                    ? 'Congratulations! You won this auction. Payment (${currencyFormat.format(reservedAmount)}) is Escrow Locked${bid.orderId != null ? ' for Order #${bid.orderId}' : ''} and protected until delivery.'
+                    : 'Congratulations! You won this auction. Awaiting backend confirmation to convert your ${currencyFormat.format(reservedAmount)} reservation into Escrow Lock.',
+              )
+            else if (isWinning)
+              _buildWalletNoticeBanner(
+                icon: Icons.account_balance_wallet_outlined,
+                color: Colors.amber.shade900,
+                bgColor: Colors.amber.shade50,
+                text:
+                    'Reserved: ${currencyFormat.format(reservedAmount)} • Status: ${resStatusUpper.isNotEmpty ? resStatusUpper : 'RESERVED'}',
+              ),
             const SizedBox(height: 12),
             const Divider(height: 1),
             const SizedBox(height: 10),
@@ -643,6 +713,41 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
       // Re-fetch bids upon returning in case new bid was placed
       _fetchBids();
     });
+  }
+
+  Widget _buildWalletNoticeBanner({
+    required IconData icon,
+    required Color color,
+    required Color bgColor,
+    required String text,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                color: color,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildLoadingState() {

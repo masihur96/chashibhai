@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../../../core/presentation/widgets/escrow_status_widgets.dart';
 import '../../../../core/presentation/widgets/transaction_card.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -20,10 +22,17 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   static const _filters = <String, String>{
     'all': 'All',
     'deposit': 'Deposit',
+    'bid_reservation': 'Bid Reservation',
+    'reservation_release': 'Reservation Release',
+    'escrow': 'Escrow Lock',
+    'release': 'Escrow Release',
+    'refund': 'Refund',
+    'commission': 'Commission',
     'withdrawal': 'Withdrawal',
-    'escrow': 'Escrow',
-    'release': 'Release',
   };
+
+  String _selectedDateFilter = 'all'; // all, today, 7d, 30d, custom
+  DateTimeRange? _customDateRange;
 
   @override
   void initState() {
@@ -57,10 +66,59 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         );
   }
 
+  List<Transaction> _applyDateFilter(List<Transaction> items) {
+    if (_selectedDateFilter == 'all') return items;
+    final now = DateTime.now();
+    return items.where((tx) {
+      final d = tx.createdAt;
+      if (_selectedDateFilter == 'today') {
+        return d.year == now.year && d.month == now.month && d.day == now.day;
+      }
+      if (_selectedDateFilter == '7d') {
+        return d.isAfter(now.subtract(const Duration(days: 7)));
+      }
+      if (_selectedDateFilter == '30d') {
+        return d.isAfter(now.subtract(const Duration(days: 30)));
+      }
+      if (_selectedDateFilter == 'custom' && _customDateRange != null) {
+        final start = DateTime(
+          _customDateRange!.start.year,
+          _customDateRange!.start.month,
+          _customDateRange!.start.day,
+        );
+        final end = DateTime(
+          _customDateRange!.end.year,
+          _customDateRange!.end.month,
+          _customDateRange!.end.day,
+          23,
+          59,
+          59,
+        );
+        return !d.isBefore(start) && !d.isAfter(end);
+      }
+      return true;
+    }).toList();
+  }
+
+  Future<void> _pickCustomDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialDateRange: _customDateRange,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _customDateRange = picked;
+        _selectedDateFilter = 'custom';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<OrderProvider>();
-    final transactions = provider.transactions;
+    final transactions = _applyDateFilter(provider.transactions);
     final isLoading = provider.isTransactionsLoading;
     final selectedType = provider.selectedTxType;
     final error = provider.transactionsError;
@@ -116,7 +174,47 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     backgroundColor: Colors.white,
                   ),
                 );
-              }).toList(),
+                }).toList(),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _dateChip('all', 'All Dates'),
+                  const SizedBox(width: 8),
+                  _dateChip('today', 'Today'),
+                  const SizedBox(width: 8),
+                  _dateChip('7d', 'Last 7 Days'),
+                  const SizedBox(width: 8),
+                  _dateChip('30d', 'Last 30 Days'),
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: const Icon(Icons.date_range_rounded, size: 15),
+                    label: Text(
+                      _selectedDateFilter == 'custom' &&
+                              _customDateRange != null
+                          ? '${DateFormat('dd MMM').format(_customDateRange!.start)} - ${DateFormat('dd MMM').format(_customDateRange!.end)}'
+                          : 'Custom Range',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _selectedDateFilter == 'custom'
+                            ? const Color(0xFF2E7D32)
+                            : Colors.grey.shade700,
+                        fontWeight: _selectedDateFilter == 'custom'
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    backgroundColor: _selectedDateFilter == 'custom'
+                        ? const Color(0xFF2E7D32).withValues(alpha: 0.15)
+                        : Colors.white,
+                    onPressed: _pickCustomDateRange,
+                  ),
+                ],
+              ),
             ),
           ),
           if (error != null && transactions.isEmpty)
@@ -180,14 +278,36 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                 : tx.id;
                             return TransactionCard(
                               transaction: tx,
-                              description: 'Transaction #$shortId',
+                              description: '${tx.displayTypeLabel} #$shortId',
                               currencyFormat: currencyFormat,
+                              onTap: () => showTransactionDetailsSheet(
+                                context,
+                                transaction: tx,
+                                currencyFormat: currencyFormat,
+                              ),
                             );
                           },
                         ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _dateChip(String key, String label) {
+    final selected = _selectedDateFilter == key;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _selectedDateFilter = key),
+      selectedColor: const Color(0xFF2E7D32).withValues(alpha: 0.15),
+      backgroundColor: Colors.white,
+      showCheckmark: false,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        color: selected ? const Color(0xFF2E7D32) : Colors.grey.shade700,
+        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
       ),
     );
   }

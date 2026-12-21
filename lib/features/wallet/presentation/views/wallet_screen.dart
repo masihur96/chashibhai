@@ -3,13 +3,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../../../core/presentation/widgets/escrow_status_widgets.dart';
 import '../../../../core/presentation/widgets/transaction_card.dart';
 import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../buyer/presentation/state/demand_provider.dart';
 import '../state/order_provider.dart';
 import './deposit_screen.dart';
+import './escrow_detail_screen.dart';
 import './escrow_screen.dart';
 import './transactions_screen.dart';
 import './withdraw_screen.dart';
@@ -26,10 +30,17 @@ class WalletScreen extends StatefulWidget {
 class _WalletScreenState extends State<WalletScreen> {
   static const _txFilters = <String, String>{
     'all': 'All',
-    'deposit': 'Deposits',
-    'withdrawal': 'Withdrawals',
-    'escrow': 'Escrow',
+    'deposit': 'Deposit',
+    'bid_reservation': 'Bid Reservation',
+    'reservation_release': 'Reservation Release',
+    'escrow': 'Escrow Lock',
+    'release': 'Escrow Release',
+    'refund': 'Refund',
+    'commission': 'Commission',
+    'withdrawal': 'Withdrawal',
   };
+
+  int _selectedHistoryTab = 0; // 0: Wallet, 1: Escrow, 2: Reservations
 
   @override
   void initState() {
@@ -58,17 +69,25 @@ class _WalletScreenState extends State<WalletScreen> {
     if (!authProvider.isAuthenticated) return;
 
     final orderProvider = context.read<OrderProvider>();
+    DemandProvider? demandProvider;
+    try {
+      demandProvider = context.read<DemandProvider>();
+    } catch (_) {}
     final token = await _resolveToken();
     if (!mounted) return;
 
-    await Future.wait([
+    final futures = <Future<dynamic>>[
       orderProvider.fetchWalletBalance(
         token: token,
         authProvider: authProvider,
       ),
       orderProvider.fetchTransactions(page: 1, limit: 10, token: token),
       orderProvider.fetchEscrows(token: token),
-    ]);
+    ];
+    if (demandProvider != null && authProvider.userRole != UserRole.farmer) {
+      futures.add(demandProvider.fetchMyBids(token: token));
+    }
+    await Future.wait(futures);
   }
 
   Future<void> _openDeposit({double? initialAmount}) async {
@@ -119,19 +138,30 @@ class _WalletScreenState extends State<WalletScreen> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final orderProvider = context.watch<OrderProvider>();
+    DemandProvider? demandProvider;
+    try {
+      demandProvider = context.watch<DemandProvider>();
+    } catch (_) {}
+    final isFarmer = authProvider.userRole == UserRole.farmer;
     final walletSummary = orderProvider.walletBalance;
     final availableBalance =
         walletSummary?.availableBalance ?? authProvider.walletBalance;
+    final reservedBalance = walletSummary?.reservedBalance ?? 0.0;
     final lockedBalance = orderProvider.totalEscrowAmount;
-    final totalBalance = walletSummary?.totalBalance ?? (availableBalance + lockedBalance);
+    final totalBalance = walletSummary?.totalBalance ??
+        (availableBalance + reservedBalance + lockedBalance);
 
     final transactions = orderProvider.transactions;
     final escrows = orderProvider.escrows;
+    final bids = demandProvider?.myBids ?? const <Bid>[];
     final isLoading =
         orderProvider.isBalanceLoading || orderProvider.isTransactionsLoading;
+    final walletError = orderProvider.walletError;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
     final hasShortfall =
-        widget.requiredAmount != null && availableBalance < widget.requiredAmount!;
+        !isFarmer &&
+        widget.requiredAmount != null &&
+        availableBalance < widget.requiredAmount!;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -166,6 +196,10 @@ class _WalletScreenState extends State<WalletScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (walletError != null) ...[
+              _buildErrorBanner(walletError),
+              const SizedBox(height: 12),
+            ],
             if (hasShortfall) ...[
               _buildShortfallBanner(
                 availableBalance: availableBalance,
@@ -176,8 +210,12 @@ class _WalletScreenState extends State<WalletScreen> {
             ],
             _buildBalanceHeroCard(
               availableBalance: availableBalance,
+              reservedBalance: reservedBalance,
               lockedBalance: lockedBalance,
               totalBalance: totalBalance,
+              isFarmer: isFarmer,
+              withdrawableBalance: walletSummary?.effectiveWithdrawable ?? availableBalance,
+              pendingEarnings: walletSummary?.pendingEarnings ?? lockedBalance,
               currencyFormat: currencyFormat,
             ),
             const SizedBox(height: 16),
@@ -187,96 +225,29 @@ class _WalletScreenState extends State<WalletScreen> {
               currencyFormat: currencyFormat,
             ),
             const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Recent Transactions',
-                  style: GoogleFonts.outfit(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const TransactionsScreen(),
-                      ),
-                    );
-                  },
-                  child: const Text('View All'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _txFilters.entries.map((entry) {
-                  final isSelected = orderProvider.selectedTxType == entry.key;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(entry.value),
-                      selected: isSelected,
-                      onSelected: (_) async {
-                        final token = await _resolveToken();
-                        if (!mounted) return;
-                        orderProvider.fetchTransactions(
-                          type: entry.key,
-                          page: 1,
-                          limit: 10,
-                          token: token,
-                        );
-                      },
-                      selectedColor:
-                          const Color(0xFF2E7D32).withValues(alpha: 0.14),
-                      checkmarkColor: const Color(0xFF2E7D32),
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        color: isSelected
-                            ? const Color(0xFF2E7D32)
-                            : Colors.grey.shade700,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                      backgroundColor: Colors.white,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
+            _buildHistorySectionHeader(context),
+            const SizedBox(height: 10),
+            _buildHistoryTabs(isFarmer: isFarmer),
             const SizedBox(height: 12),
-            if (orderProvider.isTransactionsLoading && transactions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
-                child: Center(
-                  child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
-                ),
+            if (_selectedHistoryTab == 0)
+              _buildWalletTransactionsSection(
+                orderProvider: orderProvider,
+                transactions: transactions,
+                currencyFormat: currencyFormat,
               )
-            else if (transactions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 28),
-                child: EmptyStateWidget(
-                  icon: Icons.receipt_long_outlined,
-                  title: 'No Recent Transactions',
-                  subtitle:
-                      'Your wallet deposits, withdrawals, and escrow activity will appear here.',
-                ),
+            else if (_selectedHistoryTab == 1)
+              _buildEscrowHistorySection(
+                orderProvider: orderProvider,
+                escrows: escrows,
+                currencyFormat: currencyFormat,
               )
             else
-              ...transactions.take(5).map((tx) {
-                final shortId =
-                    tx.id.length > 6 ? tx.id.substring(0, 6) : tx.id;
-                return TransactionCard(
-                  transaction: tx,
-                  description: 'Transaction #$shortId',
-                  currencyFormat: currencyFormat,
-                );
-              }),
+              _buildReservationHistorySection(
+                bids: bids,
+                transactions: transactions,
+                isLoading: demandProvider?.isMyBidsLoading ?? false,
+                currencyFormat: currencyFormat,
+              ),
           ],
         ),
       ),
@@ -347,10 +318,423 @@ class _WalletScreenState extends State<WalletScreen> {
     );
   }
 
+  Widget _buildErrorBanner(String error) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              error,
+              style: TextStyle(color: Colors.red.shade800, fontSize: 12.5),
+            ),
+          ),
+          TextButton(
+            onPressed: _refreshWalletData,
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistorySectionHeader(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          'Wallet & Escrow Activity',
+          style: GoogleFonts.outfit(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const TransactionsScreen(),
+              ),
+            );
+          },
+          child: const Text('View All'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHistoryTabs({required bool isFarmer}) {
+    final tabs = <String>[
+      'Wallet History',
+      'Escrow History',
+      if (!isFarmer) 'Reservations',
+    ];
+    return Row(
+      children: List.generate(tabs.length, (index) {
+        final selected = _selectedHistoryTab == index;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: index < tabs.length - 1 ? 8 : 0),
+            child: ChoiceChip(
+              label: Center(
+                child: Text(
+                  tabs[index],
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                    color: selected ? const Color(0xFF2E7D32) : Colors.grey.shade700,
+                  ),
+                ),
+              ),
+              selected: selected,
+              onSelected: (_) => setState(() => _selectedHistoryTab = index),
+              selectedColor: const Color(0xFF2E7D32).withValues(alpha: 0.14),
+              backgroundColor: Colors.white,
+              showCheckmark: false,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildWalletTransactionsSection({
+    required OrderProvider orderProvider,
+    required List<Transaction> transactions,
+    required NumberFormat currencyFormat,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: _txFilters.entries.map((entry) {
+              final isSelected = orderProvider.selectedTxType == entry.key;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  label: Text(entry.value),
+                  selected: isSelected,
+                  onSelected: (_) async {
+                    final token = await _resolveToken();
+                    if (!mounted) return;
+                    orderProvider.fetchTransactions(
+                      type: entry.key,
+                      page: 1,
+                      limit: 10,
+                      token: token,
+                    );
+                  },
+                  selectedColor:
+                      const Color(0xFF2E7D32).withValues(alpha: 0.14),
+                  checkmarkColor: const Color(0xFF2E7D32),
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    color: isSelected
+                        ? const Color(0xFF2E7D32)
+                        : Colors.grey.shade700,
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  backgroundColor: Colors.white,
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (orderProvider.transactionsError != null && transactions.isEmpty)
+          _buildErrorBanner(orderProvider.transactionsError!)
+        else if (orderProvider.isTransactionsLoading && transactions.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+            ),
+          )
+        else if (transactions.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: EmptyStateWidget(
+              icon: Icons.receipt_long_outlined,
+              title: 'No Recent Transactions',
+              subtitle:
+                  'Your wallet deposits, reservations, escrow locks, and withdrawals will appear here.',
+            ),
+          )
+        else
+          ...transactions.take(8).map((tx) {
+            final shortId = tx.id.length > 6 ? tx.id.substring(0, 6) : tx.id;
+            return TransactionCard(
+              transaction: tx,
+              description: '${tx.displayTypeLabel} #$shortId',
+              currencyFormat: currencyFormat,
+              onTap: () => showTransactionDetailsSheet(
+                context,
+                transaction: tx,
+                currencyFormat: currencyFormat,
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildEscrowHistorySection({
+    required OrderProvider orderProvider,
+    required List<EscrowRecord> escrows,
+    required NumberFormat currencyFormat,
+  }) {
+    if (orderProvider.escrowError != null && escrows.isEmpty) {
+      return _buildErrorBanner(orderProvider.escrowError!);
+    }
+    if (orderProvider.isEscrowsLoading && escrows.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Center(
+          child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+        ),
+      );
+    }
+    if (escrows.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: EmptyStateWidget(
+          icon: Icons.shield_outlined,
+          title: 'No Escrow Transactions',
+          subtitle: 'Active and settled escrow locks will appear here.',
+        ),
+      );
+    }
+    return Column(
+      children: escrows.map((escrow) {
+        final status = EscrowPaymentStatus.fromString(escrow.status);
+        final shortId =
+            escrow.id.length > 8 ? escrow.id.substring(0, 8) : escrow.id;
+        return Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.grey.shade200),
+          ),
+          child: ListTile(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EscrowDetailScreen(
+                    escrowId: escrow.id,
+                    initialEscrow: escrow,
+                  ),
+                ),
+              );
+            },
+            leading: CircleAvatar(
+              backgroundColor: EscrowStatusBadge.bgColorFor(status),
+              child: Icon(
+                EscrowStatusBadge.iconFor(status),
+                color: EscrowStatusBadge.colorFor(status),
+                size: 20,
+              ),
+            ),
+            title: Text(
+              escrow.productName?.isNotEmpty == true
+                  ? escrow.productName!
+                  : 'Escrow #$shortId',
+              style: GoogleFonts.outfit(
+                fontWeight: FontWeight.bold,
+                fontSize: 14.5,
+              ),
+            ),
+            subtitle: Text(
+              [
+                if (escrow.orderId.isNotEmpty) 'Order #${escrow.orderId}',
+                if (escrow.createdAt != null)
+                  DateFormat('dd MMM yyyy').format(escrow.createdAt!),
+              ].join(' • '),
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  currencyFormat.format(escrow.amount),
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14.5,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                EscrowStatusBadge(status: status, compact: true),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildReservationHistorySection({
+    required List<Bid> bids,
+    required List<Transaction> transactions,
+    required bool isLoading,
+    required NumberFormat currencyFormat,
+  }) {
+    final reservationTxs = transactions
+        .where(
+          (tx) =>
+              tx.type == TransactionType.bidReservation ||
+              tx.type == TransactionType.reservationRelease,
+        )
+        .toList();
+
+    if (isLoading && bids.isEmpty && reservationTxs.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Center(
+          child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+        ),
+      );
+    }
+
+    if (bids.isEmpty && reservationTxs.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: EmptyStateWidget(
+          icon: Icons.gavel_rounded,
+          title: 'No Bid Reservations',
+          subtitle:
+              'When you place an auction bid, reserved and released funds appear here.',
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        ...bids.take(6).map((bid) {
+          final statusLower = (bid.reservationStatus ?? bid.status ?? 'active').toLowerCase();
+          final isReleased = statusLower.contains('releas') ||
+              statusLower == 'outbid' ||
+              statusLower == 'lost';
+          final isConverted = statusLower.contains('lock') ||
+              statusLower.contains('escrow') ||
+              bid.escrowStatus?.toLowerCase() == 'locked';
+          final reservedAmt = bid.reservedAmount ?? bid.amount;
+          final badgeColor = isConverted
+              ? Colors.orange.shade800
+              : isReleased
+                  ? Colors.green.shade700
+                  : Colors.amber.shade900;
+          final badgeLabel = isConverted
+              ? 'CONVERTED TO ESCROW'
+              : isReleased
+                  ? 'RELEASED'
+                  : 'RESERVED';
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            elevation: 0,
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: Colors.grey.shade200),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 8,
+              ),
+              leading: CircleAvatar(
+                backgroundColor: badgeColor.withValues(alpha: 0.12),
+                child: Icon(Icons.gavel_rounded, color: badgeColor, size: 20),
+              ),
+              title: Text(
+                bid.productName?.isNotEmpty == true
+                    ? bid.productName!
+                    : 'Auction Bid #${bid.id.length > 6 ? bid.id.substring(0, 6) : bid.id}',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
+                ),
+              ),
+              subtitle: Text(
+                'Bid: ${currencyFormat.format(bid.amount)} • ${DateFormat('dd MMM, hh:mm a').format(bid.createdAt)}',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+              trailing: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    currencyFormat.format(reservedAmt),
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      badgeLabel,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        color: badgeColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        ...reservationTxs.take(4).map((tx) {
+          final shortId = tx.id.length > 6 ? tx.id.substring(0, 6) : tx.id;
+          return TransactionCard(
+            transaction: tx,
+            description: '${tx.displayTypeLabel} #$shortId',
+            currencyFormat: currencyFormat,
+            onTap: () => showTransactionDetailsSheet(
+              context,
+              transaction: tx,
+              currencyFormat: currencyFormat,
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Widget _buildBalanceHeroCard({
     required double availableBalance,
+    required double reservedBalance,
     required double lockedBalance,
     required double totalBalance,
+    required bool isFarmer,
+    required double withdrawableBalance,
+    required double pendingEarnings,
     required NumberFormat currencyFormat,
   }) {
     return Container(
@@ -378,7 +762,7 @@ class _WalletScreenState extends State<WalletScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Available Balance',
+                isFarmer ? 'Withdrawable Balance' : 'Available Balance',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.85),
                   fontSize: 14,
@@ -415,7 +799,9 @@ class _WalletScreenState extends State<WalletScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            currencyFormat.format(availableBalance),
+            currencyFormat.format(
+              isFarmer ? withdrawableBalance : availableBalance,
+            ),
             style: GoogleFonts.outfit(
               color: Colors.white,
               fontSize: 34,
@@ -429,86 +815,89 @@ class _WalletScreenState extends State<WalletScreen> {
               color: Colors.white.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: isFarmer
+                ? Row(
                     children: [
-                      Text(
-                        'In Escrow',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 11,
+                      Expanded(
+                        child: _heroMetric(
+                          'Pending Escrow',
+                          currencyFormat.format(pendingEarnings),
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        currencyFormat.format(lockedBalance),
-                        style: GoogleFonts.outfit(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                      Container(
+                        width: 1,
+                        height: 28,
+                        color: Colors.white.withValues(alpha: 0.25),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _heroMetric(
+                          'Total Balance',
+                          currencyFormat.format(totalBalance),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: _heroMetric(
+                          'Total Balance',
+                          currencyFormat.format(totalBalance),
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 28,
+                        color: Colors.white.withValues(alpha: 0.25),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _heroMetric(
+                          'Reserved',
+                          currencyFormat.format(reservedBalance),
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 28,
+                        color: Colors.white.withValues(alpha: 0.25),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _heroMetric(
+                          'Escrow Locked',
+                          currencyFormat.format(lockedBalance),
                         ),
                       ),
                     ],
                   ),
-                ),
-                Container(
-                  width: 1,
-                  height: 28,
-                  color: Colors.white.withValues(alpha: 0.25),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total Balance',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        currencyFormat.format(totalBalance),
-                        style: GoogleFonts.outfit(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _openDeposit(),
-                  icon: const Icon(Icons.add_circle_outline, size: 18),
-                  label: const Text(
-                    'Add Funds',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF1B5E20),
-                    elevation: 0,
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              if (!isFarmer) ...[
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _openDeposit(),
+                    icon: const Icon(Icons.add_circle_outline, size: 18),
+                    label: const Text(
+                      'Add Funds',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF1B5E20),
+                      elevation: 0,
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _openWithdraw,
@@ -531,6 +920,34 @@ class _WalletScreenState extends State<WalletScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _heroMetric(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.8),
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.outfit(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
     );
   }
 

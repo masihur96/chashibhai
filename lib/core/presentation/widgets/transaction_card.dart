@@ -7,19 +7,23 @@ class TransactionCard extends StatelessWidget {
   final Transaction transaction;
   final String description;
   final NumberFormat currencyFormat;
+  final VoidCallback? onTap;
 
   const TransactionCard({
     super.key,
     required this.transaction,
     required this.description,
     required this.currencyFormat,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bool isCredit = transaction.type == TransactionType.deposit ||
-        transaction.type == TransactionType.release;
+    final bool isCredit = transaction.isCredit;
+    final bool isReserved =
+        transaction.type == TransactionType.bidReservation;
     final bool isEscrow = transaction.type == TransactionType.escrow;
+    final bool isCommission = transaction.type == TransactionType.commission;
 
     final Color iconColor;
     final IconData iconData;
@@ -27,12 +31,22 @@ class TransactionCard extends StatelessWidget {
 
     if (isCredit) {
       iconColor = Colors.green.shade700;
-      iconData = Icons.arrow_downward_rounded;
+      iconData = transaction.type == TransactionType.reservationRelease
+          ? Icons.lock_open_rounded
+          : Icons.arrow_downward_rounded;
       bgColor = Colors.green.shade50;
+    } else if (isReserved) {
+      iconColor = Colors.amber.shade800;
+      iconData = Icons.gavel_rounded;
+      bgColor = Colors.amber.shade50;
     } else if (isEscrow) {
       iconColor = Colors.orange.shade700;
       iconData = Icons.lock_outline_rounded;
       bgColor = Colors.orange.shade50;
+    } else if (isCommission) {
+      iconColor = Colors.purple.shade700;
+      iconData = Icons.percent_rounded;
+      bgColor = Colors.purple.shade50;
     } else {
       iconColor = Colors.red.shade700;
       iconData = Icons.arrow_upward_rounded;
@@ -44,6 +58,7 @@ class TransactionCard extends StatelessWidget {
         : description;
 
     final metaParts = <String>[
+      transaction.displayTypeLabel,
       DateFormat('MMM dd, yyyy • hh:mm a').format(transaction.createdAt),
       if (transaction.paymentMethod != null &&
           transaction.paymentMethod!.trim().isNotEmpty)
@@ -55,9 +70,11 @@ class TransactionCard extends StatelessWidget {
 
     final badgeText = isEscrow
         ? 'IN ESCROW'
-        : (transaction.status != null && transaction.status!.trim().isNotEmpty
-            ? transaction.status!.trim().toUpperCase()
-            : null);
+        : isReserved
+            ? 'RESERVED'
+            : (transaction.status != null && transaction.status!.trim().isNotEmpty
+                ? transaction.status!.trim().toUpperCase()
+                : transaction.displayTypeLabel.toUpperCase());
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -68,6 +85,7 @@ class TransactionCard extends StatelessWidget {
         side: BorderSide(color: Colors.grey.shade200),
       ),
       child: ListTile(
+        onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         leading: Container(
           padding: const EdgeInsets.all(10),
@@ -104,19 +122,27 @@ class TransactionCard extends StatelessWidget {
                 fontSize: 15,
               ),
             ),
-            if (badgeText != null)
+            if (badgeText.isNotEmpty)
               Container(
                 margin: const EdgeInsets.only(top: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: isEscrow ? Colors.orange.shade100 : bgColor,
+                  color: isEscrow
+                      ? Colors.orange.shade100
+                      : isReserved
+                          ? Colors.amber.shade100
+                          : bgColor,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
                   badgeText,
                   style: TextStyle(
                     fontSize: 9,
-                    color: isEscrow ? Colors.orange.shade800 : iconColor,
+                    color: isEscrow
+                        ? Colors.orange.shade800
+                        : isReserved
+                            ? Colors.amber.shade900
+                            : iconColor,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

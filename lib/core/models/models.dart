@@ -8,7 +8,88 @@ enum DemandStatus { active, expired, fulfilled }
 
 enum OrderStatus { pending, dispatched, delivered, cancelled }
 
-enum TransactionType { deposit, escrow, release, withdrawal }
+enum TransactionType {
+  deposit,
+  bidReservation,
+  reservationRelease,
+  escrow,
+  release,
+  refund,
+  commission,
+  withdrawal,
+}
+
+enum EscrowPaymentStatus {
+  notReserved,
+  reserved,
+  locked,
+  released,
+  refunded,
+  disputed;
+
+  String get apiValue {
+    switch (this) {
+      case EscrowPaymentStatus.notReserved:
+        return 'NOT_RESERVED';
+      case EscrowPaymentStatus.reserved:
+        return 'RESERVED';
+      case EscrowPaymentStatus.locked:
+        return 'LOCKED';
+      case EscrowPaymentStatus.released:
+        return 'RELEASED';
+      case EscrowPaymentStatus.refunded:
+        return 'REFUNDED';
+      case EscrowPaymentStatus.disputed:
+        return 'DISPUTED';
+    }
+  }
+
+  String get description {
+    switch (this) {
+      case EscrowPaymentStatus.notReserved:
+        return 'No funds have been reserved or locked for this order yet.';
+      case EscrowPaymentStatus.reserved:
+        return 'Your funds are temporarily reserved for this auction bid.';
+      case EscrowPaymentStatus.locked:
+        return 'Your payment is secured in Escrow for this order.';
+      case EscrowPaymentStatus.released:
+        return 'Payment has been released to the Farmer.';
+      case EscrowPaymentStatus.refunded:
+        return 'Your payment has been refunded.';
+      case EscrowPaymentStatus.disputed:
+        return 'Payment is temporarily held while the dispute is being reviewed.';
+    }
+  }
+
+  static EscrowPaymentStatus fromString(String? raw) {
+    final s = (raw ?? '').trim().toUpperCase().replaceAll('-', '_');
+    switch (s) {
+      case 'RESERVED':
+      case 'BID_RESERVED':
+        return EscrowPaymentStatus.reserved;
+      case 'LOCKED':
+      case 'ESCROW_LOCKED':
+      case 'IN_ESCROW':
+      case 'ACTIVE':
+        return EscrowPaymentStatus.locked;
+      case 'RELEASED':
+      case 'SETTLED':
+      case 'COMPLETED':
+        return EscrowPaymentStatus.released;
+      case 'REFUNDED':
+      case 'CANCELLED':
+        return EscrowPaymentStatus.refunded;
+      case 'DISPUTED':
+      case 'DISPUTE':
+      case 'HELD':
+        return EscrowPaymentStatus.disputed;
+      case 'NOT_RESERVED':
+      case 'NONE':
+      default:
+        return EscrowPaymentStatus.notReserved;
+    }
+  }
+}
 
 class AppUser {
   final String id;
@@ -313,6 +394,12 @@ class Bid {
   final DateTime? productEndTime;
   final double? currentHighestBid;
   final bool? isWinning;
+  final double? reservedAmount;
+  final String? reservationStatus;
+  final String? escrowId;
+  final String? escrowStatus;
+  final String? orderId;
+  final bool? auctionEnded;
 
   Bid({
     required this.id,
@@ -330,6 +417,12 @@ class Bid {
     this.productEndTime,
     this.currentHighestBid,
     this.isWinning,
+    this.reservedAmount,
+    this.reservationStatus,
+    this.escrowId,
+    this.escrowStatus,
+    this.orderId,
+    this.auctionEnded,
   });
 
   Bid copyWith({
@@ -348,6 +441,12 @@ class Bid {
     DateTime? productEndTime,
     double? currentHighestBid,
     bool? isWinning,
+    double? reservedAmount,
+    String? reservationStatus,
+    String? escrowId,
+    String? escrowStatus,
+    String? orderId,
+    bool? auctionEnded,
   }) {
     return Bid(
       id: id ?? this.id,
@@ -365,6 +464,12 @@ class Bid {
       productEndTime: productEndTime ?? this.productEndTime,
       currentHighestBid: currentHighestBid ?? this.currentHighestBid,
       isWinning: isWinning ?? this.isWinning,
+      reservedAmount: reservedAmount ?? this.reservedAmount,
+      reservationStatus: reservationStatus ?? this.reservationStatus,
+      escrowId: escrowId ?? this.escrowId,
+      escrowStatus: escrowStatus ?? this.escrowStatus,
+      orderId: orderId ?? this.orderId,
+      auctionEnded: auctionEnded ?? this.auctionEnded,
     );
   }
 
@@ -440,6 +545,27 @@ class Bid {
       isWinning = json['isWinning'] == true || json['is_winning'] == true;
     }
 
+    double? reservedAmount;
+    final rawReserved = json['reservedAmount'] ??
+        json['reserved_amount'] ??
+        json['walletReservedAmount'] ??
+        json['wallet_reserved_amount'];
+    if (rawReserved != null) {
+      reservedAmount = parseDouble(rawReserved);
+    }
+
+    final reservationStatus = (json['reservationStatus'] ??
+            json['reservation_status'] ??
+            json['walletReservationStatus'] ??
+            json['wallet_reservation_status'])
+        ?.toString();
+    final escrowId = (json['escrowId'] ?? json['escrow_id'])?.toString();
+    final escrowStatus = (json['escrowStatus'] ?? json['escrow_status'])?.toString();
+    final orderId = (json['orderId'] ?? json['order_id'])?.toString();
+    final bool? auctionEnded = (json['auctionEnded'] ?? json['auction_ended']) is bool
+        ? (json['auctionEnded'] ?? json['auction_ended']) as bool
+        : (productEndTime != null ? productEndTime.isBefore(DateTime.now()) : null);
+
     return Bid(
       id: (json['id'] ?? json['_id'] ?? 'b_${DateTime.now().millisecondsSinceEpoch}').toString(),
       productId: (json['productId'] ?? json['product_id'] ?? (productMap is Map ? productMap['id'] : '') ?? '').toString(),
@@ -456,6 +582,12 @@ class Bid {
       productEndTime: productEndTime,
       currentHighestBid: currentHighestBid,
       isWinning: isWinning,
+      reservedAmount: reservedAmount,
+      reservationStatus: reservationStatus,
+      escrowId: escrowId,
+      escrowStatus: escrowStatus,
+      orderId: orderId,
+      auctionEnded: auctionEnded,
     );
   }
 
@@ -1280,6 +1412,12 @@ class Order {
   final OrderProductInfo? product;
   final OrderParticipantInfo? buyer;
   final OrderParticipantInfo? farmer;
+  final String? escrowStatus;
+  final double? escrowAmount;
+  final String? escrowId;
+  final double? farmerReceivableAmount;
+  final String? transactionReference;
+  final DateTime? transactionDate;
 
   Order({
     required this.id,
@@ -1298,11 +1436,35 @@ class Order {
     this.product,
     this.buyer,
     this.farmer,
+    this.escrowStatus,
+    this.escrowAmount,
+    this.escrowId,
+    this.farmerReceivableAmount,
+    this.transactionReference,
+    this.transactionDate,
   }) : rawStatus = (rawStatus != null && rawStatus.trim().isNotEmpty)
             ? rawStatus.trim()
             : status.name;
 
   double get effectiveTotal => totalAmount ?? finalPrice;
+
+  double get effectiveFarmerReceivable =>
+      farmerReceivableAmount ?? (effectiveTotal - commission).clamp(0.0, double.infinity);
+
+  EscrowPaymentStatus get effectiveEscrowStatus {
+    if (escrowStatus != null && escrowStatus!.trim().isNotEmpty) {
+      return EscrowPaymentStatus.fromString(escrowStatus);
+    }
+    switch (status) {
+      case OrderStatus.delivered:
+        return EscrowPaymentStatus.released;
+      case OrderStatus.cancelled:
+        return EscrowPaymentStatus.refunded;
+      case OrderStatus.pending:
+      case OrderStatus.dispatched:
+        return EscrowPaymentStatus.locked;
+    }
+  }
 
   String get unitLabel => product?.unit ?? 'KG';
 
@@ -1356,6 +1518,9 @@ class Order {
     final farmerMap = (json['farmer'] ?? json['seller']) is Map
         ? Map<String, dynamic>.from((json['farmer'] ?? json['seller']) as Map)
         : null;
+    final escrowMap = json['escrow'] is Map
+        ? Map<String, dynamic>.from(json['escrow'] as Map)
+        : null;
 
     return Order(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
@@ -1385,6 +1550,39 @@ class Order {
       buyer: buyerMap != null ? OrderParticipantInfo.fromJson(buyerMap) : null,
       farmer:
           farmerMap != null ? OrderParticipantInfo.fromJson(farmerMap) : null,
+      escrowStatus: (json['escrowStatus'] ??
+              json['escrow_status'] ??
+              escrowMap?['status'])
+          ?.toString(),
+      escrowAmount: parseNullableDouble(
+        json['escrowAmount'] ??
+            json['escrow_amount'] ??
+            escrowMap?['amount'] ??
+            escrowMap?['lockedAmount'],
+      ),
+      escrowId: (json['escrowId'] ??
+              json['escrow_id'] ??
+              escrowMap?['id'] ??
+              escrowMap?['_id'])
+          ?.toString(),
+      farmerReceivableAmount: parseNullableDouble(
+        json['farmerReceivableAmount'] ??
+            json['farmer_receivable_amount'] ??
+            json['farmerReceivable'] ??
+            json['netAmount'],
+      ),
+      transactionReference: (json['transactionReference'] ??
+              json['transaction_reference'] ??
+              json['referenceId'] ??
+              escrowMap?['transactionReference'] ??
+              escrowMap?['referenceId'])
+          ?.toString(),
+      transactionDate: parseDate(
+        json['transactionDate'] ??
+            json['transaction_date'] ??
+            escrowMap?['updatedAt'] ??
+            escrowMap?['createdAt'],
+      ),
     );
   }
 
@@ -1405,6 +1603,12 @@ class Order {
     OrderProductInfo? product,
     OrderParticipantInfo? buyer,
     OrderParticipantInfo? farmer,
+    String? escrowStatus,
+    double? escrowAmount,
+    String? escrowId,
+    double? farmerReceivableAmount,
+    String? transactionReference,
+    DateTime? transactionDate,
   }) {
     return Order(
       id: id ?? this.id,
@@ -1423,6 +1627,13 @@ class Order {
       product: product ?? this.product,
       buyer: buyer ?? this.buyer,
       farmer: farmer ?? this.farmer,
+      escrowStatus: escrowStatus ?? this.escrowStatus,
+      escrowAmount: escrowAmount ?? this.escrowAmount,
+      escrowId: escrowId ?? this.escrowId,
+      farmerReceivableAmount:
+          farmerReceivableAmount ?? this.farmerReceivableAmount,
+      transactionReference: transactionReference ?? this.transactionReference,
+      transactionDate: transactionDate ?? this.transactionDate,
     );
   }
 }
@@ -1454,13 +1665,60 @@ class Transaction {
     this.rawType,
   });
 
+  String get displayTypeLabel {
+    switch (type) {
+      case TransactionType.deposit:
+        return 'Deposit';
+      case TransactionType.bidReservation:
+        return 'Bid Reservation';
+      case TransactionType.reservationRelease:
+        return 'Reservation Release';
+      case TransactionType.escrow:
+        return 'Escrow Lock';
+      case TransactionType.release:
+        return 'Escrow Release';
+      case TransactionType.refund:
+        return 'Refund';
+      case TransactionType.commission:
+        return 'Commission';
+      case TransactionType.withdrawal:
+        return 'Withdrawal';
+    }
+  }
+
+  bool get isCredit =>
+      type == TransactionType.deposit ||
+      type == TransactionType.reservationRelease ||
+      type == TransactionType.release ||
+      type == TransactionType.refund;
+
   factory Transaction.fromJson(Map<String, dynamic> json) {
     TransactionType parseType(dynamic val) {
       final s = val?.toString().toLowerCase().trim() ?? '';
-      if (s.contains('deposit') || s.contains('credit') || s.contains('topup') || s.contains('recharge')) {
+      if (s.contains('reservation_release') ||
+          s.contains('reservation release') ||
+          s.contains('bid_release') ||
+          s.contains('release_reservation')) {
+        return TransactionType.reservationRelease;
+      }
+      if (s.contains('bid_reservation') ||
+          s.contains('bid reservation') ||
+          s.contains('reserve')) {
+        return TransactionType.bidReservation;
+      }
+      if (s.contains('refund')) {
+        return TransactionType.refund;
+      }
+      if (s.contains('commission') || s.contains('platform_fee')) {
+        return TransactionType.commission;
+      }
+      if (s.contains('deposit') ||
+          s.contains('credit') ||
+          s.contains('topup') ||
+          s.contains('recharge')) {
         return TransactionType.deposit;
       }
-      if (s.contains('release') || s.contains('payout') || s.contains('refund')) {
+      if (s.contains('release') || s.contains('payout')) {
         return TransactionType.release;
       }
       if (s.contains('escrow') || s.contains('lock') || s.contains('hold')) {
@@ -1504,16 +1762,25 @@ class Transaction {
 
 class WalletBalance {
   final double availableBalance;
+  final double reservedBalance;
   final double lockedBalance;
   final double totalBalance;
+  final double? withdrawableBalance;
+  final double? pendingEarnings;
   final String currency;
 
   const WalletBalance({
     required this.availableBalance,
+    this.reservedBalance = 0.0,
     this.lockedBalance = 0.0,
     double? totalBalance,
+    this.withdrawableBalance,
+    this.pendingEarnings,
     this.currency = 'BDT',
-  }) : totalBalance = totalBalance ?? (availableBalance + lockedBalance);
+  }) : totalBalance =
+            totalBalance ?? (availableBalance + reservedBalance + lockedBalance);
+
+  double get effectiveWithdrawable => withdrawableBalance ?? availableBalance;
 
   factory WalletBalance.fromJson(Map<String, dynamic> json) {
     double? parseNullableDouble(dynamic val) {
@@ -1530,23 +1797,45 @@ class WalletBalance {
               json['wallet_balance'],
         ) ??
         0.0;
+    final reserved = parseNullableDouble(
+          json['reservedBalance'] ??
+              json['reserved_balance'] ??
+              json['bidReservedBalance'] ??
+              json['bid_reserved_balance'] ??
+              json['reserved'],
+        ) ??
+        0.0;
     final locked = parseNullableDouble(
           json['lockedBalance'] ??
               json['locked_balance'] ??
               json['escrowBalance'] ??
               json['escrow_balance'] ??
+              json['escrowLockedBalance'] ??
+              json['escrow_locked_balance'] ??
               json['locked'],
         ) ??
         0.0;
     final total = parseNullableDouble(
           json['totalBalance'] ?? json['total_balance'],
         ) ??
-        (available + locked);
+        (available + reserved + locked);
+    final withdrawable = parseNullableDouble(
+      json['withdrawableBalance'] ?? json['withdrawable_balance'],
+    );
+    final pendingEarnings = parseNullableDouble(
+      json['pendingEarnings'] ??
+          json['pending_earnings'] ??
+          json['expectedEarnings'] ??
+          json['expected_earnings'],
+    );
 
     return WalletBalance(
       availableBalance: available,
+      reservedBalance: reserved,
       lockedBalance: locked,
       totalBalance: total,
+      withdrawableBalance: withdrawable,
+      pendingEarnings: pendingEarnings,
       currency: (json['currency'] ?? 'BDT').toString(),
     );
   }

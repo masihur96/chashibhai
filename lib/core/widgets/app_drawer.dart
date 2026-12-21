@@ -14,6 +14,7 @@ import '../../features/buyer/presentation/views/my_demands_screen.dart';
 import '../../features/buyer/presentation/views/negotiations_list_screen.dart';
 import '../../features/buyer/presentation/views/post_demand_screen.dart';
 import '../../features/farmer/presentation/views/add_product_screen.dart';
+import '../../features/farmer/presentation/views/farmer_earnings_escrow_screen.dart';
 import '../../features/group/presentation/views/groups_list_screen.dart';
 import '../../features/wallet/presentation/views/transactions_screen.dart';
 import '../../features/wallet/presentation/views/wallet_screen.dart';
@@ -291,6 +292,28 @@ class AppDrawer extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const NegotiationsListScreen(),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.payments_outlined,
+                    color: AppColors.primary,
+                  ),
+                  title: const Text('Earnings & Escrow'),
+                  onTap: () async {
+                    Navigator.pop(context);
+                    final ok = await AuthGuard.ensureAuthenticated(
+                      context,
+                      requiredRole: UserRole.farmer,
+                      actionName: 'view farmer earnings and escrow',
+                    );
+                    if (!ok || !context.mounted) return;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FarmerEarningsEscrowScreen(),
                       ),
                     );
                   },
