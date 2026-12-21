@@ -114,6 +114,8 @@ class ApiPath {
   }
   static String orderById(String id) =>
       '$orders/${Uri.encodeComponent(id)}';
+  static String placeOrder(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/place';
   static String dispatchOrder(String id) =>
       '$orders/${Uri.encodeComponent(id)}/dispatch';
   static String deliverOrder(String id) =>

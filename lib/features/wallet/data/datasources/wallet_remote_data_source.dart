@@ -48,6 +48,11 @@ abstract class WalletRemoteDataSource {
     String? token,
   });
 
+  Future<Order> placeOrder({
+    required String orderId,
+    String? token,
+  });
+
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
@@ -337,6 +342,52 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
       rawStatus: fallbackRawStatus,
       updatedAt: DateTime.now(),
     );
+  }
+
+  @override
+  Future<Order> placeOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    try {
+      return await _patchOrderAction(
+        endpoint: ApiPath.placeOrder(orderId),
+        orderId: orderId,
+        fallbackStatus: OrderStatus.pending,
+        fallbackRawStatus: 'pending',
+        defaultErrorMessage: 'Failed to mark order as placed',
+        token: token,
+      );
+    } catch (_) {
+      final resolvedToken = await _resolveOrderToken(token);
+      final decoded = await _sendRequest(
+        method: 'PATCH',
+        endpoint: ApiPath.orderById(orderId),
+        body: const {'status': 'pending'},
+        token: resolvedToken,
+        acceptHeader: '*/*',
+        defaultErrorMessage: 'Failed to mark order as placed',
+      );
+      final map = _extractMap(decoded, keys: const ['data', 'order', 'result']);
+      if (map != null &&
+          (map.containsKey('id') ||
+              map.containsKey('_id') ||
+              map.containsKey('status'))) {
+        final parsed = Order.fromJson(map);
+        return parsed.id.isEmpty ? parsed.copyWith(id: orderId) : parsed;
+      }
+      return Order(
+        id: orderId,
+        buyerId: '',
+        farmerId: '',
+        finalPrice: 0,
+        quantity: 0,
+        commission: 0,
+        status: OrderStatus.pending,
+        rawStatus: 'pending',
+        updatedAt: DateTime.now(),
+      );
+    }
   }
 
   @override

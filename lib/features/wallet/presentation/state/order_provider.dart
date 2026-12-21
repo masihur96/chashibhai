@@ -240,6 +240,20 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
+  /// Marks an order as placed (status -> pending) via PATCH /api/v1/orders/{id}/place
+  Future<Order> placeOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _performOrderAction(
+      orderId: orderId,
+      action: () => _walletRepository.placeOrder(
+        orderId: orderId,
+        token: token,
+      ),
+    );
+  }
+
   /// Marks an order as dispatched via PATCH /api/v1/orders/{id}/dispatch
   Future<Order> dispatchOrder({
     required String orderId,

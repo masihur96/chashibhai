@@ -336,6 +336,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         context,
                         order,
                         isActionLoading,
+                        isSellerOrFarmer: isSeller ||
+                            currentUser?.role == UserRole.farmer,
                       ),
                     ],
                     if (order.status == OrderStatus.delivered &&
@@ -856,17 +858,24 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Widget _buildOrderTimeline(BuildContext context, Order order) {
-    final firstTitle = order.rawStatus.toLowerCase() == 'confirmed'
-        ? 'Order Confirmed'
-        : 'Order Placed';
+    final lowerRaw = order.rawStatus.toLowerCase();
     final steps = [
-      {'title': firstTitle, 'status': OrderStatus.pending},
-      {'title': 'Dispatched', 'status': OrderStatus.dispatched},
-      {'title': 'Delivered', 'status': OrderStatus.delivered},
+      {'title': 'Order Confirmed', 'key': 'confirmed'},
+      {'title': 'Order Placed', 'key': 'placed'},
+      {'title': 'Dispatched', 'key': 'dispatched'},
+      {'title': 'Delivered', 'key': 'delivered'},
     ];
 
-    int currentIndex = steps.indexWhere((s) => s['status'] == order.status);
-    if (currentIndex == -1) currentIndex = 0;
+    int currentIndex;
+    if (order.status == OrderStatus.delivered) {
+      currentIndex = 3;
+    } else if (order.status == OrderStatus.dispatched) {
+      currentIndex = 2;
+    } else if (lowerRaw == 'pending' || lowerRaw == 'placed') {
+      currentIndex = 1;
+    } else {
+      currentIndex = 0;
+    }
 
     return Column(
       children: List.generate(steps.length, (index) {
@@ -1011,10 +1020,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   Widget _buildOrderActionsCard(
     BuildContext context,
     Order order,
-    bool isActionLoading,
-  ) {
+    bool isActionLoading, {
+    bool isSellerOrFarmer = false,
+  }) {
     final orderProvider = context.read<OrderProvider>();
     final lowerRawStatus = order.rawStatus.toLowerCase();
+    final canPlace = isSellerOrFarmer &&
+        order.status == OrderStatus.pending &&
+        lowerRawStatus != 'pending' &&
+        lowerRawStatus != 'placed';
     final canDispatch =
         order.status == OrderStatus.pending && lowerRawStatus == 'pending';
     final canDeliver = order.status == OrderStatus.dispatched;
@@ -1029,6 +1043,51 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (canPlace) ...[
+            ElevatedButton.icon(
+              onPressed: isActionLoading
+                  ? null
+                  : () => _confirmAndRunAction(
+                        title: 'Mark Order as Placed',
+                        message:
+                            'Confirm placing this order? This will update the order status to pending so it can be dispatched.',
+                        confirmLabel: 'Placed',
+                        confirmColor: AppColors.primary,
+                        successMessage:
+                            'Order marked as placed (pending).',
+                        action: (token) => orderProvider.placeOrder(
+                          orderId: order.id,
+                          token: token,
+                        ),
+                      ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: isActionLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.inventory_2_outlined),
+              label: Text(
+                isActionLoading ? 'Processing...' : 'Placed',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (canDispatch)
             ElevatedButton.icon(
               onPressed: isActionLoading
@@ -1113,7 +1172,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 ),
               ),
             ),
-          if (!canDispatch && !canDeliver) ...[
+          if (!canPlace && !canDispatch && !canDeliver) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(

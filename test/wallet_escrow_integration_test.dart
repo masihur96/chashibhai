@@ -97,6 +97,17 @@ class _FakeWalletRepository implements WalletRepository {
       );
 
   @override
+  Future<Order> placeOrder({required String orderId, String? token}) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? orders[idx] : orders.first).copyWith(
+      status: OrderStatus.pending,
+      rawStatus: 'pending',
+    );
+    if (idx != -1) orders[idx] = updated;
+    return updated;
+  }
+
+  @override
   Future<Order> dispatchOrder({required String orderId, String? token}) async =>
       orders.firstWhere((o) => o.id == orderId).copyWith(status: OrderStatus.dispatched);
 
@@ -649,6 +660,59 @@ void main() {
       expect(find.text('Escrow Payment Details'), findsOneWidget);
       expect(find.text('REFUNDED'), findsOneWidget);
       expect(find.text('Your payment has been refunded.'), findsOneWidget);
+    });
+
+    testWidgets('OrderDetailsScreen shows Order Placed timeline and Placed button for Farmer/Seller',
+        (tester) async {
+      final auth = _FakeAuthProvider()
+        ..setTestUser(
+          AppUser(
+            id: 'f1',
+            name: 'Farmer Rahim',
+            phone: '01700000002',
+            role: UserRole.farmer,
+            walletBalance: 12000,
+          ),
+        );
+      final order = Order(
+        id: 'ord_conf_1',
+        buyerId: 'b1',
+        farmerId: 'f1',
+        finalPrice: 5000,
+        quantity: 50,
+        commission: 250,
+        totalAmount: 5000,
+        status: OrderStatus.pending,
+        rawStatus: 'confirmed',
+        escrowStatus: 'LOCKED',
+      );
+      final repo = _FakeWalletRepository()..orders = [order];
+
+      await tester.pumpWidget(
+        _wrapWithProviders(
+          child: OrderDetailsScreen(order: order),
+          authProvider: auth,
+          orderProvider: OrderProvider(walletRepository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Order Confirmed'), findsOneWidget);
+      expect(find.text('Order Placed'), findsOneWidget);
+      expect(find.text('Placed'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Placed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Placed'));
+      await tester.pumpAndSettle();
+
+      // Confirm dialog
+      expect(find.text('Mark Order as Placed'), findsOneWidget);
+      await tester.tap(find.text('Placed').last);
+      await tester.pumpAndSettle();
+
+      expect(repo.orders.first.rawStatus, 'pending');
+      expect(find.text('Mark as Dispatched'), findsOneWidget);
     });
   });
 

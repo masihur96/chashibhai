@@ -41,6 +41,11 @@ abstract class WalletRepository {
     String? token,
   });
 
+  Future<Order> placeOrder({
+    required String orderId,
+    String? token,
+  });
+
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,

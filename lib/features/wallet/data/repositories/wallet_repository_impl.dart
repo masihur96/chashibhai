@@ -89,6 +89,17 @@ class WalletRepositoryImpl implements WalletRepository {
   }
 
   @override
+  Future<Order> placeOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.placeOrder(
+      orderId: orderId,
+      token: token,
+    );
+  }
+
+  @override
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
