@@ -329,7 +329,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
         'isCurrent': false,
       },
       {
-        'device': 'ChashiBhai Admin App • Android 14',
+        'device': 'চাষী মঞ্চ Admin App • Android 14',
         'location': 'Bogura, Bangladesh',
         'ip': '119.30.34.19',
         'time': '3 days ago',

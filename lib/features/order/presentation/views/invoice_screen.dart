@@ -55,7 +55,7 @@ class InvoiceScreen extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('ChashiBhai', style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+                      Text('চাষী মঞ্চ', style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
                       const SizedBox(height: 4),
                       Text('Official Receipt', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
                     ],

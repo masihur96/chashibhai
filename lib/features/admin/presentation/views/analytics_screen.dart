@@ -243,7 +243,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               onPressed: _openDrawer,
             ),
       title: Text(
-        'ChaShiBhai Analytics',
+        'চাষী মঞ্চ Analytics',
         style: GoogleFonts.outfit(
           color: Colors.white,
           fontWeight: FontWeight.bold,

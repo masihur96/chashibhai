@@ -472,7 +472,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         onPressed: widget.onOpenDrawer,
       ),
       title: Text(
-        'ChaShiBhai',
+        'চাষী মঞ্চ',
         style: GoogleFonts.outfit(
           color: Colors.white,
           fontWeight: FontWeight.bold,

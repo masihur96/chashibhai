@@ -44,7 +44,7 @@ class _KYCScreenState extends State<KYCScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Upload your NID or Trade License to start trading on ChashiBhai.',
+              'Upload your NID or Trade License to start trading on চাষী মঞ্চ.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey),
             ),

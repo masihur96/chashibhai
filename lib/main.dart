@@ -66,7 +66,7 @@ class MyApp extends StatelessWidget {
     final languageCode = context.watch<AppStateProvider>().appLocale;
 
     return MaterialApp(
-      title: 'ChashiBhai',
+      title: 'চাষী মঞ্চ',
       debugShowCheckedModeBanner: false,
       locale: Locale(languageCode),
       supportedLocales: const [Locale('en'), Locale('bn')],

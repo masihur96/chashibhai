@@ -10,7 +10,7 @@ class AboutScreen extends StatelessWidget {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          'About ChashiBhai',
+          'About চাষী মঞ্চ',
           style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFF2E7D32),
@@ -25,7 +25,7 @@ class AboutScreen extends StatelessWidget {
             _buildAppInfo(),
             const SizedBox(height: 48),
             _buildInfoTile('Version', '2.1.0 (Build 302)'),
-            _buildInfoTile('Developer', 'ChashiBhai Technologies Ltd.'),
+            _buildInfoTile('Developer', 'চাষী মঞ্চ Technologies Ltd.'),
             _buildInfoTile('Privacy Policy', 'View Terms'),
             _buildInfoTile('License', 'Open Source'),
             const SizedBox(height: 60),
@@ -55,7 +55,7 @@ class AboutScreen extends StatelessWidget {
     return Column(
       children: [
         Text(
-          'ChashiBhai',
+          'চাষী মঞ্চ',
           style: GoogleFonts.outfit(fontSize: 28, fontWeight: FontWeight.bold, color: const Color(0xFF2E7D32)),
         ),
         const SizedBox(height: 8),

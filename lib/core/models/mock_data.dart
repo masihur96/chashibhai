@@ -361,7 +361,7 @@ class MockData {
     ),
     AppNotification(
       id: 'n4',
-      title: 'Welcome to ChashiBhai!',
+      title: 'Welcome to চাষী মঞ্চ!',
       message: 'Start exploring the best agri-deals in Bangladesh today.',
       createdAt: DateTime.now().subtract(const Duration(days: 5)),
       type: NotificationType.promo,

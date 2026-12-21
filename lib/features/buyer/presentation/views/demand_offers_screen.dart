@@ -1337,7 +1337,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Escrow Protection Active: Funds are securely held in ChashiBhai Escrow and only released to $farmerName after you confirm delivery receipt.',
+                        'Escrow Protection Active: Funds are securely held in চাষী মঞ্চ Escrow and only released to $farmerName after you confirm delivery receipt.',
                         style: GoogleFonts.outfit(
                           fontSize: 12,
                           color: AppColors.primaryDark,

@@ -117,7 +117,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      'ChashiBhai',
+                      'চাষী মঞ্চ',
                       style: GoogleFonts.outfit(
                         fontSize: 42,
                         fontWeight: FontWeight.bold,

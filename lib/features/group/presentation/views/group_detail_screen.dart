@@ -542,7 +542,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     const SizedBox(height: 14),
 
                     Text(
-                      'This action will bundle your buying group of ${group.members.length} member(s) into an active bulk demand post on ChashiBhai marketplace.',
+                      'This action will bundle your buying group of ${group.members.length} member(s) into an active bulk demand post on চাষী মঞ্চ marketplace.',
                       style: const TextStyle(fontSize: 13, height: 1.4),
                     ),
                     const SizedBox(height: 12),

@@ -85,8 +85,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         content: Text(
           languageCode == 'bn'
-              ? 'আপনি কি নিশ্চিত যে আপনি আপনার চাষীভাই অ্যাকাউন্ট থেকে লগআউট করতে চান?'
-              : 'Are you sure you want to log out of your ChashiBhai account?',
+              ? 'আপনি কি নিশ্চিত যে আপনি আপনার চাষী মঞ্চ অ্যাকাউন্ট থেকে লগআউট করতে চান?'
+              : 'Are you sure you want to log out of your চাষী মঞ্চ account?',
           style: GoogleFonts.outfit(fontSize: 14, color: AppColors.textSecondary),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
