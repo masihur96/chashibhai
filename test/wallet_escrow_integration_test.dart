@@ -370,8 +370,11 @@ void main() {
       expect(find.textContaining('5,000.00'), findsWidgets);
 
       // Tap Reservations tab
+      await tester.ensureVisible(find.text('Reservations'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Reservations'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Organic Potatoes'));
       expect(find.text('Organic Potatoes'), findsOneWidget);
     });
 

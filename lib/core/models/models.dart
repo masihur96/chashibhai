@@ -1765,8 +1765,13 @@ class WalletBalance {
   final double reservedBalance;
   final double lockedBalance;
   final double totalBalance;
+  final double pendingDeposits;
+  final double pendingWithdrawals;
+  final double totalDeposited;
+  final double totalWithdrawn;
   final double? withdrawableBalance;
   final double? pendingEarnings;
+  final String status;
   final String currency;
 
   const WalletBalance({
@@ -1774,8 +1779,13 @@ class WalletBalance {
     this.reservedBalance = 0.0,
     this.lockedBalance = 0.0,
     double? totalBalance,
+    this.pendingDeposits = 0.0,
+    this.pendingWithdrawals = 0.0,
+    this.totalDeposited = 0.0,
+    this.totalWithdrawn = 0.0,
     this.withdrawableBalance,
     this.pendingEarnings,
+    this.status = 'active',
     this.currency = 'BDT',
   }) : totalBalance =
             totalBalance ?? (availableBalance + reservedBalance + lockedBalance);
@@ -1828,14 +1838,35 @@ class WalletBalance {
           json['expectedEarnings'] ??
           json['expected_earnings'],
     );
+    final pendingDeposits = parseNullableDouble(
+          json['pendingDeposits'] ?? json['pending_deposits'],
+        ) ??
+        0.0;
+    final pendingWithdrawals = parseNullableDouble(
+          json['pendingWithdrawals'] ?? json['pending_withdrawals'],
+        ) ??
+        0.0;
+    final totalDeposited = parseNullableDouble(
+          json['totalDeposited'] ?? json['total_deposited'],
+        ) ??
+        0.0;
+    final totalWithdrawn = parseNullableDouble(
+          json['totalWithdrawn'] ?? json['total_withdrawn'],
+        ) ??
+        0.0;
 
     return WalletBalance(
       availableBalance: available,
       reservedBalance: reserved,
       lockedBalance: locked,
       totalBalance: total,
+      pendingDeposits: pendingDeposits,
+      pendingWithdrawals: pendingWithdrawals,
+      totalDeposited: totalDeposited,
+      totalWithdrawn: totalWithdrawn,
       withdrawableBalance: withdrawable,
       pendingEarnings: pendingEarnings,
+      status: (json['status'] ?? 'active').toString(),
       currency: (json['currency'] ?? 'BDT').toString(),
     );
   }

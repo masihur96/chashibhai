@@ -150,6 +150,11 @@ class _WalletScreenState extends State<WalletScreen> {
     final lockedBalance = orderProvider.totalEscrowAmount;
     final totalBalance = walletSummary?.totalBalance ??
         (availableBalance + reservedBalance + lockedBalance);
+    final pendingDeposits = walletSummary?.pendingDeposits ?? 0.0;
+    final pendingWithdrawals = walletSummary?.pendingWithdrawals ?? 0.0;
+    final totalDeposited = walletSummary?.totalDeposited ?? 0.0;
+    final totalWithdrawn = walletSummary?.totalWithdrawn ?? 0.0;
+    final walletStatus = (walletSummary?.status ?? 'active').toUpperCase();
 
     final transactions = orderProvider.transactions;
     final escrows = orderProvider.escrows;
@@ -213,12 +218,27 @@ class _WalletScreenState extends State<WalletScreen> {
               reservedBalance: reservedBalance,
               lockedBalance: lockedBalance,
               totalBalance: totalBalance,
+              walletStatus: walletStatus,
               isFarmer: isFarmer,
               withdrawableBalance: walletSummary?.effectiveWithdrawable ?? availableBalance,
               pendingEarnings: walletSummary?.pendingEarnings ?? lockedBalance,
               currencyFormat: currencyFormat,
             ),
-            const SizedBox(height: 16),
+            if (pendingDeposits > 0 || pendingWithdrawals > 0) ...[
+              const SizedBox(height: 12),
+              _buildPendingActivityCard(
+                pendingDeposits: pendingDeposits,
+                pendingWithdrawals: pendingWithdrawals,
+                currencyFormat: currencyFormat,
+              ),
+            ],
+            const SizedBox(height: 12),
+            _buildLifetimeStatsRow(
+              totalDeposited: totalDeposited,
+              totalWithdrawn: totalWithdrawn,
+              currencyFormat: currencyFormat,
+            ),
+            const SizedBox(height: 12),
             _buildEscrowVaultCard(
               escrowCount: escrows.length,
               lockedBalance: lockedBalance,
@@ -727,11 +747,151 @@ class _WalletScreenState extends State<WalletScreen> {
     );
   }
 
+  Widget _buildPendingActivityCard({
+    required double pendingDeposits,
+    required double pendingWithdrawals,
+    required NumberFormat currencyFormat,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.amber.shade300),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.hourglass_top_rounded,
+            color: Colors.amber.shade900,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pending Wallet Activity',
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                    color: Colors.amber.shade900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                if (pendingDeposits > 0)
+                  Text(
+                    'Pending Deposit: ${currencyFormat.format(pendingDeposits)} (awaiting verification)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.amber.shade900,
+                    ),
+                  ),
+                if (pendingWithdrawals > 0)
+                  Text(
+                    'Pending Withdrawal: ${currencyFormat.format(pendingWithdrawals)} (processing)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.amber.shade900,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLifetimeStatsRow({
+    required double totalDeposited,
+    required double totalWithdrawn,
+    required NumberFormat currencyFormat,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildStatCard(
+            icon: Icons.south_west_rounded,
+            iconColor: Colors.green.shade700,
+            bgColor: Colors.green.shade50,
+            label: 'Total Deposited',
+            value: currencyFormat.format(totalDeposited),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _buildStatCard(
+            icon: Icons.north_east_rounded,
+            iconColor: Colors.blue.shade700,
+            bgColor: Colors.blue.shade50,
+            label: 'Total Withdrawn',
+            value: currencyFormat.format(totalWithdrawn),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatCard({
+    required IconData icon,
+    required Color iconColor,
+    required Color bgColor,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+            child: Icon(icon, size: 16, color: iconColor),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBalanceHeroCard({
     required double availableBalance,
     required double reservedBalance,
     required double lockedBalance,
     required double totalBalance,
+    required String walletStatus,
     required bool isFarmer,
     required double withdrawableBalance,
     required double pendingEarnings,
@@ -775,18 +935,18 @@ class _WalletScreenState extends State<WalletScreen> {
                   color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.verified_user_outlined,
                       size: 13,
                       color: Colors.white,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Text(
-                      'BDT Wallet',
-                      style: TextStyle(
+                      'BDT • $walletStatus',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
