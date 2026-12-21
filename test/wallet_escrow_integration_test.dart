@@ -9,6 +9,7 @@ import 'package:chashibhai/features/buyer/presentation/state/product_provider.da
 import 'package:chashibhai/features/buyer/presentation/views/demand_offers_screen.dart';
 import 'package:chashibhai/features/buyer/presentation/views/my_bids_screen.dart';
 import 'package:chashibhai/features/buyer/presentation/views/negotiation_details_screen.dart';
+import 'package:chashibhai/features/buyer/presentation/views/product_details.dart';
 import 'package:chashibhai/features/farmer/presentation/views/farmer_earnings_escrow_screen.dart';
 import 'package:chashibhai/features/order/presentation/views/order_details_screen.dart';
 import 'package:chashibhai/features/wallet/data/models/deposit_request_model.dart';
@@ -131,6 +132,20 @@ class _FakeBuyerRepository implements BuyerRepository {
   @override
   Future<DemandPost> getDemandById({required String demandId, String? token}) async =>
       demand!;
+
+  @override
+  Future<List<Negotiation>> getNegotiationsByProductId({
+    required String productId,
+    String? token,
+  }) async =>
+      negotiation != null ? [negotiation!] : [];
+
+  @override
+  Future<List<Bid>> getBidsByProductId({
+    required String productId,
+    String? token,
+  }) async =>
+      [];
 
   @override
   Future<Negotiation> getNegotiationById({required String negotiationId, String? token}) async =>
@@ -747,6 +762,57 @@ void main() {
 
       expect(find.text('Available Wallet Balance'), findsOneWidget);
       expect(find.text('Confirm Supplier & Place Order'), findsOneWidget);
+    });
+
+    testWidgets('ProductDetailsScreen hides Negotiate and shows Counter Offer when negotiation already started',
+        (tester) async {
+      final auth = _FakeAuthProvider()
+        ..setTestUser(
+          AppUser(
+            id: 'b1',
+            name: 'Buyer One',
+            phone: '01700000001',
+            role: UserRole.buyer,
+            walletBalance: 50000,
+          ),
+        );
+      final product = Product(
+        id: 'p_neg_1',
+        farmerId: 'f1',
+        productName: 'Fresh Cabbage',
+        imageUrl: '',
+        quantity: 100,
+        unit: 'KG',
+        minimumPrice: 30,
+        tradeType: TradeType.negotiation,
+        startTime: DateTime.now().subtract(const Duration(hours: 1)),
+        endTime: DateTime.now().add(const Duration(days: 2)),
+        category: 'Vegetables',
+      );
+      final neg = Negotiation(
+        id: 'neg_active_1',
+        productId: 'p_neg_1',
+        buyerId: 'b1',
+        farmerId: 'f1',
+        offerPrice: 28,
+        quantity: 100,
+        status: NegotiationStatus.pending,
+      );
+      final buyerRepo = _FakeBuyerRepository()..negotiation = neg;
+
+      await tester.pumpWidget(
+        _wrapWithProviders(
+          child: ProductDetailsScreen(product: product),
+          authProvider: auth,
+          orderProvider: OrderProvider(walletRepository: _FakeWalletRepository()),
+          demandProvider: DemandProvider(buyerRepository: buyerRepo),
+          negotiationProvider: NegotiationProvider(buyerRepository: buyerRepo),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Negotiate'), findsNothing);
+      expect(find.text('Counter Offer'), findsWidgets);
     });
   });
 }

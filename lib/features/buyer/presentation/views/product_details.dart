@@ -1653,10 +1653,46 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
+  Negotiation? _findActiveUserNegotiation(
+    BuildContext context,
+  ) {
+    final currentUserId = context.watch<AuthProvider>().currentUser?.id ?? '';
+    NegotiationProvider? negotiationProvider;
+    try {
+      negotiationProvider = context.watch<NegotiationProvider>();
+    } catch (_) {
+      return null;
+    }
+    final combined = <Negotiation>[
+      ...negotiationProvider.getProductNegotiations(_product.id),
+      ...negotiationProvider.negotiations.where((n) => n.productId == _product.id),
+    ];
+    if (combined.isEmpty) return null;
+
+    for (final n in combined) {
+      final matchesUser = currentUserId.isEmpty ||
+          n.buyerId == currentUserId ||
+          n.buyerId.isEmpty;
+      if (matchesUser && n.status != NegotiationStatus.rejected) {
+        return n;
+      }
+    }
+    return null;
+  }
+
   Widget _buildBottomActionBar(
     BuildContext context,
     NumberFormat currencyFormat,
   ) {
+    final activeNegotiation = _product.tradeType != TradeType.auction
+        ? _findActiveUserNegotiation(context)
+        : null;
+    final canCounterExisting = activeNegotiation != null &&
+        (activeNegotiation.status == NegotiationStatus.pending ||
+            activeNegotiation.status == NegotiationStatus.countered);
+    final isAcceptedExisting = activeNegotiation != null &&
+        activeNegotiation.status == NegotiationStatus.accepted;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1673,14 +1709,50 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         children: [
           if (_product.tradeType != TradeType.auction)
             Expanded(
-              child: OutlinedButton(
-                onPressed: () => _showNegotiationSheet(context),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 50),
-                  side: const BorderSide(color: Color(0xFF2E7D32)),
-                ),
-                child: const Text('Negotiate'),
-              ),
+              child: canCounterExisting
+                  ? ElevatedButton.icon(
+                      onPressed: () =>
+                          _showCounterOfferSheet(context, activeNegotiation),
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: const Text(
+                        'Counter Offer',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                        backgroundColor: const Color(0xFF1565C0),
+                        foregroundColor: Colors.white,
+                      ),
+                    )
+                  : isAcceptedExisting
+                      ? OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => NegotiationDetailsScreen(
+                                  negotiationId: activeNegotiation.id,
+                                  initialNegotiation: activeNegotiation,
+                                ),
+                              ),
+                            ).then((_) => _fetchNegotiations());
+                          },
+                          icon: const Icon(Icons.check_circle_outline, size: 18),
+                          label: const Text('View Deal'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                            foregroundColor: const Color(0xFF2E7D32),
+                            side: const BorderSide(color: Color(0xFF2E7D32)),
+                          ),
+                        )
+                      : OutlinedButton(
+                          onPressed: () => _showNegotiationSheet(context),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                            side: const BorderSide(color: Color(0xFF2E7D32)),
+                          ),
+                          child: const Text('Negotiate'),
+                        ),
             ),
           if (_product.tradeType == TradeType.both)
             const SizedBox(width: 16),
