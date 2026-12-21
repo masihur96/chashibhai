@@ -1828,8 +1828,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           final availableBalance =
               liveOrderProvider.walletBalance?.availableBalance ??
               liveAuthProvider.walletBalance;
+          final bidQuantity =
+              widget.product.quantity > 0 ? widget.product.quantity : 1.0;
           final parsedPreview = double.tryParse(controller.text.trim()) ?? 0.0;
-          final isInsufficient = parsedPreview > 0 && availableBalance < parsedPreview;
+          final totalBidPreview = parsedPreview * bidQuantity;
+          final isInsufficient =
+              totalBidPreview > 0 && availableBalance < totalBidPreview;
 
           return Padding(
             padding: EdgeInsets.only(
@@ -1915,8 +1919,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             Navigator.push(
                               this.context,
                               MaterialPageRoute(
-                                builder: (_) =>
-                                    WalletScreen(requiredAmount: parsedPreview),
+                                builder: (_) => WalletScreen(
+                                  requiredAmount: totalBidPreview,
+                                ),
                               ),
                             );
                           },
@@ -1965,7 +1970,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 if (isInsufficient) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Insufficient available wallet balance for this bid amount. Please add funds first.',
+                    'Insufficient available wallet balance for total bid amount (৳${totalBidPreview.toStringAsFixed(2)}). Please add funds first.',
                     style: TextStyle(
                       color: Colors.orange.shade900,
                       fontSize: 12,
@@ -1989,7 +1994,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                   decoration: InputDecoration(
                     prefixText: '৳ ',
-                    labelText: 'Bid Amount (Reserved on Bid)',
+                    labelText: 'Bid Amount (per ${widget.product.unit})',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -2031,7 +2036,67 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isInsufficient
+                        ? Colors.orange.shade50
+                        : const Color(0xFFF1F8E9),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isInsufficient
+                          ? Colors.orange.shade300
+                          : Colors.green.shade200,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Total Bid Amount (Reserved on Bid)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: isInsufficient
+                                    ? Colors.orange.shade900
+                                    : Colors.green.shade900,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${_formatQuantity(bidQuantity)} ${widget.product.unit} × ৳${parsedPreview.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '৳${totalBidPreview.toStringAsFixed(2)}',
+                        style: GoogleFonts.outfit(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: isInsufficient
+                              ? Colors.orange.shade900
+                              : const Color(0xFF2E7D32),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   height: 50,
@@ -2049,10 +2114,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               );
                               return;
                             }
-                            if (availableBalance < parsedAmount) {
+                            final totalBidAmount = parsedAmount * bidQuantity;
+                            if (availableBalance < totalBidAmount) {
                               setSheetState(
                                 () => localError =
-                                    'Insufficient wallet balance. Required: ৳${parsedAmount.toStringAsFixed(2)}, Available: ৳${availableBalance.toStringAsFixed(2)}.',
+                                    'Insufficient wallet balance. Required: ৳${totalBidAmount.toStringAsFixed(2)}, Available: ৳${availableBalance.toStringAsFixed(2)}.',
                               );
                               return;
                             }
@@ -2070,7 +2136,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   ),
                                 ),
                                 content: Text(
-                                  'Confirm placing a bid of ৳${parsedAmount.toStringAsFixed(2)}? The required amount will be reserved from your wallet.',
+                                  'Confirm placing a bid of ৳${parsedAmount.toStringAsFixed(2)} / ${widget.product.unit} (${_formatQuantity(bidQuantity)} ${widget.product.unit})?\n\nTotal amount of ৳${totalBidAmount.toStringAsFixed(2)} will be reserved from your wallet.',
                                 ),
                                 actions: [
                                   TextButton(
@@ -2108,7 +2174,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 token: reqToken,
                               );
 
-                              // Refresh auction bids and authoritative wallet balance from backend
+                              // Optimistically reserve total bid amount, then refresh from backend
+                              liveOrderProvider.reserveBidAmount(
+                                amount: totalBidAmount,
+                                authProvider: auth,
+                              );
                               _fetchBids(force: true);
                               liveOrderProvider
                                   .fetchWalletBalance(
@@ -2124,6 +2194,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 this.context,
                                 bid: placedBid,
                                 enteredAmount: parsedAmount,
+                                totalAmount: totalBidAmount,
                               );
                             } catch (e) {
                               setSheetState(() {
@@ -2168,8 +2239,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     BuildContext context, {
     required Bid bid,
     required double enteredAmount,
+    required double totalAmount,
   }) {
-    final reservedAmt = bid.reservedAmount ?? enteredAmount;
+    final reservedAmt =
+        (bid.reservedAmount != null && bid.reservedAmount! > 0)
+            ? bid.reservedAmount!
+            : totalAmount;
     final bidStatus = (bid.status ?? 'active').toUpperCase();
     final reservationStatus =
         (bid.reservationStatus ?? 'RESERVED').toUpperCase();
@@ -2201,7 +2276,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               style: TextStyle(fontSize: 13.5, height: 1.4),
             ),
             const SizedBox(height: 14),
-            _bidSummaryRow('Bid Amount', '৳${bid.amount.toStringAsFixed(2)}'),
+            _bidSummaryRow(
+              'Bid Amount',
+              '৳${bid.amount.toStringAsFixed(2)} / ${widget.product.unit}',
+            ),
+            _bidSummaryRow(
+              'Total Bid Amount',
+              '৳${totalAmount.toStringAsFixed(2)}',
+            ),
             _bidSummaryRow(
               'Reserved Amount',
               '৳${reservedAmt.toStringAsFixed(2)}',

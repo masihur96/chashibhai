@@ -296,6 +296,39 @@ class OrderProvider extends ChangeNotifier {
     );
   }
 
+  /// Optimistically reserves [amount] from available balance into reserved balance
+  /// when a bid is placed, before the authoritative backend refresh completes.
+  void reserveBidAmount({
+    required double amount,
+    AuthProvider? authProvider,
+  }) {
+    if (amount <= 0) return;
+    final currentAvailable =
+        _walletBalance?.availableBalance ?? authProvider?.walletBalance ?? 0.0;
+    final currentReserved = _walletBalance?.reservedBalance ?? 0.0;
+    final currentLocked = _walletBalance?.lockedBalance ?? 0.0;
+    final newAvailable =
+        (currentAvailable - amount).clamp(0.0, double.infinity);
+    final newReserved = currentReserved + amount;
+    _walletBalance = WalletBalance(
+      availableBalance: newAvailable,
+      reservedBalance: newReserved,
+      lockedBalance: currentLocked,
+      totalBalance: _walletBalance?.totalBalance ??
+          (newAvailable + newReserved + currentLocked),
+      pendingDeposits: _walletBalance?.pendingDeposits ?? 0.0,
+      pendingWithdrawals: _walletBalance?.pendingWithdrawals ?? 0.0,
+      totalDeposited: _walletBalance?.totalDeposited ?? 0.0,
+      totalWithdrawn: _walletBalance?.totalWithdrawn ?? 0.0,
+      withdrawableBalance: _walletBalance?.withdrawableBalance,
+      pendingEarnings: _walletBalance?.pendingEarnings,
+      status: _walletBalance?.status ?? 'active',
+      currency: _walletBalance?.currency ?? 'BDT',
+    );
+    authProvider?.updateWalletBalance(newAvailable);
+    notifyListeners();
+  }
+
   /// Fetches wallet balance via GET /api/v1/wallet/balance
   Future<WalletBalance?> fetchWalletBalance({
     String? token,
