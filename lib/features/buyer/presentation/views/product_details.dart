@@ -212,7 +212,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            // _buildSliverAppBar(context),
+
+          _buildSliverAppBar(context),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(20),
