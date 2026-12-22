@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
+import '../../../../services/notification_service.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../data/models/create_demand_request_model.dart';
 import '../../data/models/update_demand_request_model.dart';
@@ -256,6 +257,9 @@ class DemandProvider extends ChangeNotifier {
     required String productId,
     required double amount,
     double? reservedAmount,
+    String? farmerId,
+    String? productName,
+    String? buyerName,
     String? token,
   }) async {
     _isPlacingBid = true;
@@ -276,6 +280,31 @@ class DemandProvider extends ChangeNotifier {
       _myBids.insert(0, newBid);
       _isPlacingBid = false;
       notifyListeners();
+
+      if (farmerId != null && farmerId.isNotEmpty) {
+        final bidder = (buyerName != null && buyerName.trim().isNotEmpty)
+            ? buyerName.trim()
+            : 'A buyer';
+        final itemLabel =
+            (productName != null && productName.trim().isNotEmpty)
+                ? productName.trim()
+                : 'your auction';
+        NotificationService()
+            .sendPushNotification(
+              title: 'New Auction Bid 🔨',
+              body:
+                  '$bidder placed a bid of ৳${amount.toStringAsFixed(0)} on $itemLabel.',
+              userId: farmerId,
+              data: {
+                'type': 'bid',
+                'productId': productId,
+                'bidId': newBid.id,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return newBid;
     } catch (e) {
       _isPlacingBid = false;
@@ -423,6 +452,29 @@ class DemandProvider extends ChangeNotifier {
       _myOffers.insert(0, newOffer);
       _isSubmittingOffer = false;
       notifyListeners();
+
+      final targetDemand = _demandDetailsMap[demandId] ??
+          _demands.cast<DemandPost?>().firstWhere(
+                (d) => d?.id == demandId,
+                orElse: () => null,
+              );
+      if (targetDemand != null && targetDemand.buyerId.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'New Offer on Your Demand 📦',
+              body:
+                  'A farmer submitted an offer of ৳${offerPrice.toStringAsFixed(0)} for ${targetDemand.productName}.',
+              userId: targetDemand.buyerId,
+              data: {
+                'type': 'demand',
+                'demandId': demandId,
+                'offerId': newOffer.id,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return newOffer;
     } catch (e) {
       _isSubmittingOffer = false;
@@ -518,6 +570,31 @@ class DemandProvider extends ChangeNotifier {
         _demandDetailsMap[demandId] = _demandDetailsMap[demandId]!.copyWith(
           status: DemandStatus.fulfilled,
         );
+      }
+
+      final acceptedOffer = (_demandOffersMap[demandId] ?? const <DemandOffer>[])
+          .cast<DemandOffer?>()
+          .firstWhere((o) => o?.id == offerId, orElse: () => null);
+      final targetFarmerId =
+          acceptedOffer?.farmerId ?? result.order?['farmerId']?.toString();
+      final orderProductName =
+          result.order?['productName']?.toString() ?? 'the demand';
+      final orderId = result.order?['id']?.toString();
+      if (targetFarmerId != null && targetFarmerId.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'Demand Offer Accepted ✅',
+              body: 'Your offer for $orderProductName was accepted!',
+              userId: targetFarmerId,
+              data: {
+                'type': 'order',
+                'demandId': demandId,
+                'offerId': offerId,
+                if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
+              },
+              authToken: token,
+            )
+            .ignore();
       }
       final myDemIdx = _myDemands.indexWhere((d) => d.id == demandId);
       if (myDemIdx != -1) {

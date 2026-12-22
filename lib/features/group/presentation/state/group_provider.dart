@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/services/upload_service.dart';
+import '../../../../services/notification_service.dart';
 import '../../data/datasources/group_remote_data_source.dart';
 import '../../data/models/create_group_request_model.dart';
 import '../../data/models/update_group_request_model.dart';
@@ -269,6 +270,9 @@ class GroupProvider extends ChangeNotifier {
         } else {
           _groups.add(mg);
         }
+        NotificationService()
+            .subscribeToTopic(topic: 'group_${mg.id}', authToken: token)
+            .ignore();
       }
       return _myGroups;
     } catch (e) {
@@ -387,6 +391,10 @@ class GroupProvider extends ChangeNotifier {
         await fetchMyGroups(token: token ?? defaultGroupCurlToken);
       } catch (_) {}
 
+      NotificationService()
+          .subscribeToTopic(topic: 'group_$groupId', authToken: token)
+          .ignore();
+
       return updatedGroup;
     } catch (e) {
       _joinGroupError = e.toString().replaceFirst('Exception: ', '');
@@ -415,6 +423,10 @@ class GroupProvider extends ChangeNotifier {
       );
 
       _myGroups.removeWhere((g) => g.id == groupId);
+
+      NotificationService()
+          .unsubscribeFromTopic(topic: 'group_$groupId', authToken: token)
+          .ignore();
 
       // Refresh details to get latest membership status
       try {
@@ -515,6 +527,22 @@ class GroupProvider extends ChangeNotifier {
       try {
         await fetchGroupMessages(groupId, page: 1, limit: 50, token: token ?? defaultGroupCurlToken);
       } catch (_) {}
+
+      final senderLabel =
+          newMsg.senderName.isNotEmpty ? '${newMsg.senderName}: ' : '';
+      NotificationService()
+          .sendPushNotification(
+            title: 'New message in ${grp?.name ?? 'Buying Group'} 💬',
+            body: '$senderLabel$message',
+            topic: 'group_$groupId',
+            data: {
+              'type': 'group',
+              'groupId': groupId,
+              'messageId': newMsg.id,
+            },
+            authToken: token,
+          )
+          .ignore();
 
       return newMsg;
     } catch (e) {
@@ -656,6 +684,10 @@ class GroupProvider extends ChangeNotifier {
       if (success) {
         _groups.removeWhere((g) => g.id == groupId);
         _myGroups.removeWhere((g) => g.id == groupId);
+
+      NotificationService()
+          .unsubscribeFromTopic(topic: 'group_$groupId', authToken: token)
+          .ignore();
         if (_currentGroupDetails?.id == groupId) {
           _currentGroupDetails = null;
         }

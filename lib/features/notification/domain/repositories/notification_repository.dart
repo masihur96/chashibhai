@@ -26,4 +26,37 @@ abstract class NotificationRepository {
     required String notificationId,
     String? token,
   });
+
+  Future<bool> registerFcmToken({
+    required String fcmToken,
+    String? token,
+  });
+
+  Future<bool> subscribeToFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  });
+
+  Future<bool> unsubscribeFromFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  });
+
+  Future<bool> sendFcmNotification({
+    required String title,
+    required String body,
+    String? topic,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? userId,
+    String? imageUrl,
+    Map<String, dynamic>? data,
+    String? token,
+  });
 }

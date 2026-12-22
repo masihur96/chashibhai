@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
+import '../../../../services/notification_service.dart';
 import '../../data/models/create_negotiation_request_model.dart';
 import '../../data/repositories/buyer_repository_impl.dart';
 import '../../domain/repositories/buyer_repository.dart';
@@ -156,6 +157,8 @@ class NegotiationProvider extends ChangeNotifier {
   /// Creates a negotiation via POST /api/v1/negotiations
   Future<Negotiation> createNegotiation({
     required CreateNegotiationRequestModel request,
+    String? productName,
+    String? buyerName,
     String? token,
   }) async {
     _isActionSubmitting = true;
@@ -171,6 +174,35 @@ class NegotiationProvider extends ChangeNotifier {
       _selectedNegotiation = created;
       _isActionSubmitting = false;
       notifyListeners();
+
+      final targetFarmerId = created.farmerId.isNotEmpty
+          ? created.farmerId
+          : (request.farmerId ?? '');
+      if (targetFarmerId.isNotEmpty) {
+        final sender = (buyerName != null && buyerName.trim().isNotEmpty)
+            ? buyerName.trim()
+            : 'A buyer';
+        final itemLabel = (productName != null && productName.trim().isNotEmpty)
+            ? productName.trim()
+            : (created.productName?.isNotEmpty == true
+                ? created.productName!
+                : 'your product');
+        NotificationService()
+            .sendPushNotification(
+              title: 'New Price Negotiation 🤝',
+              body:
+                  '$sender offered ৳${request.amount.toStringAsFixed(0)} for $itemLabel.',
+              userId: targetFarmerId,
+              data: {
+                'type': 'negotiation',
+                'negotiationId': created.id,
+                'productId': request.productId,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return created;
     } catch (e) {
       _isActionSubmitting = false;
@@ -214,6 +246,7 @@ class NegotiationProvider extends ChangeNotifier {
     required double amount,
     double? quantity,
     String? note,
+    String? recipientUserId,
     String? token,
   }) async {
     _isActionSubmitting = true;
@@ -244,6 +277,27 @@ class NegotiationProvider extends ChangeNotifier {
       _upsertNegotiation(merged);
       _isActionSubmitting = false;
       notifyListeners();
+
+      final targetUserId = (recipientUserId != null && recipientUserId.isNotEmpty)
+          ? recipientUserId
+          : (merged.farmerId.isNotEmpty ? merged.farmerId : merged.buyerId);
+      if (targetUserId.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'New Counter Offer 💬',
+              body:
+                  'A new offer of ৳${amount.toStringAsFixed(0)} was submitted on ${merged.productName ?? 'negotiation'}.',
+              userId: targetUserId,
+              data: {
+                'type': 'negotiation',
+                'negotiationId': merged.id,
+                'productId': merged.productId,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return merged;
     } catch (e) {
       _isActionSubmitting = false;
@@ -256,6 +310,7 @@ class NegotiationProvider extends ChangeNotifier {
   /// Accepts a negotiation via PATCH /api/v1/negotiations/{id}/accept
   Future<Negotiation> acceptNegotiationDeal({
     required String negotiationId,
+    String? recipientUserId,
     String? token,
   }) async {
     _isActionSubmitting = true;
@@ -277,6 +332,27 @@ class NegotiationProvider extends ChangeNotifier {
       _upsertNegotiation(merged);
       _isActionSubmitting = false;
       notifyListeners();
+
+      final targetUserId = (recipientUserId != null && recipientUserId.isNotEmpty)
+          ? recipientUserId
+          : (merged.buyerId.isNotEmpty ? merged.buyerId : merged.farmerId);
+      if (targetUserId.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'Negotiation Accepted ✅',
+              body:
+                  'Your negotiation for ${merged.productName ?? 'the product'} was accepted!',
+              userId: targetUserId,
+              data: {
+                'type': 'negotiation',
+                'negotiationId': merged.id,
+                'productId': merged.productId,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return merged;
     } catch (e) {
       _isActionSubmitting = false;
@@ -289,6 +365,7 @@ class NegotiationProvider extends ChangeNotifier {
   /// Rejects a negotiation via PATCH /api/v1/negotiations/{id}/reject
   Future<Negotiation> rejectNegotiationDeal({
     required String negotiationId,
+    String? recipientUserId,
     String? token,
   }) async {
     _isActionSubmitting = true;
@@ -310,6 +387,27 @@ class NegotiationProvider extends ChangeNotifier {
       _upsertNegotiation(merged);
       _isActionSubmitting = false;
       notifyListeners();
+
+      final targetUserId = (recipientUserId != null && recipientUserId.isNotEmpty)
+          ? recipientUserId
+          : (merged.buyerId.isNotEmpty ? merged.buyerId : merged.farmerId);
+      if (targetUserId.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'Negotiation Declined',
+              body:
+                  'The negotiation for ${merged.productName ?? 'the product'} was declined.',
+              userId: targetUserId,
+              data: {
+                'type': 'negotiation',
+                'negotiationId': merged.id,
+                'productId': merged.productId,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return merged;
     } catch (e) {
       _isActionSubmitting = false;

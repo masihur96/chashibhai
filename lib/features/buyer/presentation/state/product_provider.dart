@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
+import '../../../../services/notification_service.dart';
 import '../../../../core/services/upload_service.dart';
 import '../../../farmer/data/models/create_product_request_model.dart';
 import '../../../farmer/data/models/update_product_request_model.dart';
@@ -235,6 +236,36 @@ class ProductProvider extends ChangeNotifier {
       addProduct(createdProduct);
       _isLoading = false;
       notifyListeners();
+
+      final isAuction = createdProduct.tradeType == TradeType.auction;
+      final district = createdProduct.farmerDistrict?.trim().isNotEmpty == true
+          ? createdProduct.farmerDistrict!
+          : 'your area';
+      final bannerUrl = createdProduct.imageUrl.isNotEmpty
+          ? createdProduct.imageUrl
+          : (createdProduct.imageUrls.isNotEmpty
+              ? createdProduct.imageUrls.first
+              : null);
+      NotificationService()
+          .sendPushNotification(
+            title: isAuction
+                ? 'New Auction Live 🌾'
+                : 'Fresh Harvest Available 🌾',
+            body: isAuction
+                ? '${createdProduct.productName} (${createdProduct.quantity.toStringAsFixed(0)} ${createdProduct.unit}) auction is now live in $district.'
+                : 'New ${createdProduct.productName} batch is now live in $district.',
+            topic: NotificationService.marketAlertsTopic,
+            imageUrl: bannerUrl,
+            data: {
+              'type': isAuction ? 'auction' : 'product',
+              'productId': createdProduct.id,
+              'tradeType': createdProduct.tradeType.name,
+              'farmerId': createdProduct.farmerId,
+            },
+            authToken: token,
+          )
+          .ignore();
+
       return createdProduct;
     } catch (e) {
       _isLoading = false;

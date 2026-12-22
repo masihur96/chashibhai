@@ -88,6 +88,10 @@ class ApiPath {
   static String markNotificationRead(String id) => '$baseUrl/notifications/$id/read';
   static String get markAllNotificationsRead => '$baseUrl/notifications/read-all';
   static String deleteNotification(String id) => '$baseUrl/notifications/$id';
+  static String get registerFcmToken => '$baseUrl/notifications/fcm/token';
+  static String get subscribeFcmTopic => '$baseUrl/notifications/fcm/topics/subscribe';
+  static String get unsubscribeFcmTopic => '$baseUrl/notifications/fcm/topics/unsubscribe';
+  static String get sendFcmNotification => '$baseUrl/notifications/fcm/send';
 
   // Reviews
   static String get reviews => '$baseUrl/reviews';

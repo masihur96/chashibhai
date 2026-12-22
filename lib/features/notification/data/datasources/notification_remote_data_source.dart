@@ -33,6 +33,39 @@ abstract class NotificationRemoteDataSource {
     required String notificationId,
     String? token,
   });
+
+  Future<bool> registerFcmToken({
+    required String fcmToken,
+    String? token,
+  });
+
+  Future<bool> subscribeToFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  });
+
+  Future<bool> unsubscribeFromFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  });
+
+  Future<bool> sendFcmNotification({
+    required String title,
+    required String body,
+    String? topic,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? userId,
+    String? imageUrl,
+    Map<String, dynamic>? data,
+    String? token,
+  });
 }
 
 class NotificationRemoteDataSourceImpl implements NotificationRemoteDataSource {
@@ -478,6 +511,186 @@ class NotificationRemoteDataSourceImpl implements NotificationRemoteDataSource {
       if (stopwatch.isRunning) stopwatch.stop();
       return false;
     }
+  }
+
+  /// Shared POST JSON helper with bearer auth, 401 refresh retry, and logging.
+  Future<bool> _postFcmJson({
+    required String url,
+    required Map<String, dynamic> body,
+    String? token,
+  }) async {
+    final uri = Uri.parse(url);
+    final stopwatch = Stopwatch()..start();
+    final encodedBody = jsonEncode(body);
+
+    String resolvedToken = await _resolveToken(token);
+    final headers = {
+      'accept': 'application/json',
+      'content-type': 'application/json',
+      'Authorization': 'Bearer $resolvedToken',
+    };
+
+    ApiLogger.logRequest(
+      method: 'POST',
+      uri: uri,
+      headers: headers,
+      body: body,
+    );
+
+    try {
+      Future<HttpClientResponse> sendRequest(Map<String, String> reqHeaders) async {
+        final req = await _client.postUrl(uri);
+        reqHeaders.forEach((key, value) => req.headers.set(key, value));
+        req.add(utf8.encode(encodedBody));
+        return req.close();
+      }
+
+      var httpResponse = await sendRequest(headers);
+      stopwatch.stop();
+
+      var responseBody = await httpResponse.transform(utf8.decoder).join();
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 401) {
+        final newToken = await _attemptRefreshToken();
+        if (newToken != null && newToken.isNotEmpty) {
+          resolvedToken = newToken;
+          headers['Authorization'] = 'Bearer $resolvedToken';
+          stopwatch.reset();
+          stopwatch.start();
+          httpResponse = await sendRequest(headers);
+          stopwatch.stop();
+          responseBody = await httpResponse.transform(utf8.decoder).join();
+          try {
+            decodedJson = jsonDecode(responseBody);
+          } catch (_) {
+            decodedJson = null;
+          }
+        }
+      }
+
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        ApiLogger.logResponse(
+          method: 'POST',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+        return true;
+      }
+
+      final errorMsg = decodedJson is Map && decodedJson['error'] != null
+          ? decodedJson['error'].toString()
+          : decodedJson is Map && decodedJson['message'] != null
+              ? decodedJson['message'].toString()
+              : 'FCM request failed (Status: ${httpResponse.statusCode})';
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        statusCode: httpResponse.statusCode,
+        duration: stopwatch.elapsed,
+        error: errorMsg,
+        body: responseBody,
+      );
+      return false;
+    } catch (e) {
+      if (stopwatch.isRunning) stopwatch.stop();
+      ApiLogger.logError(
+        method: 'POST',
+        uri: uri,
+        error: e.toString(),
+      );
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> registerFcmToken({
+    required String fcmToken,
+    String? token,
+  }) {
+    return _postFcmJson(
+      url: ApiPath.registerFcmToken,
+      body: {'token': fcmToken},
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> subscribeToFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  }) {
+    final payload = <String, dynamic>{
+      if (topic != null && topic.isNotEmpty) 'topic': topic,
+      if (userId != null && userId.isNotEmpty) 'userId': userId,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'token': fcmToken,
+      if (fcmTokens != null && fcmTokens.isNotEmpty) 'tokens': fcmTokens,
+    };
+    return _postFcmJson(
+      url: ApiPath.subscribeFcmTopic,
+      body: payload,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> unsubscribeFromFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  }) {
+    final payload = <String, dynamic>{
+      if (topic != null && topic.isNotEmpty) 'topic': topic,
+      if (userId != null && userId.isNotEmpty) 'userId': userId,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'token': fcmToken,
+      if (fcmTokens != null && fcmTokens.isNotEmpty) 'tokens': fcmTokens,
+    };
+    return _postFcmJson(
+      url: ApiPath.unsubscribeFcmTopic,
+      body: payload,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> sendFcmNotification({
+    required String title,
+    required String body,
+    String? topic,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? userId,
+    String? imageUrl,
+    Map<String, dynamic>? data,
+    String? token,
+  }) {
+    final payload = <String, dynamic>{
+      'title': title,
+      'body': body,
+      if (topic != null && topic.isNotEmpty) 'topic': topic,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'token': fcmToken,
+      if (fcmTokens != null && fcmTokens.isNotEmpty) 'tokens': fcmTokens,
+      if (userId != null && userId.isNotEmpty) 'userId': userId,
+      if (imageUrl != null && imageUrl.isNotEmpty) 'imageUrl': imageUrl,
+      if (data != null && data.isNotEmpty) 'data': data,
+    };
+    return _postFcmJson(
+      url: ApiPath.sendFcmNotification,
+      body: payload,
+      token: token,
+    );
   }
 
   List<AppNotification> _parseNotificationsList(dynamic decodedJson) {

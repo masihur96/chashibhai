@@ -9,6 +9,10 @@ import '../../domain/usecases/get_notifications_unread_count_usecase.dart';
 import '../../domain/usecases/get_notifications_usecase.dart';
 import '../../domain/usecases/mark_all_notifications_as_read_usecase.dart';
 import '../../domain/usecases/mark_notification_as_read_usecase.dart';
+import '../../domain/usecases/register_fcm_token_usecase.dart';
+import '../../domain/usecases/send_fcm_notification_usecase.dart';
+import '../../domain/usecases/subscribe_fcm_topic_usecase.dart';
+import '../../domain/usecases/unsubscribe_fcm_topic_usecase.dart';
 
 class NotificationProvider extends ChangeNotifier {
   final NotificationRepository _repository;
@@ -17,6 +21,10 @@ class NotificationProvider extends ChangeNotifier {
   final MarkNotificationAsReadUseCase _markNotificationAsReadUseCase;
   final MarkAllNotificationsAsReadUseCase _markAllNotificationsAsReadUseCase;
   final DeleteNotificationUseCase _deleteNotificationUseCase;
+  final RegisterFcmTokenUseCase _registerFcmTokenUseCase;
+  final SubscribeFcmTopicUseCase _subscribeFcmTopicUseCase;
+  final UnsubscribeFcmTopicUseCase _unsubscribeFcmTopicUseCase;
+  final SendFcmNotificationUseCase _sendFcmNotificationUseCase;
 
   /// Default cURL bearer token for notifications
   static const String defaultNotificationToken =
@@ -45,6 +53,10 @@ class NotificationProvider extends ChangeNotifier {
     MarkNotificationAsReadUseCase? markNotificationAsReadUseCase,
     MarkAllNotificationsAsReadUseCase? markAllNotificationsAsReadUseCase,
     DeleteNotificationUseCase? deleteNotificationUseCase,
+    RegisterFcmTokenUseCase? registerFcmTokenUseCase,
+    SubscribeFcmTopicUseCase? subscribeFcmTopicUseCase,
+    UnsubscribeFcmTopicUseCase? unsubscribeFcmTopicUseCase,
+    SendFcmNotificationUseCase? sendFcmNotificationUseCase,
   })  : _repository = repository ?? NotificationRepositoryImpl(),
         _getNotificationsUseCase = getNotificationsUseCase ??
             GetNotificationsUseCase(repository ?? NotificationRepositoryImpl()),
@@ -55,7 +67,15 @@ class NotificationProvider extends ChangeNotifier {
         _markAllNotificationsAsReadUseCase = markAllNotificationsAsReadUseCase ??
             MarkAllNotificationsAsReadUseCase(repository ?? NotificationRepositoryImpl()),
         _deleteNotificationUseCase = deleteNotificationUseCase ??
-            DeleteNotificationUseCase(repository ?? NotificationRepositoryImpl());
+            DeleteNotificationUseCase(repository ?? NotificationRepositoryImpl()),
+        _registerFcmTokenUseCase = registerFcmTokenUseCase ??
+            RegisterFcmTokenUseCase(repository ?? NotificationRepositoryImpl()),
+        _subscribeFcmTopicUseCase = subscribeFcmTopicUseCase ??
+            SubscribeFcmTopicUseCase(repository ?? NotificationRepositoryImpl()),
+        _unsubscribeFcmTopicUseCase = unsubscribeFcmTopicUseCase ??
+            UnsubscribeFcmTopicUseCase(repository ?? NotificationRepositoryImpl()),
+        _sendFcmNotificationUseCase = sendFcmNotificationUseCase ??
+            SendFcmNotificationUseCase(repository ?? NotificationRepositoryImpl());
 
   // Getters
   NotificationRepository get repository => _repository;
@@ -262,6 +282,96 @@ class NotificationProvider extends ChangeNotifier {
     } finally {
       _isDeleting = false;
       notifyListeners();
+    }
+  }
+
+  /// Registers or updates the authenticated user's FCM device token
+  /// via POST /api/v1/notifications/fcm/token.
+  Future<bool> registerFcmToken(String fcmToken, {String? authToken}) async {
+    try {
+      return await _registerFcmTokenUseCase(
+        fcmToken: fcmToken,
+        token: authToken,
+      );
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] registerFcmToken error: $e');
+      return false;
+    }
+  }
+
+  /// Subscribes device token(s) to a Firebase topic (defaults to userId)
+  /// via POST /api/v1/notifications/fcm/topics/subscribe.
+  Future<bool> subscribeToTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? authToken,
+  }) async {
+    try {
+      return await _subscribeFcmTopicUseCase(
+        topic: topic,
+        userId: userId,
+        fcmToken: fcmToken,
+        fcmTokens: fcmTokens,
+        token: authToken,
+      );
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] subscribeToTopic error: $e');
+      return false;
+    }
+  }
+
+  /// Unsubscribes device token(s) from a Firebase topic (defaults to userId)
+  /// via POST /api/v1/notifications/fcm/topics/unsubscribe.
+  Future<bool> unsubscribeFromTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? authToken,
+  }) async {
+    try {
+      return await _unsubscribeFcmTopicUseCase(
+        topic: topic,
+        userId: userId,
+        fcmToken: fcmToken,
+        fcmTokens: fcmTokens,
+        token: authToken,
+      );
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] unsubscribeFromTopic error: $e');
+      return false;
+    }
+  }
+
+  /// Sends a Firebase push notification via POST /api/v1/notifications/fcm/send.
+  Future<bool> sendPushNotification({
+    required String title,
+    required String body,
+    String? topic,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? userId,
+    String? imageUrl,
+    Map<String, dynamic>? data,
+    String? authToken,
+  }) async {
+    try {
+      return await _sendFcmNotificationUseCase(
+        title: title,
+        body: body,
+        topic: topic,
+        fcmToken: fcmToken,
+        fcmTokens: fcmTokens,
+        userId: userId,
+        imageUrl: imageUrl,
+        data: data,
+        token: authToken,
+      );
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] sendPushNotification error: $e');
+      return false;
     }
   }
 }

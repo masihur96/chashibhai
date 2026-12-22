@@ -60,4 +60,74 @@ class NotificationRepositoryImpl implements NotificationRepository {
       token: token,
     );
   }
+
+  @override
+  Future<bool> registerFcmToken({
+    required String fcmToken,
+    String? token,
+  }) {
+    return _remoteDataSource.registerFcmToken(
+      fcmToken: fcmToken,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> subscribeToFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  }) {
+    return _remoteDataSource.subscribeToFcmTopic(
+      topic: topic,
+      userId: userId,
+      fcmToken: fcmToken,
+      fcmTokens: fcmTokens,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> unsubscribeFromFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  }) {
+    return _remoteDataSource.unsubscribeFromFcmTopic(
+      topic: topic,
+      userId: userId,
+      fcmToken: fcmToken,
+      fcmTokens: fcmTokens,
+      token: token,
+    );
+  }
+
+  @override
+  Future<bool> sendFcmNotification({
+    required String title,
+    required String body,
+    String? topic,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? userId,
+    String? imageUrl,
+    Map<String, dynamic>? data,
+    String? token,
+  }) {
+    return _remoteDataSource.sendFcmNotification(
+      title: title,
+      body: body,
+      topic: topic,
+      fcmToken: fcmToken,
+      fcmTokens: fcmTokens,
+      userId: userId,
+      imageUrl: imageUrl,
+      data: data,
+      token: token,
+    );
+  }
 }

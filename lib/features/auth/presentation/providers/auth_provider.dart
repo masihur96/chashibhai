@@ -4,6 +4,7 @@ import 'package:local_auth/local_auth.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/token_refresh_service.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../../../../services/notification_service.dart';
 import '../../data/datasources/auth_remote_data_source.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/auth_flow_result.dart';
@@ -243,6 +244,12 @@ class AuthProvider extends ChangeNotifier {
       }
       debugPrint('👤 [AUTH] Authenticated User: ${_currentUser?.name} | Role: ${_currentUser?.role.name.toUpperCase()}');
       notifyListeners();
+      NotificationService()
+          .syncFcmWithBackend(
+            userId: _currentUser?.id,
+            authToken: accessToken,
+          )
+          .ignore();
       return meUser;
     } on TokenExpiredException catch (_) {
       debugPrint(
@@ -475,6 +482,14 @@ class AuthProvider extends ChangeNotifier {
   /// cleans Hive data, clears in-memory state and notifies listeners.
   Future<void> logout() async {
     final tokenToInvalidate = _token ?? await _storageService.getAccessToken();
+    final userIdToUnsubscribe = _currentUser?.id;
+
+    if (userIdToUnsubscribe != null && userIdToUnsubscribe.isNotEmpty) {
+      await NotificationService().clearFcmOnLogout(
+        userId: userIdToUnsubscribe,
+        authToken: tokenToInvalidate,
+      );
+    }
 
     if (tokenToInvalidate != null && tokenToInvalidate.isNotEmpty) {
       try {

@@ -25,6 +25,10 @@ class MockNotificationRepository implements NotificationRepository {
   String? lastMarkedReadId;
   String? lastDeletedId;
   bool didMarkAllRead = false;
+  String? lastRegisteredFcmToken;
+  String? lastSubscribedTopic;
+  String? lastUnsubscribedTopic;
+  Map<String, dynamic>? lastSentPushPayload;
 
   @override
   Future<List<AppNotification>> getNotifications({
@@ -84,6 +88,61 @@ class MockNotificationRepository implements NotificationRepository {
   }) async {
     lastDeletedId = notificationId;
     notifications.removeWhere((n) => n.id == notificationId);
+    return true;
+  }
+
+  @override
+  Future<bool> registerFcmToken({
+    required String fcmToken,
+    String? token,
+  }) async {
+    lastRegisteredFcmToken = fcmToken;
+    return true;
+  }
+
+  @override
+  Future<bool> subscribeToFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  }) async {
+    lastSubscribedTopic = topic ?? userId;
+    return true;
+  }
+
+  @override
+  Future<bool> unsubscribeFromFcmTopic({
+    String? topic,
+    String? userId,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? token,
+  }) async {
+    lastUnsubscribedTopic = topic ?? userId;
+    return true;
+  }
+
+  @override
+  Future<bool> sendFcmNotification({
+    required String title,
+    required String body,
+    String? topic,
+    String? fcmToken,
+    List<String>? fcmTokens,
+    String? userId,
+    String? imageUrl,
+    Map<String, dynamic>? data,
+    String? token,
+  }) async {
+    lastSentPushPayload = {
+      'title': title,
+      'body': body,
+      'topic': topic,
+      'userId': userId,
+      'data': data,
+    };
     return true;
   }
 }
@@ -398,6 +457,40 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(mockRepo.lastMarkedReadId, '45e84ab2-b509-4290-a317-1c17cc229db7');
+    });
+
+    test('FCM token registration, topic subscribe/unsubscribe, and push send work via NotificationProvider', () async {
+      final repo = MockNotificationRepository();
+      final fcmProvider = NotificationProvider(repository: repo);
+
+      final regOk = await fcmProvider.registerFcmToken('dK9xYz-test-token');
+      expect(regOk, isTrue);
+      expect(repo.lastRegisteredFcmToken, 'dK9xYz-test-token');
+
+      final subOk = await fcmProvider.subscribeToTopic(
+        topic: 'market-alerts',
+        userId: 'user-123',
+        fcmToken: 'dK9xYz-test-token',
+      );
+      expect(subOk, isTrue);
+      expect(repo.lastSubscribedTopic, 'market-alerts');
+
+      final unsubOk = await fcmProvider.unsubscribeFromTopic(
+        topic: 'user-123',
+        userId: 'user-123',
+      );
+      expect(unsubOk, isTrue);
+      expect(repo.lastUnsubscribedTopic, 'user-123');
+
+      final sendOk = await fcmProvider.sendPushNotification(
+        title: 'New Auction Live 🌾',
+        body: 'Boro Rice auction is now live.',
+        topic: 'market-alerts',
+        data: {'type': 'auction', 'productId': 'prod-123'},
+      );
+      expect(sendOk, isTrue);
+      expect(repo.lastSentPushPayload?['title'], 'New Auction Live 🌾');
+      expect(repo.lastSentPushPayload?['topic'], 'market-alerts');
     });
   });
 }

@@ -2972,6 +2972,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                                 productId: widget.product.id,
                                 amount: parsedAmount,
                                 reservedAmount: totalReservedAmount,
+                                farmerId: widget.product.farmerId,
+                                productName: widget.product.productName,
+                                buyerName: auth.currentUser?.name,
                                 token: reqToken,
                               );
 
@@ -3184,6 +3187,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
 
         final created = await negotiationProvider.createNegotiation(
           request: request,
+          productName: product.productName,
+          buyerName: authProvider.currentUser?.name,
           token: token,
         );
 

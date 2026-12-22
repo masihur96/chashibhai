@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
+import '../../../../services/notification_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../data/models/deposit_request_model.dart';
 import '../../data/models/withdraw_request_model.dart';
@@ -245,13 +246,28 @@ class OrderProvider extends ChangeNotifier {
     required String orderId,
     String? token,
   }) async {
-    return await _performOrderAction(
+    final updated = await _performOrderAction(
       orderId: orderId,
       action: () => _walletRepository.placeOrder(
         orderId: orderId,
         token: token,
       ),
     );
+    if (updated.farmerId.isNotEmpty) {
+      final itemLabel = updated.product?.productName ?? 'your product';
+      final amountValue = updated.totalAmount ?? updated.finalPrice;
+      NotificationService()
+          .sendPushNotification(
+            title: 'New Order Placed 🛒',
+            body:
+                'Order for $itemLabel (৳${amountValue.toStringAsFixed(0)}) has been placed.',
+            userId: updated.farmerId,
+            data: {'type': 'order', 'orderId': updated.id},
+            authToken: token,
+          )
+          .ignore();
+    }
+    return updated;
   }
 
   /// Marks an order as dispatched via PATCH /api/v1/orders/{id}/dispatch
@@ -259,13 +275,26 @@ class OrderProvider extends ChangeNotifier {
     required String orderId,
     String? token,
   }) async {
-    return await _performOrderAction(
+    final updated = await _performOrderAction(
       orderId: orderId,
       action: () => _walletRepository.dispatchOrder(
         orderId: orderId,
         token: token,
       ),
     );
+    if (updated.buyerId.isNotEmpty) {
+      final itemLabel = updated.product?.productName ?? 'your order';
+      NotificationService()
+          .sendPushNotification(
+            title: 'Order Dispatched 🚚',
+            body: 'Your order for $itemLabel is on the way!',
+            userId: updated.buyerId,
+            data: {'type': 'order', 'orderId': updated.id},
+            authToken: token,
+          )
+          .ignore();
+    }
+    return updated;
   }
 
   /// Marks an order as delivered via PATCH /api/v1/orders/{id}/deliver
@@ -273,13 +302,26 @@ class OrderProvider extends ChangeNotifier {
     required String orderId,
     String? token,
   }) async {
-    return await _performOrderAction(
+    final updated = await _performOrderAction(
       orderId: orderId,
       action: () => _walletRepository.deliverOrder(
         orderId: orderId,
         token: token,
       ),
     );
+    if (updated.farmerId.isNotEmpty) {
+      final itemLabel = updated.product?.productName ?? 'the order';
+      NotificationService()
+          .sendPushNotification(
+            title: 'Order Delivered ✅',
+            body: 'Order for $itemLabel has been delivered.',
+            userId: updated.farmerId,
+            data: {'type': 'order', 'orderId': updated.id},
+            authToken: token,
+          )
+          .ignore();
+    }
+    return updated;
   }
 
   /// Cancels an order via PATCH /api/v1/orders/{id}/cancel
@@ -287,13 +329,26 @@ class OrderProvider extends ChangeNotifier {
     required String orderId,
     String? token,
   }) async {
-    return await _performOrderAction(
+    final updated = await _performOrderAction(
       orderId: orderId,
       action: () => _walletRepository.cancelOrder(
         orderId: orderId,
         token: token,
       ),
     );
+    if (updated.farmerId.isNotEmpty) {
+      final itemLabel = updated.product?.productName ?? 'the order';
+      NotificationService()
+          .sendPushNotification(
+            title: 'Order Cancelled ❌',
+            body: 'Order for $itemLabel was cancelled.',
+            userId: updated.farmerId,
+            data: {'type': 'order', 'orderId': updated.id},
+            authToken: token,
+          )
+          .ignore();
+    }
+    return updated;
   }
 
   /// Optimistically reserves [amount] from available balance into reserved balance
