@@ -1830,10 +1830,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               liveAuthProvider.walletBalance;
           final bidQuantity =
               widget.product.quantity > 0 ? widget.product.quantity : 1.0;
+          const platformChargeRate = 0.01;
           final parsedPreview = double.tryParse(controller.text.trim()) ?? 0.0;
           final totalBidPreview = parsedPreview * bidQuantity;
+          final platformChargePreview = totalBidPreview * platformChargeRate;
+          final totalReservedPreview =
+              totalBidPreview + platformChargePreview;
           final isInsufficient =
-              totalBidPreview > 0 && availableBalance < totalBidPreview;
+              totalReservedPreview > 0 &&
+              availableBalance < totalReservedPreview;
 
           return Padding(
             padding: EdgeInsets.only(
@@ -1920,7 +1925,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               this.context,
                               MaterialPageRoute(
                                 builder: (_) => WalletScreen(
-                                  requiredAmount: totalBidPreview,
+                                  requiredAmount: totalReservedPreview,
                                 ),
                               ),
                             );
@@ -1970,7 +1975,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 if (isInsufficient) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Insufficient available wallet balance for total bid amount (৳${totalBidPreview.toStringAsFixed(2)}). Please add funds first.',
+                    'Insufficient available wallet balance for total reserved amount (৳${totalReservedPreview.toStringAsFixed(2)}). Please add funds first.',
                     style: TextStyle(
                       color: Colors.orange.shade900,
                       fontSize: 12,
@@ -2053,45 +2058,79 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           : Colors.green.shade200,
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Total Bid Amount (Reserved on Bid)',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isInsufficient
-                                    ? Colors.orange.shade900
-                                    : Colors.green.shade900,
-                              ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Bid Total (${_formatQuantity(bidQuantity)} ${widget.product.unit} × ৳${parsedPreview.toStringAsFixed(2)})',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_formatQuantity(bidQuantity)} ${widget.product.unit} × ৳${parsedPreview.toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
+                          ),
+                          Text(
+                            '৳${totalBidPreview.toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '৳${totalBidPreview.toStringAsFixed(2)}',
-                        style: GoogleFonts.outfit(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: isInsufficient
-                              ? Colors.orange.shade900
-                              : const Color(0xFF2E7D32),
-                        ),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Platform Charge (1%)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            '৳${platformChargePreview.toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Total Reserved Amount',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isInsufficient
+                                  ? Colors.orange.shade900
+                                  : Colors.green.shade900,
+                            ),
+                          ),
+                          Text(
+                            '৳${totalReservedPreview.toStringAsFixed(2)}',
+                            style: GoogleFonts.outfit(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: isInsufficient
+                                  ? Colors.orange.shade900
+                                  : const Color(0xFF2E7D32),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -2115,10 +2154,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               return;
                             }
                             final totalBidAmount = parsedAmount * bidQuantity;
-                            if (availableBalance < totalBidAmount) {
+                            final platformCharge =
+                                totalBidAmount * platformChargeRate;
+                            final totalReservedAmount =
+                                totalBidAmount + platformCharge;
+                            if (availableBalance < totalReservedAmount) {
                               setSheetState(
                                 () => localError =
-                                    'Insufficient wallet balance. Required: ৳${totalBidAmount.toStringAsFixed(2)}, Available: ৳${availableBalance.toStringAsFixed(2)}.',
+                                    'Insufficient wallet balance. Required: ৳${totalReservedAmount.toStringAsFixed(2)}, Available: ৳${availableBalance.toStringAsFixed(2)}.',
                               );
                               return;
                             }
@@ -2136,7 +2179,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   ),
                                 ),
                                 content: Text(
-                                  'Confirm placing a bid of ৳${parsedAmount.toStringAsFixed(2)} / ${widget.product.unit} (${_formatQuantity(bidQuantity)} ${widget.product.unit})?\n\nTotal amount of ৳${totalBidAmount.toStringAsFixed(2)} will be reserved from your wallet.',
+                                  'Confirm placing a bid of ৳${parsedAmount.toStringAsFixed(2)} / ${widget.product.unit} (${_formatQuantity(bidQuantity)} ${widget.product.unit})?\n\n'
+                                  'Bid Total: ৳${totalBidAmount.toStringAsFixed(2)}\n'
+                                  'Platform Charge (1%): ৳${platformCharge.toStringAsFixed(2)}\n'
+                                  'Total Reserved: ৳${totalReservedAmount.toStringAsFixed(2)} will be reserved from your wallet.',
                                 ),
                                 actions: [
                                   TextButton(
@@ -2171,12 +2217,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               final placedBid = await demandProvider.placeBid(
                                 productId: widget.product.id,
                                 amount: parsedAmount,
+                                reservedAmount: totalReservedAmount,
                                 token: reqToken,
                               );
 
-                              // Optimistically reserve total bid amount, then refresh from backend
+                              // Optimistically reserve total bid amount + 1% platform charge, then refresh from backend
                               liveOrderProvider.reserveBidAmount(
-                                amount: totalBidAmount,
+                                amount: totalReservedAmount,
                                 authProvider: auth,
                               );
                               _fetchBids(force: true);
@@ -2195,6 +2242,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 bid: placedBid,
                                 enteredAmount: parsedAmount,
                                 totalAmount: totalBidAmount,
+                                platformCharge: platformCharge,
+                                totalReservedAmount: totalReservedAmount,
                               );
                             } catch (e) {
                               setSheetState(() {
@@ -2240,11 +2289,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     required Bid bid,
     required double enteredAmount,
     required double totalAmount,
+    required double platformCharge,
+    required double totalReservedAmount,
   }) {
     final reservedAmt =
-        (bid.reservedAmount != null && bid.reservedAmount! > 0)
-            ? bid.reservedAmount!
-            : totalAmount;
+        (bid.reservedAmount != null &&
+            bid.reservedAmount! >= totalReservedAmount)
+        ? bid.reservedAmount!
+        : totalReservedAmount;
     final bidStatus = (bid.status ?? 'active').toUpperCase();
     final reservationStatus =
         (bid.reservationStatus ?? 'RESERVED').toUpperCase();
@@ -2283,6 +2335,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             _bidSummaryRow(
               'Total Bid Amount',
               '৳${totalAmount.toStringAsFixed(2)}',
+            ),
+            _bidSummaryRow(
+              'Platform Charge (1%)',
+              '৳${platformCharge.toStringAsFixed(2)}',
             ),
             _bidSummaryRow(
               'Reserved Amount',

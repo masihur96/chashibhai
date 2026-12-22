@@ -255,6 +255,7 @@ class DemandProvider extends ChangeNotifier {
   Future<Bid> placeBid({
     required String productId,
     required double amount,
+    double? reservedAmount,
     String? token,
   }) async {
     _isPlacingBid = true;
@@ -266,6 +267,7 @@ class DemandProvider extends ChangeNotifier {
         request: CreateBidRequestModel(
           productId: productId,
           amount: amount,
+          reservedAmount: reservedAmount,
         ),
         token: token,
       );
