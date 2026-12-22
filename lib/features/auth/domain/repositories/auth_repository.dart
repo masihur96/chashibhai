@@ -3,6 +3,7 @@ import '../entities/auth_flow_result.dart';
 import '../entities/user_entity.dart';
 
 abstract class AuthRepository {
+  Future<bool> checkPhoneRegistered(String phone);
   Future<AuthFlowResult> loginOrRegister({
     required String phone,
     required String password,

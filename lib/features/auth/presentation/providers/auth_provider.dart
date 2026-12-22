@@ -8,6 +8,7 @@ import '../../data/datasources/auth_remote_data_source.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/auth_flow_result.dart';
 import '../../domain/entities/user_entity.dart';
+import '../../domain/repositories/auth_repository.dart';
 import '../../domain/usecases/get_me_usecase.dart';
 import '../../domain/usecases/login_or_register_usecase.dart';
 import '../../domain/usecases/login_usecase.dart';
@@ -38,8 +39,11 @@ class AuthProvider extends ChangeNotifier {
   final LogoutUseCase _logoutUseCase;
   final UpdateProfileUseCase _updateProfileUseCase;
 
+  final AuthRepository? _authRepository;
+
   AuthProvider({
     StorageService? storageService,
+    AuthRepository? authRepository,
     LoginOrRegisterUseCase? loginOrRegisterUseCase,
     RegisterUseCase? registerUseCase,
     LoginUseCase? loginUseCase,
@@ -48,6 +52,7 @@ class AuthProvider extends ChangeNotifier {
     LogoutUseCase? logoutUseCase,
     UpdateProfileUseCase? updateProfileUseCase,
   }) : _storageService = storageService ?? StorageService(),
+       _authRepository = authRepository ?? AuthRepositoryImpl(),
        _loginOrRegisterUseCase =
            loginOrRegisterUseCase ??
            LoginOrRegisterUseCase(AuthRepositoryImpl()),
@@ -312,6 +317,32 @@ class AuthProvider extends ChangeNotifier {
 
     if (_currentUser != null && _currentUser!.role != UserRole.admin) {
       _browseRole = _currentUser!.role;
+    }
+  }
+
+  /// Checks whether [phone] already exists in the backend database.
+  ///
+  /// Returns `true` if registered (proceed to password login),
+  /// `false` if not found (proceed to name + password registration),
+  /// or `null` if the request failed (with [errorMessage] populated).
+  Future<bool?> checkPhoneRegistered(String phone) async {
+    if (_isLoading) return null;
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final repo = _authRepository ?? AuthRepositoryImpl();
+      final exists = await repo.checkPhoneRegistered(phone);
+      _isLoading = false;
+      notifyListeners();
+      return exists;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      _isLoading = false;
+      notifyListeners();
+      return null;
     }
   }
 

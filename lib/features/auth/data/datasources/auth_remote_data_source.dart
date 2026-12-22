@@ -35,6 +35,7 @@ class AuthApiException implements Exception {
 }
 
 abstract class AuthRemoteDataSource {
+  Future<bool> checkPhoneRegistered(String phone);
   Future<LoginOrRegisterResponseModel> loginOrRegister(
     LoginOrRegisterRequestModel request,
   );
@@ -209,6 +210,28 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           duration: stopwatch.elapsed,
           error: e,
         );
+      }
+      rethrow;
+    }
+  }
+
+  static const String _phoneCheckProbePassword =
+      '__chashibhai_phone_availability_probe_9f8e7d6c5b4a__';
+
+  @override
+  Future<bool> checkPhoneRegistered(String phone) async {
+    try {
+      final result = await loginOrRegister(
+        LoginOrRegisterRequestModel(
+          phone: phone,
+          password: _phoneCheckProbePassword,
+        ),
+      );
+      return !result.requiresRegistration;
+    } on AuthApiException catch (e) {
+      if (e.statusCode == 401 ||
+          e.code?.toUpperCase() == 'INVALID_CREDENTIALS') {
+        return true;
       }
       rethrow;
     }

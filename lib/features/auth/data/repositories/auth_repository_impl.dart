@@ -14,6 +14,11 @@ class AuthRepositoryImpl implements AuthRepository {
       : remoteDataSource = remoteDataSource ?? AuthRemoteDataSourceImpl();
 
   @override
+  Future<bool> checkPhoneRegistered(String phone) async {
+    return await remoteDataSource.checkPhoneRegistered(phone);
+  }
+
+  @override
   Future<AuthFlowResult> loginOrRegister({
     required String phone,
     required String password,
