@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "302648034596",
+    "project_id": "chashi-moncho",
+    "storage_bucket": "chashi-moncho.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:302648034596:android:43f9d518f86a3a0399dfb1",
+        "android_client_info": {
+          "package_name": "com.example.chashibhai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8_qcvEwAt2Des-N_3PJOtEQvBMBnC0uQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

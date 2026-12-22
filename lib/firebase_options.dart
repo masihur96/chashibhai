@@ -60,19 +60,20 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDemoApiKeyAndroid',
-    appId: '1:123456789:android:demo',
-    messagingSenderId: '123456789',
-    projectId: 'demo-app',
+    apiKey: 'AIzaSyD8_qcvEwAt2Des-N_3PJOtEQvBMBnC0uQ',
+    appId: '1:302648034596:android:43f9d518f86a3a0399dfb1',
+    messagingSenderId: '302648034596',
+    projectId: 'chashi-moncho',
+    storageBucket: 'chashi-moncho.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyDemoApiKeyIos',
-    appId: '1:123456789:ios:demo',
-    messagingSenderId: '123456789',
-    projectId: 'demo-app',
+    apiKey: 'AIzaSyBvqBYakF__gCsqKtfveZqLdiMDD4sp0RM',
+    appId: '1:302648034596:ios:a02f0bef2466076999dfb1',
+    messagingSenderId: '302648034596',
+    projectId: 'chashi-moncho',
+    storageBucket: 'chashi-moncho.firebasestorage.app',
+    iosBundleId: 'com.example.chashibhai',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyDemoApiKeyMacos',
     appId: '1:123456789:macos:demo',
