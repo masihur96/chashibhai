@@ -1178,6 +1178,39 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     final canRespond = negotiation.status == NegotiationStatus.pending ||
         negotiation.status == NegotiationStatus.countered;
     final statusMeta = _getNegotiationStatusMeta(negotiation.status);
+    final authProvider = context.watch<AuthProvider>();
+    final isViewerFarmer = authProvider.userRole == UserRole.farmer ||
+        (authProvider.currentUser?.id != null &&
+            authProvider.currentUser!.id == product.farmerId);
+
+    Widget? buildItemActions(_ThreadComment comment) {
+      if (!canRespond) return null;
+      final showForSeller = isViewerFarmer && !comment.isFarmer;
+      final showForBuyer = !isViewerFarmer && comment.isFarmer;
+      if (!showForSeller && !showForBuyer) return null;
+
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _buildCommentActionChip(
+              icon: Icons.check_circle_outline_rounded,
+              label: 'Accept',
+              color: AppColors.primary,
+              onTap: () => _handleAcceptNegotiation(product, negotiation),
+            ),
+            _buildCommentActionChip(
+              icon: Icons.close_rounded,
+              label: 'Decline',
+              color: AppColors.error,
+              onTap: () => _handleRejectNegotiation(product, negotiation),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1220,6 +1253,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   note: root.note,
                   isRoot: true,
                   bubbleColor: Colors.white,
+                  footer: buildItemActions(root),
                 ),
               ),
             ],
@@ -1276,6 +1310,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                             bubbleColor: reply.isFarmer
                                 ? const Color(0xFFF2F8F3)
                                 : const Color(0xFFF1F6FD),
+                            footer: buildItemActions(reply),
                           ),
                         ),
                       ],
@@ -1296,7 +1331,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (canRespond) ...[
+                    if (canRespond)
                       _buildCommentActionChip(
                         icon: Icons.reply_rounded,
                         label: 'Reply',
@@ -1306,25 +1341,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                           negotiation,
                         ),
                       ),
-                      _buildCommentActionChip(
-                        icon: Icons.check_circle_outline_rounded,
-                        label: 'Accept',
-                        color: AppColors.primary,
-                        onTap: () => _handleAcceptNegotiation(
-                          product,
-                          negotiation,
-                        ),
-                      ),
-                      _buildCommentActionChip(
-                        icon: Icons.close_rounded,
-                        label: 'Decline',
-                        color: AppColors.error,
-                        onTap: () => _handleRejectNegotiation(
-                          product,
-                          negotiation,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -1748,6 +1764,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     required bool isRoot,
     bool highlight = false,
     Color? bubbleColor,
+    Widget? footer,
   }) {
     final bgColor = highlight
         ? const Color(0xFFFFFBF2)
@@ -1897,6 +1914,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
               ),
             ),
           ],
+          if (footer != null) footer,
         ],
       ),
     );
