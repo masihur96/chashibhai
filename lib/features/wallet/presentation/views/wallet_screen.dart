@@ -159,8 +159,6 @@ class _WalletScreenState extends State<WalletScreen> {
     final transactions = orderProvider.transactions;
     final escrows = orderProvider.escrows;
     final bids = demandProvider?.myBids ?? const <Bid>[];
-    final isLoading =
-        orderProvider.isBalanceLoading || orderProvider.isTransactionsLoading;
     final walletError = orderProvider.walletError;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 2);
     final hasShortfall =
@@ -178,22 +176,6 @@ class _WalletScreenState extends State<WalletScreen> {
         backgroundColor: const Color(0xFF2E7D32),
         foregroundColor: Colors.white,
         elevation: 0,
-        actions: [
-          IconButton(
-            tooltip: 'Refresh Wallet',
-            icon: isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.refresh_rounded),
-            onPressed: isLoading ? null : _refreshWalletData,
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: _refreshWalletData,
@@ -1036,28 +1018,26 @@ class _WalletScreenState extends State<WalletScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              if (!isFarmer) ...[
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _openDeposit(),
-                    icon: const Icon(Icons.add_circle_outline, size: 18),
-                    label: const Text(
-                      'Add Funds',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF1B5E20),
-                      elevation: 0,
-                      minimumSize: const Size(0, 44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _openDeposit(),
+                  icon: const Icon(Icons.add_circle_outline, size: 18),
+                  label: const Text(
+                    'Add Deposit',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF1B5E20),
+                    elevation: 0,
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _openWithdraw,
