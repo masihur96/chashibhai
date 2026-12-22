@@ -1344,34 +1344,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   ],
                 ),
               ),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => NegotiationDetailsScreen(
-                        negotiationId: negotiation.id,
-                        initialNegotiation: negotiation,
-                      ),
-                    ),
-                  ).then((_) => _fetchTradeActivity(product));
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    'View thread →',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF475569),
-                    ),
-                  ),
-                ),
-              ),
+
             ],
           ),
         ],
