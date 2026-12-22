@@ -240,11 +240,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
               children: [
                 _buildTypeChip('all', isBangla ? 'সব ধরণ' : 'All Types', provider),
                 _buildTypeChip('order', isBangla ? 'অর্ডার' : 'Orders', provider),
+                _buildTypeChip('payment', isBangla ? 'পেমেন্ট' : 'Payments', provider),
+                _buildTypeChip('alert', isBangla ? 'সতর্কতা' : 'Alerts', provider),
+                _buildTypeChip('promo', isBangla ? 'প্রোমো' : 'Promos', provider),
                 _buildTypeChip('bid', isBangla ? 'বিড ও দর' : 'Bids & Offers', provider),
                 _buildTypeChip('demand', isBangla ? 'ডিমান্ড' : 'Demands', provider),
-                _buildTypeChip('payment', isBangla ? 'পেমেন্ট' : 'Payments', provider),
                 _buildTypeChip('group', isBangla ? 'বাইয়িং গ্রুপ' : 'Group Buys', provider),
-                _buildTypeChip('alert', isBangla ? 'সতর্কতা' : 'Alerts', provider),
               ],
             ),
           ),
@@ -303,9 +304,34 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          itemCount: notifications.length,
+                          itemCount: notifications.length + (provider.hasMore ? 1 : 0),
                           separatorBuilder: (context, index) => const SizedBox(height: 8),
                           itemBuilder: (context, index) {
+                            if (index >= notifications.length) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Center(
+                                  child: provider.isLoadingMore
+                                      ? const CircularProgressIndicator(
+                                          color: Color(0xFF2E7D32),
+                                        )
+                                      : OutlinedButton.icon(
+                                          onPressed: () =>
+                                              provider.loadMoreNotifications(),
+                                          icon: const Icon(Icons.expand_more_rounded),
+                                          label: Text(
+                                            isBangla ? 'আরও দেখুন' : 'Load more',
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: const Color(0xFF2E7D32),
+                                            side: const BorderSide(
+                                              color: Color(0xFF2E7D32),
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              );
+                            }
                             final notification = notifications[index];
                             return _buildNotificationCard(notification, provider, isBangla);
                           },

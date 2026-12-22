@@ -40,6 +40,9 @@ class NotificationProvider extends ChangeNotifier {
   // Active filters matching user cURL defaults
   int _page = 1;
   final int _limit = 20;
+  int _total = 0;
+  int _totalPages = 1;
+  bool _isLoadingMore = false;
   bool? _filterIsRead = true; // default true matching cURL
   String _filterType = 'all'; // default 'all' matching cURL
 
@@ -90,6 +93,10 @@ class NotificationProvider extends ChangeNotifier {
 
   int get page => _page;
   int get limit => _limit;
+  int get total => _total;
+  int get totalPages => _totalPages;
+  bool get isLoadingMore => _isLoadingMore;
+  bool get hasMore => _page < _totalPages;
   bool? get filterIsRead => _filterIsRead;
   String get filterType => _filterType;
   bool get isMarkingRead => _isMarkingRead;
@@ -154,7 +161,7 @@ class NotificationProvider extends ChangeNotifier {
 
     try {
       final count = await _getNotificationsUnreadCountUseCase(
-        token: token ?? defaultNotificationToken,
+        token: token,
       );
       _unreadCount = count;
       return _unreadCount;
@@ -190,10 +197,13 @@ class NotificationProvider extends ChangeNotifier {
         limit: targetLimit,
         isRead: targetIsRead,
         type: targetType,
-        token: token ?? defaultNotificationToken,
+        token: token,
       );
 
+      _page = targetPage;
       _notifications = list;
+      _totalPages = list.length >= targetLimit ? targetPage + 1 : targetPage;
+      _total = list.length;
 
       // Silently fetch server unread-count as well
       try {
@@ -223,7 +233,7 @@ class NotificationProvider extends ChangeNotifier {
     try {
       await _markNotificationAsReadUseCase(
         notificationId: notificationId,
-        token: token ?? defaultNotificationToken,
+        token: token,
       );
     } catch (e) {
       debugPrint('⚠️ [NOTIFICATION_PROVIDER] markAsRead error: $e');
@@ -239,7 +249,7 @@ class NotificationProvider extends ChangeNotifier {
 
     try {
       await _markAllNotificationsAsReadUseCase(
-        token: token ?? defaultNotificationToken,
+        token: token,
       );
     } catch (e) {
       debugPrint('⚠️ [NOTIFICATION_PROVIDER] markAllAsRead error: $e');
@@ -267,7 +277,7 @@ class NotificationProvider extends ChangeNotifier {
     try {
       final success = await _deleteNotificationUseCase(
         notificationId: notificationId,
-        token: token ?? defaultNotificationToken,
+        token: token,
       );
       return success;
     } catch (e) {
@@ -281,6 +291,42 @@ class NotificationProvider extends ChangeNotifier {
       return false;
     } finally {
       _isDeleting = false;
+      notifyListeners();
+    }
+  }
+
+  /// Loads the next page of notifications and appends them to the list.
+  Future<List<AppNotification>> loadMoreNotifications({String? token}) async {
+    if (_isLoadingMore || _isLoading || !hasMore) return _notifications;
+
+    _isLoadingMore = true;
+    notifyListeners();
+
+    final nextPage = _page + 1;
+    try {
+      final more = await _getNotificationsUseCase(
+        page: nextPage,
+        limit: _limit,
+        isRead: _filterIsRead,
+        type: _filterType,
+        token: token,
+      );
+      if (more.isNotEmpty) {
+        final existingIds = _notifications.map((n) => n.id).toSet();
+        final uniqueMore = more.where((n) => !existingIds.contains(n.id)).toList();
+        _notifications = [..._notifications, ...uniqueMore];
+        _page = nextPage;
+        _totalPages = more.length >= _limit ? nextPage + 1 : nextPage;
+        _total = _notifications.length;
+      } else {
+        _totalPages = _page;
+      }
+      return _notifications;
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] loadMoreNotifications error: $e');
+      return _notifications;
+    } finally {
+      _isLoadingMore = false;
       notifyListeners();
     }
   }

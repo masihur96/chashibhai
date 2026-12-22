@@ -2061,7 +2061,11 @@ class AppNotification {
       type: parseType(rawType),
       isRead: isReadVal,
       typeString: rawType,
-      data: json['data'] is Map<String, dynamic> ? json['data'] as Map<String, dynamic> : null,
+      data: json['data'] is Map<String, dynamic>
+          ? json['data'] as Map<String, dynamic>
+          : (json['metadata'] is Map<String, dynamic>
+              ? json['metadata'] as Map<String, dynamic>
+              : null),
     );
   }
 
