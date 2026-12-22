@@ -82,7 +82,7 @@ class NotificationService extends ChangeNotifier {
     );
 
     await _localNotifications.initialize(
-      settings: initSettings,
+      initSettings,
       onDidReceiveNotificationResponse: (details) {
         final payload = details.payload;
         if (payload == null || payload.isEmpty) return;
@@ -208,10 +208,10 @@ class NotificationService extends ChangeNotifier {
     );
 
     await _localNotifications.show(
-      id: message.hashCode,
-      title: title,
-      body: body,
-      notificationDetails: const NotificationDetails(
+      message.hashCode,
+      title,
+      body,
+      const NotificationDetails(
         android: androidDetails,
         iOS: darwinDetails,
         macOS: darwinDetails,
