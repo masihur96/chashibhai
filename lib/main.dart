@@ -33,8 +33,12 @@ import './features/splash/presentation/views/splash_screen.dart';
 import './features/wallet/presentation/state/order_provider.dart';
 import './features/wallet/presentation/views/transactions_screen.dart';
 import './features/wallet/presentation/views/wallet_screen.dart';
-
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 void main() async {
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   WidgetsFlutterBinding.ensureInitialized();
   await StorageService().init();
   runApp(
