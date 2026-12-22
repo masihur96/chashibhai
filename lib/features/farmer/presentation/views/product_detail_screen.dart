@@ -29,9 +29,12 @@ class ProductDetailScreen extends StatefulWidget {
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
 }
 
-class _ProductDetailScreenState extends State<ProductDetailScreen> {
+class _ProductDetailScreenState extends State<ProductDetailScreen>
+    with SingleTickerProviderStateMixin {
   final PageController _pageController = PageController();
   int _currentImageIndex = 0;
+  int _selectedTradeTabIndex = 0;
+  late final TabController _tradeTabController;
   Product? _localProduct;
   TradeType? _fetchedTradeType;
 
@@ -39,6 +42,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   void initState() {
     super.initState();
     _localProduct = widget.initialProduct;
+    _tradeTabController = TabController(length: 2, vsync: this);
+    _tradeTabController.addListener(() {
+      if (!_tradeTabController.indexIsChanging &&
+          _selectedTradeTabIndex != _tradeTabController.index) {
+        setState(() {
+          _selectedTradeTabIndex = _tradeTabController.index;
+        });
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAllData();
     });
@@ -46,6 +58,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   @override
   void dispose() {
+    _tradeTabController.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -521,18 +534,22 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           _buildTradeDetailsCard(product, tradeInfo),
           const SizedBox(height: 16),
 
-          // ── Negotiations (Comments & Replies Style) ──────────────────────
-          if (product.tradeType == TradeType.negotiation ||
-              product.tradeType == TradeType.both) ...[
-            _buildNegotiationsCommentsSection(product, currencyFmt),
+          // ── Dual Mode: Tabbed Auction Bids & Negotiations ────────────────
+          if (product.tradeType == TradeType.both) ...[
+            _buildBothTradeModeSection(product, currencyFmt),
             const SizedBox(height: 16),
-          ],
+          ] else ...[
+            // ── Negotiations (Comments & Replies Style) ────────────────────
+            if (product.tradeType == TradeType.negotiation) ...[
+              _buildNegotiationsCommentsSection(product, currencyFmt),
+              const SizedBox(height: 16),
+            ],
 
-          // ── Bids / Auctions (Comments & Replies Style) ───────────────────
-          if (product.tradeType == TradeType.auction ||
-              product.tradeType == TradeType.both) ...[
-            _buildBidsCommentsSection(product, currencyFmt),
-            const SizedBox(height: 16),
+            // ── Bids / Auctions (Comments & Replies Style) ─────────────────
+            if (product.tradeType == TradeType.auction) ...[
+              _buildBidsCommentsSection(product, currencyFmt),
+              const SizedBox(height: 16),
+            ],
           ],
 
           // ── Gallery Strip (if multiple photos) ───────────────────────────
@@ -853,6 +870,236 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               fontSize: 13,
               color: Colors.grey.shade700,
               height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Dual-Mode TabBar (Auction Bids & Negotiations) ────────────────────────
+
+  Widget _buildBothTradeModeSection(
+    Product product,
+    NumberFormat currencyFmt,
+  ) {
+    final bidsCount = context
+        .watch<DemandProvider>()
+        .getProductBids(product.id)
+        .length;
+    final negotiationsCount = context
+        .watch<NegotiationProvider>()
+        .getProductNegotiations(product.id)
+        .length;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.swap_horiz_rounded,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Trading Activity',
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey.shade900,
+                        ),
+                      ),
+                      Text(
+                        'Track live auction bids and direct buyer negotiations',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: TabBar(
+                controller: _tradeTabController,
+                onTap: (index) {
+                  setState(() {
+                    _selectedTradeTabIndex = index;
+                  });
+                },
+                indicator: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(9),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerColor: Colors.transparent,
+                labelColor: const Color(0xFF0F172A),
+                unselectedLabelColor: Colors.grey.shade600,
+                labelStyle: GoogleFonts.outfit(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+                unselectedLabelStyle: GoogleFonts.outfit(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                tabs: [
+                  Tab(
+                    height: 40,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.gavel_rounded,
+                          size: 16,
+                          color: _selectedTradeTabIndex == 0
+                              ? const Color(0xFFE65100)
+                              : Colors.grey.shade600,
+                        ),
+                        const SizedBox(width: 6),
+                        const Flexible(
+                          child: Text(
+                            'Auction Bids',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _selectedTradeTabIndex == 0
+                                ? const Color(0xFFFFF3E0)
+                                : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$bidsCount',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: _selectedTradeTabIndex == 0
+                                  ? const Color(0xFFE65100)
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Tab(
+                    height: 40,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.forum_outlined,
+                          size: 16,
+                          color: _selectedTradeTabIndex == 1
+                              ? const Color(0xFF0D47A1)
+                              : Colors.grey.shade600,
+                        ),
+                        const SizedBox(width: 6),
+                        const Flexible(
+                          child: Text(
+                            'Negotiations',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _selectedTradeTabIndex == 1
+                                ? const Color(0xFFE3F2FD)
+                                : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$negotiationsCount',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: _selectedTradeTabIndex == 1
+                                  ? const Color(0xFF0D47A1)
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: _selectedTradeTabIndex == 0
+                  ? KeyedSubtree(
+                      key: const ValueKey('farmer_trade_tab_bids'),
+                      child: _buildBidsCommentsSection(product, currencyFmt),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('farmer_trade_tab_negotiations'),
+                      child: _buildNegotiationsCommentsSection(
+                        product,
+                        currencyFmt,
+                      ),
+                    ),
             ),
           ),
         ],
