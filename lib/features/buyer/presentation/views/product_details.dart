@@ -32,6 +32,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     with SingleTickerProviderStateMixin {
   bool _showAllBids = false;
   bool _showAllNegotiations = false;
+  final Set<String> _acceptingNegotiationIds = <String>{};
+  final Map<String, Negotiation> _undoneNegotiations = <String, Negotiation>{};
   int _selectedTradeTabIndex = 0;
   late final TabController _tradeTabController;
   Product? _fetchedProduct;
@@ -202,8 +204,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     } catch (_) {
       negotiationProvider = null;
     }
-    final negotiations = negotiationProvider?.getProductNegotiations(_product.id) ??
-        const <Negotiation>[];
+    final negotiations = (negotiationProvider?.getProductNegotiations(_product.id) ??
+            const <Negotiation>[])
+        .map((n) => _undoneNegotiations[n.id] ?? n)
+        .toList();
 
     return Scaffold(
       body: RefreshIndicator(
@@ -1886,6 +1890,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       final showForSeller = isViewerFarmer && !comment.isFarmer;
       final showForBuyer = !isViewerFarmer && comment.isFarmer;
       if (!showForSeller && !showForBuyer) return null;
+      final isAccepting = _acceptingNegotiationIds.contains(neg.id);
 
       return Padding(
         padding: const EdgeInsets.only(top: 10),
@@ -1895,15 +1900,20 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           children: [
             _buildNegotiationActionChip(
               icon: Icons.check_circle_outline_rounded,
-              label: 'Accept',
+              label: isAccepting ? 'Accepting...' : 'Accept',
               color: const Color(0xFF2E7D32),
-              onTap: () => _handleAcceptNegotiation(context, neg),
+              isLoading: isAccepting,
+              onTap: isAccepting
+                  ? null
+                  : () => _handleAcceptNegotiation(context, neg),
             ),
             _buildNegotiationActionChip(
               icon: Icons.close_rounded,
               label: 'Decline',
               color: const Color(0xFFE53935),
-              onTap: () => _handleRejectNegotiation(context, neg),
+              onTap: isAccepting
+                  ? null
+                  : () => _handleRejectNegotiation(context, neg),
             ),
           ],
         ),
@@ -2423,10 +2433,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     required IconData icon,
     required String label,
     required Color color,
-    required VoidCallback onTap,
+    VoidCallback? onTap,
+    bool isLoading = false,
   }) {
     return InkWell(
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -2438,8 +2449,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13.5, color: color),
-            const SizedBox(width: 4),
+            if (isLoading)
+              SizedBox(
+                width: 13,
+                height: 13,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              )
+            else
+              Icon(icon, size: 13.5, color: color),
+            const SizedBox(width: 5),
             Text(
               label,
               style: GoogleFonts.outfit(
@@ -2458,6 +2479,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     BuildContext context,
     Negotiation neg,
   ) async {
+    if (_acceptingNegotiationIds.contains(neg.id)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dlgCtx) => AlertDialog(
@@ -2484,6 +2506,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     );
     if (confirmed != true || !context.mounted) return;
 
+    setState(() {
+      _acceptingNegotiationIds.add(neg.id);
+      _undoneNegotiations.remove(neg.id);
+    });
+    final previousNeg = neg;
     try {
       final token = await _resolveNegotiationToken();
       if (!context.mounted) return;
@@ -2494,10 +2521,29 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       );
       await _fetchNegotiations();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Negotiation accepted!'),
-          backgroundColor: Color(0xFF2E7D32),
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Negotiation accepted!'),
+          backgroundColor: const Color(0xFF2E7D32),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Undo',
+            textColor: Colors.white,
+            onPressed: () {
+              if (mounted) {
+                setState(() {
+                  _undoneNegotiations[previousNeg.id] = previousNeg;
+                });
+              }
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Negotiation acceptance undone.'),
+                ),
+              );
+            },
+          ),
         ),
       );
     } catch (e) {
@@ -2508,6 +2554,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           backgroundColor: Colors.red.shade700,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _acceptingNegotiationIds.remove(neg.id));
+      }
     }
   }
 
