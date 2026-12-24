@@ -8,6 +8,7 @@ import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../../../../services/notification_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
@@ -2480,6 +2481,43 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     Negotiation neg,
   ) async {
     if (_acceptingNegotiationIds.contains(neg.id)) return;
+
+    final authProvider = context.read<AuthProvider>();
+    final isBuyer = authProvider.isAuthenticated &&
+        authProvider.userRole == UserRole.buyer &&
+        authProvider.currentUser?.id != _product.farmerId;
+    if (isBuyer) {
+      final entries = _resolveNegotiationEntries(neg);
+      final latest = entries.last;
+      final qty = (latest.quantity != null && latest.quantity! > 0)
+          ? latest.quantity!
+          : 1.0;
+      final requiredAmount = latest.amount * qty;
+
+      final orderProvider = context.read<OrderProvider>();
+      final availableBalance =
+          orderProvider.walletBalance?.availableBalance ??
+              authProvider.walletBalance;
+
+      if (requiredAmount > 0 && availableBalance < requiredAmount) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Insufficient wallet balance. Need ৳${requiredAmount.toStringAsFixed(requiredAmount % 1 == 0 ? 0 : 2)} to accept this deal.',
+            ),
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => WalletScreen(requiredAmount: requiredAmount),
+          ),
+        );
+        return;
+      }
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dlgCtx) => AlertDialog(
@@ -2511,12 +2549,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       _undoneNegotiations.remove(neg.id);
     });
     final previousNeg = neg;
+    String? resolvedToken;
     try {
       final token = await _resolveNegotiationToken();
+      resolvedToken = token;
       if (!context.mounted) return;
       final negProv = context.read<NegotiationProvider>();
+      final recipientUserId = isBuyer
+          ? (neg.farmerId.isNotEmpty ? neg.farmerId : _product.farmerId)
+          : neg.buyerId;
       await negProv.acceptNegotiationDeal(
         negotiationId: neg.id,
+        recipientUserId: recipientUserId.isNotEmpty ? recipientUserId : null,
         token: token,
       );
       await _fetchNegotiations();
@@ -2547,11 +2591,41 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         ),
       );
     } catch (e) {
+      final errorMsg = e.toString().replaceFirst('Exception: ', '');
+      final lowerMsg = errorMsg.toLowerCase();
+      final isInsufficientBalanceError = lowerMsg.contains('insufficient') ||
+          lowerMsg.contains('balance') ||
+          lowerMsg.contains('wallet') ||
+          lowerMsg.contains('fund');
+
+      if (!isBuyer && isInsufficientBalanceError && neg.buyerId.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'Insufficient Wallet Balance ⚠️',
+              body:
+                  'Please add funds to your wallet so your negotiation for ${_product.productName} can be accepted.',
+              userId: neg.buyerId,
+              data: {
+                'type': 'wallet_recharge',
+                'negotiationId': neg.id,
+                'productId': _product.id,
+              },
+              authToken: resolvedToken,
+            )
+            .ignore();
+      }
+
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red.shade700,
+          content: Text(
+            !isBuyer && isInsufficientBalanceError && neg.buyerId.isNotEmpty
+                ? 'Buyer has insufficient wallet balance. Notification sent to buyer.'
+                : errorMsg,
+          ),
+          backgroundColor: (!isBuyer && isInsufficientBalanceError)
+              ? Colors.orange.shade800
+              : Colors.red.shade700,
         ),
       );
     } finally {
@@ -2592,9 +2666,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     try {
       final token = await _resolveNegotiationToken();
       if (!context.mounted) return;
+      final authProvider = context.read<AuthProvider>();
+      final isBuyer = authProvider.isAuthenticated &&
+          authProvider.userRole == UserRole.buyer &&
+          authProvider.currentUser?.id != _product.farmerId;
+      final recipientUserId = isBuyer
+          ? (neg.farmerId.isNotEmpty ? neg.farmerId : _product.farmerId)
+          : neg.buyerId;
       final negProv = context.read<NegotiationProvider>();
       await negProv.rejectNegotiationDeal(
         negotiationId: neg.id,
+        recipientUserId: recipientUserId.isNotEmpty ? recipientUserId : null,
         token: token,
       );
       await _fetchNegotiations();
