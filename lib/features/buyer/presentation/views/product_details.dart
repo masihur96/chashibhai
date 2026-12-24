@@ -2296,50 +2296,76 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           ),
           const SizedBox(height: 9),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: _buildOfferMetricItem(
-                    label: 'Unit Price',
-                    value: priceText,
-                    valueColor: const Color(0xFF0F172A),
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _buildOfferMetricItem(
+                        label: 'Unit Price',
+                        value: priceText,
+                        valueColor: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    if (quantityText != null) ...[
+                      Container(
+                        width: 1,
+                        height: 28,
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        color: const Color(0xFFE2E8F0),
+                      ),
+                      Expanded(
+                        child: _buildOfferMetricItem(
+                          label: 'Quantity',
+                          value: quantityText,
+                          valueColor: const Color(0xFF0D47A1),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (quantityText != null) ...[
-                  Container(
-                    width: 1,
-                    height: 26,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    color: const Color(0xFFE2E8F0),
-                  ),
-                  Expanded(
-                    child: _buildOfferMetricItem(
-                      label: 'Quantity',
-                      value: quantityText,
-                      valueColor: const Color(0xFF0D47A1),
-                    ),
-                  ),
-                ],
                 if (totalAmountText != null) ...[
-                  Container(
-                    width: 1,
-                    height: 26,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    color: const Color(0xFFE2E8F0),
-                  ),
-                  Expanded(
-                    child: _buildOfferMetricItem(
-                      label: 'Total',
-                      value: totalAmountText,
-                      valueColor: const Color(0xFF1B5E20),
-                      isEmphasized: true,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 7),
+                    child: Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Color(0xFFF1F5F9),
                     ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Total Amount',
+                        style: GoogleFonts.outfit(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          totalAmountText,
+                          textAlign: TextAlign.end,
+                          style: GoogleFonts.outfit(
+                            fontSize: isRoot ? 14 : 13,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF1B5E20),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -2383,10 +2409,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         const SizedBox(height: 2),
         Text(
           value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: GoogleFonts.outfit(
-            fontSize: isEmphasized ? 13 : 12,
+            fontSize: isEmphasized ? 13 : 12.5,
             fontWeight: isEmphasized ? FontWeight.w700 : FontWeight.w600,
             color: valueColor,
           ),
