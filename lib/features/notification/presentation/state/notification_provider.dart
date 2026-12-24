@@ -1,342 +1,294 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../services/notification_service.dart';
 import '../../data/datasources/notification_remote_data_source.dart';
 import '../../data/repositories/notification_repository_impl.dart';
 import '../../domain/repositories/notification_repository.dart';
-import '../../domain/usecases/delete_notification_usecase.dart';
-import '../../domain/usecases/get_notifications_unread_count_usecase.dart';
 import '../../domain/usecases/get_notifications_usecase.dart';
-import '../../domain/usecases/mark_all_notifications_as_read_usecase.dart';
 import '../../domain/usecases/mark_notification_as_read_usecase.dart';
 import '../../domain/usecases/register_fcm_token_usecase.dart';
-import '../../domain/usecases/send_fcm_notification_usecase.dart';
-import '../../domain/usecases/subscribe_fcm_topic_usecase.dart';
-import '../../domain/usecases/unsubscribe_fcm_topic_usecase.dart';
+import '../../domain/usecases/send_notification_usecase.dart';
+import '../../domain/usecases/send_test_notification_usecase.dart';
 
 class NotificationProvider extends ChangeNotifier {
   final NotificationRepository _repository;
   final GetNotificationsUseCase _getNotificationsUseCase;
-  final GetNotificationsUnreadCountUseCase _getNotificationsUnreadCountUseCase;
   final MarkNotificationAsReadUseCase _markNotificationAsReadUseCase;
-  final MarkAllNotificationsAsReadUseCase _markAllNotificationsAsReadUseCase;
-  final DeleteNotificationUseCase _deleteNotificationUseCase;
   final RegisterFcmTokenUseCase _registerFcmTokenUseCase;
-  final SubscribeFcmTopicUseCase _subscribeFcmTopicUseCase;
-  final UnsubscribeFcmTopicUseCase _unsubscribeFcmTopicUseCase;
-  final SendFcmNotificationUseCase _sendFcmNotificationUseCase;
+  final SendNotificationUseCase _sendNotificationUseCase;
+  final SendTestNotificationUseCase _sendTestNotificationUseCase;
 
-  /// Default cURL bearer token for notifications
-  static const String defaultNotificationToken =
-      NotificationRemoteDataSourceImpl.defaultFallbackToken;
+  StreamSubscription<AppNotification>? _foregroundSubscription;
 
-  List<AppNotification> _notifications = [];
+  List<AppNotification> _allNotifications = [];
   bool _isLoading = false;
+  bool _isMarkingRead = false;
+  bool _isSendingTest = false;
   String? _errorMessage;
 
-  int _unreadCount = 0;
-  bool _isLoadingUnreadCount = false;
-
-  // Active filters matching user cURL defaults
-  int _page = 1;
-  final int _limit = 20;
-  int _total = 0;
-  int _totalPages = 1;
-  bool _isLoadingMore = false;
-  bool? _filterIsRead = true; // default true matching cURL
-  String _filterType = 'all'; // default 'all' matching cURL
-
-  bool _isMarkingRead = false;
-  bool _isDeleting = false;
+  // Client-side filters over GET /api/v1/notifications response
+  bool? _filterIsRead; // null = all, false = unread, true = read
+  String _filterType = 'all';
 
   NotificationProvider({
     NotificationRepository? repository,
     GetNotificationsUseCase? getNotificationsUseCase,
-    GetNotificationsUnreadCountUseCase? getNotificationsUnreadCountUseCase,
     MarkNotificationAsReadUseCase? markNotificationAsReadUseCase,
-    MarkAllNotificationsAsReadUseCase? markAllNotificationsAsReadUseCase,
-    DeleteNotificationUseCase? deleteNotificationUseCase,
     RegisterFcmTokenUseCase? registerFcmTokenUseCase,
-    SubscribeFcmTopicUseCase? subscribeFcmTopicUseCase,
-    UnsubscribeFcmTopicUseCase? unsubscribeFcmTopicUseCase,
-    SendFcmNotificationUseCase? sendFcmNotificationUseCase,
+    SendNotificationUseCase? sendNotificationUseCase,
+    SendTestNotificationUseCase? sendTestNotificationUseCase,
+    bool bindForegroundStream = true,
   })  : _repository = repository ?? NotificationRepositoryImpl(),
         _getNotificationsUseCase = getNotificationsUseCase ??
             GetNotificationsUseCase(repository ?? NotificationRepositoryImpl()),
-        _getNotificationsUnreadCountUseCase = getNotificationsUnreadCountUseCase ??
-            GetNotificationsUnreadCountUseCase(repository ?? NotificationRepositoryImpl()),
         _markNotificationAsReadUseCase = markNotificationAsReadUseCase ??
-            MarkNotificationAsReadUseCase(repository ?? NotificationRepositoryImpl()),
-        _markAllNotificationsAsReadUseCase = markAllNotificationsAsReadUseCase ??
-            MarkAllNotificationsAsReadUseCase(repository ?? NotificationRepositoryImpl()),
-        _deleteNotificationUseCase = deleteNotificationUseCase ??
-            DeleteNotificationUseCase(repository ?? NotificationRepositoryImpl()),
+            MarkNotificationAsReadUseCase(
+              repository ?? NotificationRepositoryImpl(),
+            ),
         _registerFcmTokenUseCase = registerFcmTokenUseCase ??
             RegisterFcmTokenUseCase(repository ?? NotificationRepositoryImpl()),
-        _subscribeFcmTopicUseCase = subscribeFcmTopicUseCase ??
-            SubscribeFcmTopicUseCase(repository ?? NotificationRepositoryImpl()),
-        _unsubscribeFcmTopicUseCase = unsubscribeFcmTopicUseCase ??
-            UnsubscribeFcmTopicUseCase(repository ?? NotificationRepositoryImpl()),
-        _sendFcmNotificationUseCase = sendFcmNotificationUseCase ??
-            SendFcmNotificationUseCase(repository ?? NotificationRepositoryImpl());
+        _sendNotificationUseCase = sendNotificationUseCase ??
+            SendNotificationUseCase(repository ?? NotificationRepositoryImpl()),
+        _sendTestNotificationUseCase = sendTestNotificationUseCase ??
+            SendTestNotificationUseCase(
+              repository ?? NotificationRepositoryImpl(),
+            ) {
+    if (bindForegroundStream) {
+      _foregroundSubscription =
+          NotificationService().onForegroundAppNotification.listen(
+        onIncomingNotification,
+      );
+    }
+  }
 
   // Getters
   NotificationRepository get repository => _repository;
-  List<AppNotification> get notifications => _notifications;
+  List<AppNotification> get allNotifications =>
+      List.unmodifiable(_allNotifications);
+
+  List<AppNotification> get notifications {
+    return _allNotifications.where((item) {
+      if (_filterIsRead != null && item.isRead != _filterIsRead) {
+        return false;
+      }
+      if (_filterType != 'all') {
+        final rawLower = item.typeString?.toLowerCase() ?? '';
+        if (item.type.name != _filterType && rawLower != _filterType) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+  }
+
   bool get isLoading => _isLoading;
+  bool get isMarkingRead => _isMarkingRead;
+  bool get isSendingTest => _isSendingTest;
   String? get errorMessage => _errorMessage;
 
-  int get unreadCount => _unreadCount > 0
-      ? _unreadCount
-      : _notifications.where((n) => !n.isRead).length;
-  bool get isLoadingUnreadCount => _isLoadingUnreadCount;
-
-  int get page => _page;
-  int get limit => _limit;
-  int get total => _total;
-  int get totalPages => _totalPages;
-  bool get isLoadingMore => _isLoadingMore;
-  bool get hasMore => _page < _totalPages;
+  int get unreadCount => _allNotifications.where((n) => !n.isRead).length;
+  int get total => _allNotifications.length;
   bool? get filterIsRead => _filterIsRead;
   String get filterType => _filterType;
-  bool get isMarkingRead => _isMarkingRead;
-  bool get isDeleting => _isDeleting;
-
-  /// Returns the current active cURL URL string for UI display / transparency
-  String get currentCurlQueryString {
-    final params = <String>[
-      'page=$_page',
-      'limit=$_limit',
-    ];
-    if (_filterIsRead != null) {
-      params.add('isRead=$_filterIsRead');
-    }
-    if (_filterType.isNotEmpty) {
-      params.add('type=$_filterType');
-    }
-    return '/api/v1/notifications?${params.join('&')}';
-  }
 
   void setFilterIsRead(bool? value) {
     if (_filterIsRead == value) return;
     _filterIsRead = value;
-    _page = 1;
     notifyListeners();
-    fetchNotifications();
   }
 
   void setFilterType(String type) {
     if (_filterType == type) return;
     _filterType = type;
-    _page = 1;
     notifyListeners();
-    fetchNotifications();
   }
 
   void resetFilters() {
-    _filterIsRead = true;
+    _filterIsRead = null;
     _filterType = 'all';
-    _page = 1;
     notifyListeners();
-    fetchNotifications();
   }
 
-  /// Sets notifications directly (useful for tests and mocks)
+  /// Sets notifications directly (useful for tests and foreground syncing).
   void setNotifications(List<AppNotification> list) {
-    _notifications = list;
-    _unreadCount = _notifications.where((n) => !n.isRead).length;
+    _allNotifications = _sortedCopy(list);
     notifyListeners();
   }
 
-  /// Sets unread count directly (useful for tests and mocks)
-  void setUnreadCount(int count) {
-    _unreadCount = count;
-    notifyListeners();
-  }
-
-  /// Fetches unread count using GET /api/v1/notifications/unread-count
-  Future<int> fetchUnreadCount({String? token}) async {
-    _isLoadingUnreadCount = true;
-    notifyListeners();
-
-    try {
-      final count = await _getNotificationsUnreadCountUseCase(
-        token: token,
-      );
-      _unreadCount = count;
-      return _unreadCount;
-    } catch (e) {
-      debugPrint('⚠️ [NOTIFICATION_PROVIDER] fetchUnreadCount error: $e');
-      return _unreadCount;
-    } finally {
-      _isLoadingUnreadCount = false;
-      notifyListeners();
+  /// Prepends a newly received foreground push notification to the list.
+  void onIncomingNotification(AppNotification notification) {
+    final existingIdx =
+        _allNotifications.indexWhere((n) => n.id == notification.id);
+    final updated = List<AppNotification>.from(_allNotifications);
+    if (existingIdx >= 0) {
+      updated[existingIdx] = notification;
+    } else {
+      updated.insert(0, notification);
     }
+    _allNotifications = updated;
+    notifyListeners();
   }
 
-  /// Fetches notifications using GET /api/v1/notifications?page=1&limit=20&isRead=true&type=all
-  Future<List<AppNotification>> fetchNotifications({
-    int? page,
-    int? limit,
-    bool? isRead,
-    String? type,
-    String? token,
-  }) async {
+  void clearNotifications() {
+    _allNotifications = [];
+    _errorMessage = null;
+    _filterIsRead = null;
+    _filterType = 'all';
+    notifyListeners();
+  }
+
+  List<AppNotification> _sortedCopy(List<AppNotification> items) {
+    final sorted = List<AppNotification>.from(items);
+    sorted.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return sorted;
+  }
+
+  /// Fetches notification history using `GET /api/v1/notifications`.
+  Future<List<AppNotification>> fetchNotifications({String? token}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
-    final targetPage = page ?? _page;
-    final targetLimit = limit ?? _limit;
-    final targetIsRead = isRead ?? _filterIsRead;
-    final targetType = type ?? _filterType;
-
     try {
-      final list = await _getNotificationsUseCase(
-        page: targetPage,
-        limit: targetLimit,
-        isRead: targetIsRead,
-        type: targetType,
-        token: token,
-      );
-
-      _page = targetPage;
-      _notifications = list;
-      _totalPages = list.length >= targetLimit ? targetPage + 1 : targetPage;
-      _total = list.length;
-
-      // Silently fetch server unread-count as well
-      try {
-        fetchUnreadCount(token: token);
-      } catch (_) {}
-
-      return _notifications;
+      final list = await _getNotificationsUseCase(token: token);
+      _allNotifications = _sortedCopy(list);
+      return _allNotifications;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
       debugPrint('⚠️ [NOTIFICATION_PROVIDER] fetchNotifications error: $e');
-      return _notifications;
+      return _allNotifications;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Marks a specific notification as read using PATCH /api/v1/notifications/:id/read
-  Future<void> markAsRead(String notificationId, {String? token}) async {
-    final idx = _notifications.indexWhere((n) => n.id == notificationId);
-    if (idx >= 0 && !_notifications[idx].isRead) {
-      _notifications[idx] = _notifications[idx].copyWith(isRead: true);
-      if (_unreadCount > 0) _unreadCount--;
+  /// Refreshes notification history silently without displaying a loading spinner.
+  Future<int> fetchUnreadCount({String? token}) async {
+    try {
+      final list = await _getNotificationsUseCase(token: token);
+      _allNotifications = _sortedCopy(list);
+      _errorMessage = null;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] fetchUnreadCount error: $e');
+    }
+    return unreadCount;
+  }
+
+  /// Marks a specific notification as read using `PATCH /api/v1/notifications/{id}/read`.
+  Future<bool> markAsRead(String notificationId, {String? token}) async {
+    final idx = _allNotifications.indexWhere((n) => n.id == notificationId);
+    AppNotification? previous;
+    if (idx >= 0 && !_allNotifications[idx].isRead) {
+      previous = _allNotifications[idx];
+      _allNotifications = [
+        ..._allNotifications.sublist(0, idx),
+        previous.copyWith(isRead: true),
+        ..._allNotifications.sublist(idx + 1),
+      ];
+      NotificationService().markAsRead(notificationId);
       notifyListeners();
     }
 
     try {
-      await _markNotificationAsReadUseCase(
+      final success = await _markNotificationAsReadUseCase(
         notificationId: notificationId,
         token: token,
       );
+      if (!success && previous != null) {
+        final revertIdx =
+            _allNotifications.indexWhere((n) => n.id == notificationId);
+        if (revertIdx >= 0) {
+          _allNotifications = [
+            ..._allNotifications.sublist(0, revertIdx),
+            previous,
+            ..._allNotifications.sublist(revertIdx + 1),
+          ];
+          notifyListeners();
+        }
+      }
+      return success;
     } catch (e) {
+      if (previous != null) {
+        final revertIdx =
+            _allNotifications.indexWhere((n) => n.id == notificationId);
+        if (revertIdx >= 0) {
+          _allNotifications = [
+            ..._allNotifications.sublist(0, revertIdx),
+            previous,
+            ..._allNotifications.sublist(revertIdx + 1),
+          ];
+          notifyListeners();
+        }
+      }
       debugPrint('⚠️ [NOTIFICATION_PROVIDER] markAsRead error: $e');
+      return false;
     }
   }
 
-  /// Marks all notifications as read using PATCH /api/v1/notifications/read-all
-  Future<void> markAllAsRead({String? token}) async {
+  /// Marks all currently unread notifications as read via `PATCH /api/v1/notifications/{id}/read`.
+  Future<bool> markAllAsRead({String? token}) async {
+    final unreadItems = _allNotifications.where((n) => !n.isRead).toList();
+    if (unreadItems.isEmpty) return true;
+
     _isMarkingRead = true;
-    _notifications = _notifications.map((n) => n.copyWith(isRead: true)).toList();
-    _unreadCount = 0;
+    final previousList = List<AppNotification>.from(_allNotifications);
+    _allNotifications =
+        _allNotifications.map((n) => n.copyWith(isRead: true)).toList();
+    NotificationService().markAllAsRead();
     notifyListeners();
 
     try {
-      await _markAllNotificationsAsReadUseCase(
-        token: token,
+      final results = await Future.wait(
+        unreadItems.map(
+          (item) => _markNotificationAsReadUseCase(
+            notificationId: item.id,
+            token: token,
+          ),
+        ),
       );
+      final failedIds = <String>{};
+      for (var i = 0; i < unreadItems.length; i++) {
+        if (!results[i]) {
+          failedIds.add(unreadItems[i].id);
+        }
+      }
+      if (failedIds.isNotEmpty) {
+        _allNotifications = previousList
+            .map((item) =>
+                failedIds.contains(item.id) ? item : item.copyWith(isRead: true))
+            .toList();
+        return false;
+      }
+      return true;
     } catch (e) {
+      _allNotifications = previousList;
       debugPrint('⚠️ [NOTIFICATION_PROVIDER] markAllAsRead error: $e');
+      return false;
     } finally {
       _isMarkingRead = false;
       notifyListeners();
     }
   }
 
-  /// Deletes a specific notification using DELETE /api/v1/notifications/:id
-  Future<bool> deleteNotification(String notificationId, {String? token}) async {
-    _isDeleting = true;
-    notifyListeners();
-
-    final idx = _notifications.indexWhere((n) => n.id == notificationId);
-    AppNotification? removed;
-    if (idx >= 0) {
-      removed = _notifications.removeAt(idx);
-      if (!removed.isRead && _unreadCount > 0) {
-        _unreadCount--;
-      }
-      notifyListeners();
-    }
-
-    try {
-      final success = await _deleteNotificationUseCase(
-        notificationId: notificationId,
-        token: token,
-      );
-      return success;
-    } catch (e) {
-      // Revert if failed
-      if (removed != null && idx >= 0) {
-        _notifications.insert(idx, removed);
-        if (!removed.isRead) _unreadCount++;
-        notifyListeners();
-      }
-      debugPrint('⚠️ [NOTIFICATION_PROVIDER] deleteNotification error: $e');
-      return false;
-    } finally {
-      _isDeleting = false;
-      notifyListeners();
-    }
-  }
-
-  /// Loads the next page of notifications and appends them to the list.
-  Future<List<AppNotification>> loadMoreNotifications({String? token}) async {
-    if (_isLoadingMore || _isLoading || !hasMore) return _notifications;
-
-    _isLoadingMore = true;
-    notifyListeners();
-
-    final nextPage = _page + 1;
-    try {
-      final more = await _getNotificationsUseCase(
-        page: nextPage,
-        limit: _limit,
-        isRead: _filterIsRead,
-        type: _filterType,
-        token: token,
-      );
-      if (more.isNotEmpty) {
-        final existingIds = _notifications.map((n) => n.id).toSet();
-        final uniqueMore = more.where((n) => !existingIds.contains(n.id)).toList();
-        _notifications = [..._notifications, ...uniqueMore];
-        _page = nextPage;
-        _totalPages = more.length >= _limit ? nextPage + 1 : nextPage;
-        _total = _notifications.length;
-      } else {
-        _totalPages = _page;
-      }
-      return _notifications;
-    } catch (e) {
-      debugPrint('⚠️ [NOTIFICATION_PROVIDER] loadMoreNotifications error: $e');
-      return _notifications;
-    } finally {
-      _isLoadingMore = false;
-      notifyListeners();
-    }
-  }
-
-  /// Registers or updates the authenticated user's FCM device token
-  /// via POST /api/v1/notifications/fcm/token.
-  Future<bool> registerFcmToken(String fcmToken, {String? authToken}) async {
+  /// Registers FCM token and subscribes to topics via `POST /api/v1/notifications/fcm-token`.
+  Future<bool> registerFcmToken({
+    String? fcmToken,
+    String? deviceType,
+    String? userId,
+    List<String>? topics,
+    String? authToken,
+  }) async {
     try {
       return await _registerFcmTokenUseCase(
         fcmToken: fcmToken,
+        deviceType: deviceType ?? NotificationRemoteDataSourceImpl.resolveDeviceType(),
+        userId: userId,
+        topics: topics,
         token: authToken,
       );
     } catch (e) {
@@ -345,79 +297,56 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
-  /// Subscribes device token(s) to a Firebase topic (defaults to userId)
-  /// via POST /api/v1/notifications/fcm/topics/subscribe.
-  Future<bool> subscribeToTopic({
-    String? topic,
-    String? userId,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? authToken,
-  }) async {
-    try {
-      return await _subscribeFcmTopicUseCase(
-        topic: topic,
-        userId: userId,
-        fcmToken: fcmToken,
-        fcmTokens: fcmTokens,
-        token: authToken,
-      );
-    } catch (e) {
-      debugPrint('⚠️ [NOTIFICATION_PROVIDER] subscribeToTopic error: $e');
-      return false;
-    }
-  }
-
-  /// Unsubscribes device token(s) from a Firebase topic (defaults to userId)
-  /// via POST /api/v1/notifications/fcm/topics/unsubscribe.
-  Future<bool> unsubscribeFromTopic({
-    String? topic,
-    String? userId,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? authToken,
-  }) async {
-    try {
-      return await _unsubscribeFcmTopicUseCase(
-        topic: topic,
-        userId: userId,
-        fcmToken: fcmToken,
-        fcmTokens: fcmTokens,
-        token: authToken,
-      );
-    } catch (e) {
-      debugPrint('⚠️ [NOTIFICATION_PROVIDER] unsubscribeFromTopic error: $e');
-      return false;
-    }
-  }
-
-  /// Sends a Firebase push notification via POST /api/v1/notifications/fcm/send.
-  Future<bool> sendPushNotification({
+  /// Sends a notification to a user UUID or topic via `POST /api/v1/notifications/send`.
+  Future<bool> sendNotification({
+    required String receiverUuid,
     required String title,
-    required String body,
-    String? topic,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? userId,
-    String? imageUrl,
-    Map<String, dynamic>? data,
+    required String message,
+    Map<String, dynamic>? additionalData,
+    String? image,
     String? authToken,
   }) async {
     try {
-      return await _sendFcmNotificationUseCase(
+      return await _sendNotificationUseCase(
+        receiverUuid: receiverUuid,
         title: title,
-        body: body,
-        topic: topic,
-        fcmToken: fcmToken,
-        fcmTokens: fcmTokens,
-        userId: userId,
-        imageUrl: imageUrl,
-        data: data,
+        message: message,
+        additionalData: additionalData,
+        image: image,
         token: authToken,
       );
     } catch (e) {
-      debugPrint('⚠️ [NOTIFICATION_PROVIDER] sendPushNotification error: $e');
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] sendNotification error: $e');
       return false;
     }
+  }
+
+  /// Sends a public test notification via `POST /api/v1/notifications/send-test`.
+  Future<bool> sendTestNotification({String? authToken}) async {
+    _isSendingTest = true;
+    notifyListeners();
+    try {
+      final ok = await _sendTestNotificationUseCase(token: authToken);
+      if (ok) {
+        // Refresh history if user is authenticated so the test notification appears if persisted
+        try {
+          final list = await _getNotificationsUseCase(token: authToken);
+          _allNotifications = _sortedCopy(list);
+        } catch (_) {}
+      }
+      return ok;
+    } catch (e) {
+      debugPrint('⚠️ [NOTIFICATION_PROVIDER] sendTestNotification error: $e');
+      return false;
+    } finally {
+      _isSendingTest = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _foregroundSubscription?.cancel();
+    super.dispose();
   }
 }

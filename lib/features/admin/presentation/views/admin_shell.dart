@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/widgets/notification_icon_button.dart';
 import '../../../../main.dart';
+import '../../../../services/notification_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
+import '../../../notification/presentation/state/notification_provider.dart';
+import '../../../notification/presentation/views/notification_screen.dart';
 import './admin_dashboard_screen.dart';
 import './admin_escrow_screen.dart';
 import './admin_orders_screen.dart';
@@ -27,6 +31,21 @@ class _AdminShellState extends State<AdminShell> {
   bool _isSearchExpanded = false;
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      NotificationService().consumePendingNotificationTap();
+      final authProvider = context.read<AuthProvider>();
+      if (authProvider.isAuthenticated) {
+        context
+            .read<NotificationProvider>()
+            .fetchNotifications(token: authProvider.token);
+      }
+    });
+  }
 
   late final List<Widget> _screens = [
     AdminDashboardScreen(
@@ -167,6 +186,28 @@ class _AdminShellState extends State<AdminShell> {
                     tooltip: 'Filter Options',
                     onPressed: () =>
                         _showFilterOptions(context, _selectedIndex),
+                  ),
+                if (!_isSearchExpanded)
+                  Consumer<NotificationProvider>(
+                    builder: (context, notifProvider, _) {
+                      return NotificationIconButton(
+                        count: notifProvider.unreadCount,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const NotificationScreen(),
+                            ),
+                          ).then((_) {
+                            if (context.mounted) {
+                              notifProvider.fetchUnreadCount(
+                                token: context.read<AuthProvider>().token,
+                              );
+                            }
+                          });
+                        },
+                      );
+                    },
                   ),
                 const SizedBox(width: 8),
               ],

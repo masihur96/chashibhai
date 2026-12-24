@@ -247,6 +247,8 @@ class AuthProvider extends ChangeNotifier {
       NotificationService()
           .syncFcmWithBackend(
             userId: _currentUser?.id,
+            role: _currentUser?.role,
+            district: _currentUser?.district,
             authToken: accessToken,
           )
           .ignore();
@@ -266,6 +268,14 @@ class AuthProvider extends ChangeNotifier {
             _browseRole = _currentUser!.role;
           }
           notifyListeners();
+          NotificationService()
+              .syncFcmWithBackend(
+                userId: _currentUser?.id,
+                role: _currentUser?.role,
+                district: _currentUser?.district,
+                authToken: newAccessToken,
+              )
+              .ignore();
           return retriedUser;
         } catch (retryError) {
           debugPrint('Failed /users/me after token refresh: $retryError');
@@ -287,6 +297,14 @@ class AuthProvider extends ChangeNotifier {
               _browseRole = _currentUser!.role;
             }
             notifyListeners();
+            NotificationService()
+                .syncFcmWithBackend(
+                  userId: _currentUser?.id,
+                  role: _currentUser?.role,
+                  district: _currentUser?.district,
+                  authToken: newAccessToken,
+                )
+                .ignore();
             return retriedUser;
           } catch (_) {
             return null;
@@ -428,6 +446,14 @@ class AuthProvider extends ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
+      NotificationService()
+          .syncFcmWithBackend(
+            userId: _currentUser?.id,
+            role: _currentUser?.role,
+            district: _currentUser?.district,
+            authToken: token,
+          )
+          .ignore();
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -469,6 +495,14 @@ class AuthProvider extends ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
+      NotificationService()
+          .syncFcmWithBackend(
+            userId: _currentUser?.id,
+            role: _currentUser?.role,
+            district: _currentUser?.district,
+            authToken: token,
+          )
+          .ignore();
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -564,6 +598,14 @@ class AuthProvider extends ChangeNotifier {
       );
       _isLoading = false;
       notifyListeners();
+      NotificationService()
+          .syncFcmWithBackend(
+            userId: _currentUser?.id,
+            role: _currentUser?.role,
+            district: _currentUser?.district,
+            authToken: token,
+          )
+          .ignore();
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');

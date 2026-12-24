@@ -6,28 +6,12 @@ class NotificationRepositoryImpl implements NotificationRepository {
   final NotificationRemoteDataSource _remoteDataSource;
 
   NotificationRepositoryImpl({NotificationRemoteDataSource? remoteDataSource})
-      : _remoteDataSource = remoteDataSource ?? NotificationRemoteDataSourceImpl();
+      : _remoteDataSource =
+            remoteDataSource ?? NotificationRemoteDataSourceImpl();
 
   @override
-  Future<List<AppNotification>> getNotifications({
-    int page = 1,
-    int limit = 20,
-    bool? isRead,
-    String? type,
-    String? token,
-  }) {
-    return _remoteDataSource.getNotifications(
-      page: page,
-      limit: limit,
-      isRead: isRead,
-      type: type,
-      token: token,
-    );
-  }
-
-  @override
-  Future<int> getUnreadCount({String? token}) {
-    return _remoteDataSource.getUnreadCount(token: token);
+  Future<List<AppNotification>> getNotifications({String? token}) {
+    return _remoteDataSource.getNotifications(token: token);
   }
 
   @override
@@ -42,92 +26,43 @@ class NotificationRepositoryImpl implements NotificationRepository {
   }
 
   @override
-  Future<bool> markAllAsRead({
-    String? token,
-  }) {
-    return _remoteDataSource.markAllAsRead(
-      token: token,
-    );
-  }
-
-  @override
-  Future<bool> deleteNotification({
-    required String notificationId,
-    String? token,
-  }) {
-    return _remoteDataSource.deleteNotification(
-      notificationId: notificationId,
-      token: token,
-    );
-  }
-
-  @override
   Future<bool> registerFcmToken({
-    required String fcmToken,
+    String? fcmToken,
+    String? deviceType,
+    String? userId,
+    List<String>? topics,
     String? token,
   }) {
     return _remoteDataSource.registerFcmToken(
       fcmToken: fcmToken,
-      token: token,
-    );
-  }
-
-  @override
-  Future<bool> subscribeToFcmTopic({
-    String? topic,
-    String? userId,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? token,
-  }) {
-    return _remoteDataSource.subscribeToFcmTopic(
-      topic: topic,
+      deviceType: deviceType,
       userId: userId,
-      fcmToken: fcmToken,
-      fcmTokens: fcmTokens,
+      topics: topics,
       token: token,
     );
   }
 
   @override
-  Future<bool> unsubscribeFromFcmTopic({
-    String? topic,
-    String? userId,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? token,
-  }) {
-    return _remoteDataSource.unsubscribeFromFcmTopic(
-      topic: topic,
-      userId: userId,
-      fcmToken: fcmToken,
-      fcmTokens: fcmTokens,
-      token: token,
-    );
-  }
-
-  @override
-  Future<bool> sendFcmNotification({
+  Future<bool> sendNotification({
+    required String receiverUuid,
     required String title,
-    required String body,
-    String? topic,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? userId,
-    String? imageUrl,
-    Map<String, dynamic>? data,
+    required String message,
+    Map<String, dynamic>? additionalData,
+    String? image,
     String? token,
   }) {
-    return _remoteDataSource.sendFcmNotification(
+    return _remoteDataSource.sendNotification(
+      receiverUuid: receiverUuid,
       title: title,
-      body: body,
-      topic: topic,
-      fcmToken: fcmToken,
-      fcmTokens: fcmTokens,
-      userId: userId,
-      imageUrl: imageUrl,
-      data: data,
+      message: message,
+      additionalData: additionalData,
+      image: image,
       token: token,
     );
+  }
+
+  @override
+  Future<bool> sendTestNotification({String? token}) {
+    return _remoteDataSource.sendTestNotification(token: token);
   }
 }

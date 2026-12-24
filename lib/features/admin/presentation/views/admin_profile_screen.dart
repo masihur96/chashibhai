@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/bangla_text_renderer.dart';
 import '../../../../core/utils/localization.dart';
 import '../../../../main.dart';
+import '../../../../services/notification_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../account/presentation/views/edit_profile_screen.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -21,7 +22,7 @@ class AdminProfileScreen extends StatefulWidget {
 
 class _AdminProfileScreenState extends State<AdminProfileScreen> {
   bool _twoFactorEnabled = true;
-  bool _pushNotifications = true;
+  bool _pushNotifications = NotificationService().notificationsEnabled;
   bool _isRefreshing = false;
 
   @override
@@ -1601,7 +1602,15 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
             ),
             value: _pushNotifications,
             activeColor: const Color(0xFF2E7D32),
-            onChanged: (v) => setState(() => _pushNotifications = v),
+            onChanged: (v) async {
+              setState(() => _pushNotifications = v);
+              final authProvider = context.read<AuthProvider>();
+              await NotificationService().setNotificationsEnabled(
+                v,
+                userId: authProvider.currentUser?.id,
+                authToken: authProvider.token,
+              );
+            },
           ),
           Divider(height: 1, indent: 64, color: Colors.grey.shade100),
 

@@ -1967,47 +1967,68 @@ class EscrowRecord {
 
 enum GroupBuyStatus { open, active, fulfilled, cancelled }
 
-enum NotificationType { order, payment, alert, promo, bid, demand, group, system }
+enum NotificationType {
+  order,
+  payment,
+  alert,
+  promo,
+  bid,
+  negotiation,
+  demand,
+  group,
+  system,
+}
 
 class AppNotification {
   final String id;
+  final String? userId;
   final String title;
   final String message;
   final DateTime createdAt;
   final NotificationType type;
   final bool isRead;
   final String? typeString;
+  final String? imageUrl;
   final Map<String, dynamic>? data;
 
   AppNotification({
     required this.id,
+    this.userId,
     required this.title,
     required this.message,
     required this.createdAt,
     required this.type,
     this.isRead = false,
     this.typeString,
+    this.imageUrl,
     this.data,
   });
 
+  /// Alias matching the backend `metadata` field.
+  Map<String, dynamic>? get metadata => data;
+
   AppNotification copyWith({
     String? id,
+    String? userId,
     String? title,
     String? message,
     DateTime? createdAt,
     NotificationType? type,
     bool? isRead,
     String? typeString,
+    String? imageUrl,
     Map<String, dynamic>? data,
   }) {
     return AppNotification(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       title: title ?? this.title,
       message: message ?? this.message,
       createdAt: createdAt ?? this.createdAt,
       type: type ?? this.type,
       isRead: isRead ?? this.isRead,
       typeString: typeString ?? this.typeString,
+      imageUrl: imageUrl ?? this.imageUrl,
       data: data ?? this.data,
     );
   }
@@ -2017,7 +2038,10 @@ class AppNotification {
       final str = val?.toString().toLowerCase() ?? '';
       if (str.contains('order')) return NotificationType.order;
       if (str.contains('pay') || str.contains('wallet')) return NotificationType.payment;
-      if (str.contains('bid') || str.contains('offer')) return NotificationType.bid;
+      if (str.contains('negotiat')) return NotificationType.negotiation;
+      if (str.contains('bid') || str.contains('offer') || str.contains('auction')) {
+        return NotificationType.bid;
+      }
       if (str.contains('demand')) return NotificationType.demand;
       if (str.contains('group')) return NotificationType.group;
       if (str.contains('alert') || str.contains('warn')) return NotificationType.alert;
@@ -2029,13 +2053,23 @@ class AppNotification {
     DateTime parseDate(dynamic val) {
       if (val == null) return DateTime.now();
       try {
-        return DateTime.parse(val.toString());
+        return DateTime.parse(val.toString()).toLocal();
       } catch (_) {
         return DateTime.now();
       }
     }
 
-    final rawType = json['type']?.toString();
+    Map<String, dynamic>? parseMap(dynamic val) {
+      if (val is Map<String, dynamic>) return val;
+      if (val is Map) return Map<String, dynamic>.from(val);
+      return null;
+    }
+
+    final parsedMetadata = parseMap(json['metadata']) ??
+        parseMap(json['additional_data']) ??
+        parseMap(json['data']);
+
+    final rawType = json['type']?.toString() ?? parsedMetadata?['type']?.toString();
     final isReadVal = json['isRead'] == true ||
         json['is_read'] == true ||
         json['read'] == true ||
@@ -2051,33 +2085,37 @@ class AppNotification {
         json['subject']?.toString() ??
         (text.isNotEmpty ? (text.length > 30 ? text.substring(0, 30) : text) : 'Notification');
 
+    final rawImage = json['image']?.toString() ??
+        json['imageUrl']?.toString() ??
+        json['image_url']?.toString();
+
     return AppNotification(
       id: json['id']?.toString() ??
           json['_id']?.toString() ??
           'notif_${DateTime.now().millisecondsSinceEpoch}',
+      userId: json['userId']?.toString() ?? json['user_id']?.toString(),
       title: title,
       message: text,
       createdAt: parseDate(json['createdAt'] ?? json['created_at'] ?? json['timestamp']),
       type: parseType(rawType),
       isRead: isReadVal,
       typeString: rawType,
-      data: json['data'] is Map<String, dynamic>
-          ? json['data'] as Map<String, dynamic>
-          : (json['metadata'] is Map<String, dynamic>
-              ? json['metadata'] as Map<String, dynamic>
-              : null),
+      imageUrl: (rawImage != null && rawImage.trim().isNotEmpty) ? rawImage.trim() : null,
+      data: parsedMetadata,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    if (userId != null) 'userId': userId,
     'title': title,
     'message': message,
     'createdAt': createdAt.toIso8601String(),
     'type': type.name,
     'isRead': isRead,
     if (typeString != null) 'typeString': typeString,
-    if (data != null) 'data': data,
+    if (imageUrl != null) 'image': imageUrl,
+    if (data != null) 'metadata': data,
   };
 }
 

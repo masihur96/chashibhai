@@ -6,11 +6,17 @@ class RegisterFcmTokenUseCase {
   RegisterFcmTokenUseCase(this.repository);
 
   Future<bool> call({
-    required String fcmToken,
+    String? fcmToken,
+    String? deviceType,
+    String? userId,
+    List<String>? topics,
     String? token,
   }) {
     return repository.registerFcmToken(
       fcmToken: fcmToken,
+      deviceType: deviceType,
+      userId: userId,
+      topics: topics,
       token: token,
     );
   }

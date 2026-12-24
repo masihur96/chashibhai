@@ -23,6 +23,7 @@ import '../../../features/group/presentation/views/group_detail_screen.dart';
 import '../../../features/group/presentation/views/groups_list_screen.dart';
 import '../../../features/notification/presentation/state/notification_provider.dart';
 import '../../../features/notification/presentation/views/notification_screen.dart';
+import '../../../services/notification_service.dart';
 import '../../models/models.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/auth_guard.dart';
@@ -50,6 +51,35 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
       GlobalKey<_MarketplaceTabState>();
 
   int _currentIndex = 0;
+  String? _lastSyncedUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      NotificationService().consumePendingNotificationTap();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final authProvider = context.watch<AuthProvider>();
+    final userId = authProvider.currentUser?.id;
+    if (userId != _lastSyncedUserId) {
+      _lastSyncedUserId = userId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final notifProvider = context.read<NotificationProvider>();
+        if (userId != null) {
+          notifProvider.fetchNotifications(token: authProvider.token);
+        } else {
+          notifProvider.clearNotifications();
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -506,7 +536,9 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                       ),
                     ).then((_) {
                       if (context.mounted) {
-                        notifProvider.fetchUnreadCount();
+                        notifProvider.fetchUnreadCount(
+                          token: context.read<AuthProvider>().token,
+                        );
                       }
                     });
                   },

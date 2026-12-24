@@ -8,6 +8,7 @@ import '../../../buyer/presentation/state/demand_provider.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 import '../state/app_state_provider.dart';
 import '../../../../core/utils/localization.dart';
+import '../../../../services/notification_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -17,8 +18,14 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _notificationsEnabled = true;
+  bool _notificationsEnabled = NotificationService().notificationsEnabled;
   bool _biometricEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationsEnabled = NotificationService().notificationsEnabled;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,9 +50,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _buildSwitchTile(
             Icons.notifications_active_outlined,
             'push_notifications'.tr(languageCode),
-            'Receive alerts about your orders',
+            isBangla
+                ? 'অর্ডার, বিড ও বাজারের আপডেট পান'
+                : 'Receive alerts about your orders',
             _notificationsEnabled,
-            (v) => setState(() => _notificationsEnabled = v),
+            (v) async {
+              setState(() => _notificationsEnabled = v);
+              final authProvider = context.read<AuthProvider>();
+              await NotificationService().setNotificationsEnabled(
+                v,
+                userId: authProvider.currentUser?.id,
+                authToken: authProvider.token,
+              );
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    v
+                        ? (isBangla
+                            ? 'পুশ নোটিফিকেশন চালু করা হয়েছে'
+                            : 'Push notifications enabled')
+                        : (isBangla
+                            ? 'পুশ নোটিফিকেশন বন্ধ করা হয়েছে'
+                            : 'Push notifications muted'),
+                  ),
+                  backgroundColor: const Color(0xFF2E7D32),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
           ),
           _buildLanguageTile(languageCode),
           

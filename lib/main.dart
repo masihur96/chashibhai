@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import './core/models/models.dart';
 import './core/utils/auth_guard.dart';
 import './core/utils/localization.dart';
+import './core/utils/router.dart';
 import './core/utils/storage_service.dart';
 import './core/widgets/language_toggle_button.dart';
 import './core/widgets/role_mode_switcher.dart';
@@ -29,6 +30,7 @@ import './features/farmer/presentation/views/farmer_dashboard.dart';
 import './features/group/presentation/state/group_provider.dart';
 import './features/group/presentation/views/groups_list_screen.dart';
 import './features/notification/presentation/state/notification_provider.dart';
+import './features/notification/presentation/utils/notification_navigation_helper.dart';
 import './features/splash/presentation/views/splash_screen.dart';
 import './features/wallet/presentation/state/order_provider.dart';
 import './features/wallet/presentation/views/transactions_screen.dart';
@@ -67,14 +69,35 @@ void main() async {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  @override
+  void initState() {
+    super.initState();
+    final notificationService = NotificationService();
+    notificationService.onNotificationTap = (data) {
+      NotificationNavigationHelper.handlePayload(data);
+    };
+    notificationService.onSessionCleared = () {
+      if (!mounted) return;
+      try {
+        context.read<NotificationProvider>().clearNotifications();
+      } catch (_) {}
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final languageCode = context.watch<AppStateProvider>().appLocale;
 
     return MaterialApp(
+      navigatorKey: AppRouter.navigatorKey,
       title: 'চাষী মঞ্চ',
       debugShowCheckedModeBanner: false,
       locale: Locale(languageCode),

@@ -83,15 +83,11 @@ class ApiPath {
 
   // Notifications
   static String get notifications => '$baseUrl/notifications';
-  static String get notificationsUnreadCount => '$baseUrl/notifications/unread-count';
-  static String notificationById(String id) => '$baseUrl/notifications/$id';
-  static String markNotificationRead(String id) => '$baseUrl/notifications/$id/read';
-  static String get markAllNotificationsRead => '$baseUrl/notifications/read-all';
-  static String deleteNotification(String id) => '$baseUrl/notifications/$id';
-  static String get registerFcmToken => '$baseUrl/notifications/fcm/token';
-  static String get subscribeFcmTopic => '$baseUrl/notifications/fcm/topics/subscribe';
-  static String get unsubscribeFcmTopic => '$baseUrl/notifications/fcm/topics/unsubscribe';
-  static String get sendFcmNotification => '$baseUrl/notifications/fcm/send';
+  static String markNotificationRead(String id) =>
+      '$baseUrl/notifications/${Uri.encodeComponent(id)}/read';
+  static String get registerFcmToken => '$baseUrl/notifications/fcm-token';
+  static String get sendNotification => '$baseUrl/notifications/send';
+  static String get sendTestNotification => '$baseUrl/notifications/send-test';
 
   // Reviews
   static String get reviews => '$baseUrl/reviews';

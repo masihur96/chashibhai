@@ -1,96 +1,95 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../../configs/network/api_logger.dart';
 import '../../../../core/constants/api_path.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/token_refresh_service.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../models/register_fcm_token_request_model.dart';
+import '../models/send_notification_request_model.dart';
 
 abstract class NotificationRemoteDataSource {
-  Future<List<AppNotification>> getNotifications({
-    int page = 1,
-    int limit = 20,
-    bool? isRead,
-    String? type,
-    String? token,
-  });
-
-  Future<int> getUnreadCount({
-    String? token,
-  });
+  Future<List<AppNotification>> getNotifications({String? token});
 
   Future<bool> markAsRead({
     required String notificationId,
     String? token,
   });
 
-  Future<bool> markAllAsRead({
-    String? token,
-  });
-
-  Future<bool> deleteNotification({
-    required String notificationId,
-    String? token,
-  });
-
   Future<bool> registerFcmToken({
-    required String fcmToken,
-    String? token,
-  });
-
-  Future<bool> subscribeToFcmTopic({
-    String? topic,
-    String? userId,
     String? fcmToken,
-    List<String>? fcmTokens,
-    String? token,
-  });
-
-  Future<bool> unsubscribeFromFcmTopic({
-    String? topic,
+    String? deviceType,
     String? userId,
-    String? fcmToken,
-    List<String>? fcmTokens,
+    List<String>? topics,
     String? token,
   });
 
-  Future<bool> sendFcmNotification({
+  Future<bool> sendNotification({
+    required String receiverUuid,
     required String title,
-    required String body,
-    String? topic,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? userId,
-    String? imageUrl,
-    Map<String, dynamic>? data,
+    required String message,
+    Map<String, dynamic>? additionalData,
+    String? image,
     String? token,
   });
+
+  Future<bool> sendTestNotification({String? token});
+}
+
+class _HttpCallResult {
+  final int statusCode;
+  final String rawBody;
+  final dynamic decodedJson;
+
+  const _HttpCallResult({
+    required this.statusCode,
+    required this.rawBody,
+    required this.decodedJson,
+  });
+
+  bool get isSuccess => statusCode >= 200 && statusCode < 300;
 }
 
 class NotificationRemoteDataSourceImpl implements NotificationRemoteDataSource {
   final HttpClient _client;
-
-  /// Default fallback token from user cURL specification
-  static const String defaultFallbackToken =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzOTVlMjQzOS0wOTlmLTQxZGEtYTczOS0wMTlmNWEwOGU1MDQiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTEiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5NTI2MzQwMiwiZXhwIjoxNzk1MjY0MzAyfQ.bBzXkK-A8EKBmCnQytF6bCoDBKdcIGIHrtU5Pey6Yqw';
 
   NotificationRemoteDataSourceImpl({HttpClient? client})
       : _client = client ?? HttpClient() {
     _client.connectionTimeout = const Duration(seconds: 15);
   }
 
-  Future<String> _resolveToken(String? explicitToken) async {
-    if (explicitToken != null && explicitToken.isNotEmpty) {
-      return explicitToken;
+  static String resolveDeviceType() {
+    if (kIsWeb) return 'web';
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'android';
+      case TargetPlatform.iOS:
+        return 'ios';
+      case TargetPlatform.macOS:
+        return 'macos';
+      case TargetPlatform.windows:
+        return 'windows';
+      case TargetPlatform.linux:
+        return 'linux';
+      case TargetPlatform.fuchsia:
+        return 'fuchsia';
+    }
+  }
+
+  Future<String?> _resolveToken(String? explicitToken) async {
+    if (explicitToken != null && explicitToken.trim().isNotEmpty) {
+      return explicitToken.trim();
     }
     try {
       final stored = await StorageService().getAccessToken();
-      if (stored != null && stored.isNotEmpty) {
-        return stored;
+      if (stored != null && stored.trim().isNotEmpty) {
+        return stored.trim();
       }
     } catch (_) {}
-    return defaultFallbackToken;
+    return null;
   }
 
   Future<String?> _attemptRefreshToken() async {
@@ -101,198 +100,155 @@ class NotificationRemoteDataSourceImpl implements NotificationRemoteDataSource {
     }
   }
 
-  @override
-  Future<List<AppNotification>> getNotifications({
-    int page = 1,
-    int limit = 20,
-    bool? isRead,
-    String? type,
-    String? token,
+  String _extractErrorMessage(
+    dynamic decodedJson,
+    int statusCode,
+    String fallbackPrefix,
+  ) {
+    if (decodedJson is Map) {
+      final err = decodedJson['error'] ?? decodedJson['message'];
+      if (err is List) {
+        return err.map((e) => e.toString()).join('; ');
+      }
+      if (err != null && err.toString().trim().isNotEmpty) {
+        return err.toString();
+      }
+    }
+    return '$fallbackPrefix (Status: $statusCode)';
+  }
+
+  /// Executes an HTTP request with optional bearer authentication,
+  /// automatic 401 token refresh + retry, and structured API logging.
+  Future<_HttpCallResult> _sendRequest({
+    required String method,
+    required Uri uri,
+    Map<String, dynamic>? body,
+    String? explicitToken,
+    bool requiresAuth = true,
   }) async {
-    final queryParams = <String, String>{
-      'page': '$page',
-      'limit': '$limit',
-    };
-    if (isRead != null) {
-      queryParams['isRead'] = isRead.toString();
-    }
-    if (type != null && type.isNotEmpty) {
-      queryParams['type'] = type;
+    String? resolvedToken = await _resolveToken(explicitToken);
+    if (requiresAuth && (resolvedToken == null || resolvedToken.isEmpty)) {
+      throw Exception('Authentication required for $method ${uri.path}');
     }
 
-    final baseUri = Uri.parse(ApiPath.notifications);
-    final uri = baseUri.replace(queryParameters: queryParams);
-    final stopwatch = Stopwatch()..start();
+    final hasBody = body != null;
+    final encodedBody = hasBody ? jsonEncode(body) : null;
 
-    String resolvedToken = await _resolveToken(token);
-    final headers = {
-      'accept': 'application/json',
-      'Authorization': 'Bearer $resolvedToken',
-    };
+    Map<String, String> buildHeaders(String? authToken) => {
+          'accept': 'application/json',
+          if (hasBody) 'content-type': 'application/json',
+          if (authToken != null && authToken.isNotEmpty)
+            'Authorization': 'Bearer $authToken',
+        };
 
+    Future<HttpClientResponse> dispatch(Map<String, String> headers) async {
+      final req = await _client.openUrl(method.toUpperCase(), uri);
+      headers.forEach((key, value) => req.headers.set(key, value));
+      if (encodedBody != null) {
+        req.add(utf8.encode(encodedBody));
+      }
+      return req.close();
+    }
+
+    var headers = buildHeaders(resolvedToken);
     ApiLogger.logRequest(
-      method: 'GET',
+      method: method,
       uri: uri,
       headers: headers,
+      body: body,
     );
 
+    final stopwatch = Stopwatch()..start();
     try {
-      var httpRequest = await _client.getUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      var httpResponse = await httpRequest.close();
+      var response = await dispatch(headers);
       stopwatch.stop();
+      var responseBody = await response.transform(utf8.decoder).join();
+      var decodedJson = _tryDecodeJson(responseBody);
 
-      var responseBody = await httpResponse.transform(utf8.decoder).join();
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      // Handle 401 auto refresh
-      if (httpResponse.statusCode == 401) {
+      if (response.statusCode == 401 && requiresAuth) {
         final newToken = await _attemptRefreshToken();
         if (newToken != null && newToken.isNotEmpty) {
-          resolvedToken = newToken;
-          headers['Authorization'] = 'Bearer $resolvedToken';
-          stopwatch.reset();
-          stopwatch.start();
-
-          httpRequest = await _client.getUrl(uri);
-          headers.forEach((key, value) => httpRequest.headers.set(key, value));
-          httpResponse = await httpRequest.close();
+          headers = buildHeaders(newToken);
+          stopwatch
+            ..reset()
+            ..start();
+          response = await dispatch(headers);
           stopwatch.stop();
-          responseBody = await httpResponse.transform(utf8.decoder).join();
-          try {
-            decodedJson = jsonDecode(responseBody);
-          } catch (_) {
-            decodedJson = null;
-          }
+          responseBody = await response.transform(utf8.decoder).join();
+          decodedJson = _tryDecodeJson(responseBody);
         }
       }
 
-      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+      if (response.statusCode >= 200 && response.statusCode < 300) {
         ApiLogger.logResponse(
-          method: 'GET',
+          method: method,
           uri: uri,
-          statusCode: httpResponse.statusCode,
+          statusCode: response.statusCode,
           duration: stopwatch.elapsed,
           body: decodedJson ?? responseBody,
         );
-
-        return _parseNotificationsList(decodedJson);
       } else {
-        final errorMsg = decodedJson is Map && decodedJson['error'] != null
-            ? decodedJson['error'].toString()
-            : decodedJson is Map && decodedJson['message'] != null
-                ? decodedJson['message'].toString()
-                : 'Failed to fetch notifications (Status: ${httpResponse.statusCode})';
-
+        final err = _extractErrorMessage(
+          decodedJson,
+          response.statusCode,
+          'Notification request failed',
+        );
         ApiLogger.logError(
-          method: 'GET',
+          method: method,
           uri: uri,
-          statusCode: httpResponse.statusCode,
+          statusCode: response.statusCode,
           duration: stopwatch.elapsed,
-          error: errorMsg,
+          error: err,
           body: responseBody,
         );
-        throw Exception(errorMsg);
       }
+
+      return _HttpCallResult(
+        statusCode: response.statusCode,
+        rawBody: responseBody,
+        decodedJson: decodedJson,
+      );
     } catch (e) {
       if (stopwatch.isRunning) stopwatch.stop();
+      ApiLogger.logError(
+        method: method,
+        uri: uri,
+        error: e.toString(),
+      );
       rethrow;
     }
   }
 
+  dynamic _tryDecodeJson(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
-  Future<int> getUnreadCount({String? token}) async {
-    final uri = Uri.parse(ApiPath.notificationsUnreadCount);
-    final stopwatch = Stopwatch()..start();
-
-    String resolvedToken = await _resolveToken(token);
-    final headers = {
-      'accept': 'application/json',
-      'Authorization': 'Bearer $resolvedToken',
-    };
-
-    ApiLogger.logRequest(
+  Future<List<AppNotification>> getNotifications({String? token}) async {
+    final uri = Uri.parse(ApiPath.notifications);
+    final result = await _sendRequest(
       method: 'GET',
       uri: uri,
-      headers: headers,
+      explicitToken: token,
+      requiresAuth: true,
     );
 
-    try {
-      var httpRequest = await _client.getUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      var httpResponse = await httpRequest.close();
-      stopwatch.stop();
-
-      var responseBody = await httpResponse.transform(utf8.decoder).join();
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 401) {
-        final newToken = await _attemptRefreshToken();
-        if (newToken != null && newToken.isNotEmpty) {
-          resolvedToken = newToken;
-          headers['Authorization'] = 'Bearer $resolvedToken';
-          stopwatch.reset();
-          stopwatch.start();
-
-          httpRequest = await _client.getUrl(uri);
-          headers.forEach((key, value) => httpRequest.headers.set(key, value));
-          httpResponse = await httpRequest.close();
-          stopwatch.stop();
-          responseBody = await httpResponse.transform(utf8.decoder).join();
-          try {
-            decodedJson = jsonDecode(responseBody);
-          } catch (_) {
-            decodedJson = null;
-          }
-        }
-      }
-
-      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
-        ApiLogger.logResponse(
-          method: 'GET',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-
-        if (decodedJson is int) return decodedJson;
-        if (decodedJson is num) return decodedJson.toInt();
-        if (decodedJson is Map<String, dynamic>) {
-          final countVal = decodedJson['unreadCount'] ??
-              decodedJson['unread_count'] ??
-              decodedJson['count'] ??
-              decodedJson['total'] ??
-              decodedJson['data']?['unreadCount'] ??
-              decodedJson['data']?['unread_count'] ??
-              decodedJson['data']?['count'] ??
-              decodedJson['data'];
-          if (countVal is num) return countVal.toInt();
-          if (countVal != null) {
-            final parsed = int.tryParse(countVal.toString());
-            if (parsed != null) return parsed;
-          }
-        }
-        return 0;
-      } else {
-        return 0;
-      }
-    } catch (e) {
-      if (stopwatch.isRunning) stopwatch.stop();
-      return 0;
+    if (result.isSuccess) {
+      return _parseNotificationsList(result.decodedJson);
     }
+
+    throw Exception(
+      _extractErrorMessage(
+        result.decodedJson,
+        result.statusCode,
+        'Failed to fetch notifications',
+      ),
+    );
   }
 
   @override
@@ -300,431 +256,129 @@ class NotificationRemoteDataSourceImpl implements NotificationRemoteDataSource {
     required String notificationId,
     String? token,
   }) async {
-    final uri = Uri.parse(ApiPath.markNotificationRead(notificationId));
-    final stopwatch = Stopwatch()..start();
-
-    String resolvedToken = await _resolveToken(token);
-    final headers = {
-      'accept': '*/*',
-      'Authorization': 'Bearer $resolvedToken',
-    };
-
-    ApiLogger.logRequest(
-      method: 'PATCH',
-      uri: uri,
-      headers: headers,
-    );
-
     try {
-      var httpRequest = await _client.patchUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      var httpResponse = await httpRequest.close();
-      stopwatch.stop();
-
-      var responseBody = await httpResponse.transform(utf8.decoder).join();
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 401) {
-        final newToken = await _attemptRefreshToken();
-        if (newToken != null && newToken.isNotEmpty) {
-          resolvedToken = newToken;
-          headers['Authorization'] = 'Bearer $resolvedToken';
-          stopwatch.reset();
-          stopwatch.start();
-
-          httpRequest = await _client.patchUrl(uri);
-          headers.forEach((key, value) => httpRequest.headers.set(key, value));
-          httpResponse = await httpRequest.close();
-          stopwatch.stop();
-          responseBody = await httpResponse.transform(utf8.decoder).join();
-          try {
-            decodedJson = jsonDecode(responseBody);
-          } catch (_) {
-            decodedJson = null;
-          }
-        }
-      }
-
-      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
-        ApiLogger.logResponse(
-          method: 'PATCH',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-        return true;
-      }
-      return false;
-    } catch (_) {
-      if (stopwatch.isRunning) stopwatch.stop();
-      return false;
-    }
-  }
-
-  @override
-  Future<bool> markAllAsRead({
-    String? token,
-  }) async {
-    final uri = Uri.parse(ApiPath.markAllNotificationsRead);
-    final stopwatch = Stopwatch()..start();
-
-    String resolvedToken = await _resolveToken(token);
-    final headers = {
-      'accept': '*/*',
-      'Authorization': 'Bearer $resolvedToken',
-    };
-
-    ApiLogger.logRequest(
-      method: 'PATCH',
-      uri: uri,
-      headers: headers,
-    );
-
-    try {
-      var httpRequest = await _client.patchUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      var httpResponse = await httpRequest.close();
-      stopwatch.stop();
-
-      var responseBody = await httpResponse.transform(utf8.decoder).join();
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 401) {
-        final newToken = await _attemptRefreshToken();
-        if (newToken != null && newToken.isNotEmpty) {
-          resolvedToken = newToken;
-          headers['Authorization'] = 'Bearer $resolvedToken';
-          stopwatch.reset();
-          stopwatch.start();
-
-          httpRequest = await _client.patchUrl(uri);
-          headers.forEach((key, value) => httpRequest.headers.set(key, value));
-          httpResponse = await httpRequest.close();
-          stopwatch.stop();
-          responseBody = await httpResponse.transform(utf8.decoder).join();
-          try {
-            decodedJson = jsonDecode(responseBody);
-          } catch (_) {
-            decodedJson = null;
-          }
-        }
-      }
-
-      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
-        ApiLogger.logResponse(
-          method: 'PATCH',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-        return true;
-      }
-      return false;
-    } catch (_) {
-      if (stopwatch.isRunning) stopwatch.stop();
-      return false;
-    }
-  }
-
-  @override
-  Future<bool> deleteNotification({
-    required String notificationId,
-    String? token,
-  }) async {
-    final uri = Uri.parse(ApiPath.deleteNotification(notificationId));
-    final stopwatch = Stopwatch()..start();
-
-    String resolvedToken = await _resolveToken(token);
-    final headers = {
-      'accept': '*/*',
-      'Authorization': 'Bearer $resolvedToken',
-    };
-
-    ApiLogger.logRequest(
-      method: 'DELETE',
-      uri: uri,
-      headers: headers,
-    );
-
-    try {
-      var httpRequest = await _client.deleteUrl(uri);
-      headers.forEach((key, value) => httpRequest.headers.set(key, value));
-
-      var httpResponse = await httpRequest.close();
-      stopwatch.stop();
-
-      var responseBody = await httpResponse.transform(utf8.decoder).join();
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 401) {
-        final newToken = await _attemptRefreshToken();
-        if (newToken != null && newToken.isNotEmpty) {
-          resolvedToken = newToken;
-          headers['Authorization'] = 'Bearer $resolvedToken';
-          stopwatch.reset();
-          stopwatch.start();
-
-          httpRequest = await _client.deleteUrl(uri);
-          headers.forEach((key, value) => httpRequest.headers.set(key, value));
-          httpResponse = await httpRequest.close();
-          stopwatch.stop();
-          responseBody = await httpResponse.transform(utf8.decoder).join();
-          try {
-            decodedJson = jsonDecode(responseBody);
-          } catch (_) {
-            decodedJson = null;
-          }
-        }
-      }
-
-      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
-        ApiLogger.logResponse(
-          method: 'DELETE',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-        return true;
-      }
-      return false;
-    } catch (_) {
-      if (stopwatch.isRunning) stopwatch.stop();
-      return false;
-    }
-  }
-
-  /// Shared POST JSON helper with bearer auth, 401 refresh retry, and logging.
-  Future<bool> _postFcmJson({
-    required String url,
-    required Map<String, dynamic> body,
-    String? token,
-  }) async {
-    final uri = Uri.parse(url);
-    final stopwatch = Stopwatch()..start();
-    final encodedBody = jsonEncode(body);
-
-    String resolvedToken = await _resolveToken(token);
-    final headers = {
-      'accept': 'application/json',
-      'content-type': 'application/json',
-      'Authorization': 'Bearer $resolvedToken',
-    };
-
-    ApiLogger.logRequest(
-      method: 'POST',
-      uri: uri,
-      headers: headers,
-      body: body,
-    );
-
-    try {
-      Future<HttpClientResponse> sendRequest(Map<String, String> reqHeaders) async {
-        final req = await _client.postUrl(uri);
-        reqHeaders.forEach((key, value) => req.headers.set(key, value));
-        req.add(utf8.encode(encodedBody));
-        return req.close();
-      }
-
-      var httpResponse = await sendRequest(headers);
-      stopwatch.stop();
-
-      var responseBody = await httpResponse.transform(utf8.decoder).join();
-      dynamic decodedJson;
-      try {
-        decodedJson = jsonDecode(responseBody);
-      } catch (_) {
-        decodedJson = null;
-      }
-
-      if (httpResponse.statusCode == 401) {
-        final newToken = await _attemptRefreshToken();
-        if (newToken != null && newToken.isNotEmpty) {
-          resolvedToken = newToken;
-          headers['Authorization'] = 'Bearer $resolvedToken';
-          stopwatch.reset();
-          stopwatch.start();
-          httpResponse = await sendRequest(headers);
-          stopwatch.stop();
-          responseBody = await httpResponse.transform(utf8.decoder).join();
-          try {
-            decodedJson = jsonDecode(responseBody);
-          } catch (_) {
-            decodedJson = null;
-          }
-        }
-      }
-
-      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
-        ApiLogger.logResponse(
-          method: 'POST',
-          uri: uri,
-          statusCode: httpResponse.statusCode,
-          duration: stopwatch.elapsed,
-          body: decodedJson ?? responseBody,
-        );
-        return true;
-      }
-
-      final errorMsg = decodedJson is Map && decodedJson['error'] != null
-          ? decodedJson['error'].toString()
-          : decodedJson is Map && decodedJson['message'] != null
-              ? decodedJson['message'].toString()
-              : 'FCM request failed (Status: ${httpResponse.statusCode})';
-      ApiLogger.logError(
-        method: 'POST',
+      final uri = Uri.parse(ApiPath.markNotificationRead(notificationId));
+      final result = await _sendRequest(
+        method: 'PATCH',
         uri: uri,
-        statusCode: httpResponse.statusCode,
-        duration: stopwatch.elapsed,
-        error: errorMsg,
-        body: responseBody,
+        explicitToken: token,
+        requiresAuth: true,
       );
-      return false;
-    } catch (e) {
-      if (stopwatch.isRunning) stopwatch.stop();
-      ApiLogger.logError(
-        method: 'POST',
-        uri: uri,
-        error: e.toString(),
-      );
+      return result.isSuccess;
+    } catch (_) {
       return false;
     }
   }
 
   @override
   Future<bool> registerFcmToken({
-    required String fcmToken,
-    String? token,
-  }) {
-    return _postFcmJson(
-      url: ApiPath.registerFcmToken,
-      body: {'token': fcmToken},
-      token: token,
-    );
-  }
-
-  @override
-  Future<bool> subscribeToFcmTopic({
-    String? topic,
-    String? userId,
     String? fcmToken,
-    List<String>? fcmTokens,
-    String? token,
-  }) {
-    final payload = <String, dynamic>{
-      if (topic != null && topic.isNotEmpty) 'topic': topic,
-      if (userId != null && userId.isNotEmpty) 'userId': userId,
-      if (fcmToken != null && fcmToken.isNotEmpty) 'token': fcmToken,
-      if (fcmTokens != null && fcmTokens.isNotEmpty) 'tokens': fcmTokens,
-    };
-    return _postFcmJson(
-      url: ApiPath.subscribeFcmTopic,
-      body: payload,
-      token: token,
-    );
-  }
-
-  @override
-  Future<bool> unsubscribeFromFcmTopic({
-    String? topic,
+    String? deviceType,
     String? userId,
-    String? fcmToken,
-    List<String>? fcmTokens,
+    List<String>? topics,
     String? token,
-  }) {
-    final payload = <String, dynamic>{
-      if (topic != null && topic.isNotEmpty) 'topic': topic,
-      if (userId != null && userId.isNotEmpty) 'userId': userId,
-      if (fcmToken != null && fcmToken.isNotEmpty) 'token': fcmToken,
-      if (fcmTokens != null && fcmTokens.isNotEmpty) 'tokens': fcmTokens,
-    };
-    return _postFcmJson(
-      url: ApiPath.unsubscribeFcmTopic,
-      body: payload,
-      token: token,
-    );
+  }) async {
+    try {
+      final request = RegisterFcmTokenRequestModel(
+        token: fcmToken,
+        deviceType: (deviceType != null && deviceType.trim().isNotEmpty)
+            ? deviceType.trim()
+            : resolveDeviceType(),
+        userId: userId,
+        topics: topics,
+      );
+      final result = await _sendRequest(
+        method: 'POST',
+        uri: Uri.parse(ApiPath.registerFcmToken),
+        body: request.toJson(),
+        explicitToken: token,
+        requiresAuth: true,
+      );
+      return result.isSuccess;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
-  Future<bool> sendFcmNotification({
+  Future<bool> sendNotification({
+    required String receiverUuid,
     required String title,
-    required String body,
-    String? topic,
-    String? fcmToken,
-    List<String>? fcmTokens,
-    String? userId,
-    String? imageUrl,
-    Map<String, dynamic>? data,
+    required String message,
+    Map<String, dynamic>? additionalData,
+    String? image,
     String? token,
-  }) {
-    final payload = <String, dynamic>{
-      'title': title,
-      'body': body,
-      if (topic != null && topic.isNotEmpty) 'topic': topic,
-      if (fcmToken != null && fcmToken.isNotEmpty) 'token': fcmToken,
-      if (fcmTokens != null && fcmTokens.isNotEmpty) 'tokens': fcmTokens,
-      if (userId != null && userId.isNotEmpty) 'userId': userId,
-      if (imageUrl != null && imageUrl.isNotEmpty) 'imageUrl': imageUrl,
-      if (data != null && data.isNotEmpty) 'data': data,
-    };
-    return _postFcmJson(
-      url: ApiPath.sendFcmNotification,
-      body: payload,
-      token: token,
-    );
+  }) async {
+    try {
+      final request = SendNotificationRequestModel(
+        receiverUuid: receiverUuid,
+        title: title,
+        message: message,
+        additionalData: additionalData,
+        image: image,
+      );
+      final result = await _sendRequest(
+        method: 'POST',
+        uri: Uri.parse(ApiPath.sendNotification),
+        body: request.toJson(),
+        explicitToken: token,
+        requiresAuth: true,
+      );
+      return result.isSuccess;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> sendTestNotification({String? token}) async {
+    try {
+      final result = await _sendRequest(
+        method: 'POST',
+        uri: Uri.parse(ApiPath.sendTestNotification),
+        explicitToken: token,
+        requiresAuth: false,
+      );
+      return result.isSuccess;
+    } catch (_) {
+      return false;
+    }
   }
 
   List<AppNotification> _parseNotificationsList(dynamic decodedJson) {
     if (decodedJson == null) return [];
     if (decodedJson is List) {
       return decodedJson
-          .map((e) => e is Map<String, dynamic> ? AppNotification.fromJson(e) : null)
-          .whereType<AppNotification>()
+          .whereType<Map>()
+          .map((e) => AppNotification.fromJson(Map<String, dynamic>.from(e)))
           .toList();
     }
-    if (decodedJson is Map<String, dynamic>) {
-      if (decodedJson['data'] is List) {
-        return (decodedJson['data'] as List)
-            .map((e) => e is Map<String, dynamic> ? AppNotification.fromJson(e) : null)
-            .whereType<AppNotification>()
+    if (decodedJson is Map) {
+      final map = Map<String, dynamic>.from(decodedJson);
+      final data = map['data'];
+      if (data is List) {
+        return data
+            .whereType<Map>()
+            .map((e) => AppNotification.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
-      if (decodedJson['notifications'] is List) {
-        return (decodedJson['notifications'] as List)
-            .map((e) => e is Map<String, dynamic> ? AppNotification.fromJson(e) : null)
-            .whereType<AppNotification>()
+      if (map['notifications'] is List) {
+        return (map['notifications'] as List)
+            .whereType<Map>()
+            .map((e) => AppNotification.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
-      if (decodedJson['data'] is Map && decodedJson['data']['notifications'] is List) {
-        return (decodedJson['data']['notifications'] as List)
-            .map((e) => e is Map<String, dynamic> ? AppNotification.fromJson(e) : null)
-            .whereType<AppNotification>()
+      if (data is Map && data['notifications'] is List) {
+        return (data['notifications'] as List)
+            .whereType<Map>()
+            .map((e) => AppNotification.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
-      if (decodedJson['data'] is Map<String, dynamic>) {
-        return [AppNotification.fromJson(decodedJson['data'] as Map<String, dynamic>)];
+      if (data is Map) {
+        return [AppNotification.fromJson(Map<String, dynamic>.from(data))];
       }
-      if (decodedJson.containsKey('id') || decodedJson.containsKey('title')) {
-        return [AppNotification.fromJson(decodedJson)];
+      if (map.containsKey('id') || map.containsKey('title')) {
+        return [AppNotification.fromJson(map)];
       }
     }
     return [];
