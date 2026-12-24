@@ -1913,9 +1913,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5EAF0)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F172A),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1930,9 +1937,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                 accentColor: root.isFarmer
                     ? const Color(0xFF2E7D32)
                     : const Color(0xFF1565C0),
-                radius: 19,
+                roleIcon: root.isFarmer
+                    ? Icons.agriculture_rounded
+                    : Icons.shopping_bag_outlined,
+                radius: 20,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: _buildNegotiationCommentBubble(
                   authorName: root.authorName,
@@ -1947,10 +1957,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   statusColor: statusColor,
                   timestamp: root.createdAt,
                   priceText:
-                      '${currencyFormat.format(root.amount)} / ${_product.unit}',
+                      '${currencyFormat.format(root.amount)}/${_product.unit}',
+                  quantityText: root.quantity != null && root.quantity! > 0
+                      ? '${_formatQuantity(root.quantity!)} ${_product.unit}'
+                      : null,
+                  totalAmountText: root.quantity != null && root.quantity! > 0
+                      ? currencyFormat.format(root.amount * root.quantity!)
+                      : null,
                   note: root.note,
                   isRoot: true,
-                  bubbleColor: Colors.white,
+                  bubbleColor: const Color(0xFFF8FAFC),
                   footer: buildItemActions(root),
                 ),
               ),
@@ -1959,14 +1975,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
 
           // Nested Replies with left thread rail
           if (replies.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Container(
-              margin: const EdgeInsets.only(left: 18),
+              margin: const EdgeInsets.only(left: 20),
               padding: const EdgeInsets.only(left: 12),
               decoration: const BoxDecoration(
                 border: Border(
                   left: BorderSide(
-                    color: Color(0xFFD0D9E3),
+                    color: Color(0xFFCBD5E1),
                     width: 2,
                   ),
                 ),
@@ -1987,9 +2003,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                           accentColor: reply.isFarmer
                               ? const Color(0xFF2E7D32)
                               : const Color(0xFF1565C0),
-                          radius: 14,
+                          roleIcon: reply.isFarmer
+                              ? Icons.agriculture_rounded
+                              : Icons.shopping_bag_outlined,
+                          radius: 15,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: _buildNegotiationCommentBubble(
                             authorName: reply.authorName,
@@ -2002,12 +2021,21 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                                 : const Color(0xFF1565C0),
                             timestamp: reply.createdAt,
                             priceText:
-                                '${currencyFormat.format(reply.amount)} / ${_product.unit}',
+                                '${currencyFormat.format(reply.amount)}/${_product.unit}',
+                            quantityText:
+                                reply.quantity != null && reply.quantity! > 0
+                                    ? '${_formatQuantity(reply.quantity!)} ${_product.unit}'
+                                    : null,
+                            totalAmountText:
+                                reply.quantity != null && reply.quantity! > 0
+                                    ? currencyFormat
+                                        .format(reply.amount * reply.quantity!)
+                                    : null,
                             note: reply.note,
                             isRoot: false,
                             bubbleColor: reply.isFarmer
-                                ? const Color(0xFFF2F8F3)
-                                : const Color(0xFFF1F6FD),
+                                ? const Color(0xFFF3FAF4)
+                                : const Color(0xFFF3F7FE),
                             footer: buildItemActions(reply),
                           ),
                         ),
@@ -2061,6 +2089,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   : neg.buyerAvatarUrl),
           isFarmer: isFarmer,
           amount: offer.amount,
+          quantity: offer.quantity ?? neg.quantity,
           note: offer.note,
           createdAt: offer.createdAt,
         );
@@ -2074,6 +2103,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         avatarUrl: neg.buyerAvatarUrl,
         isFarmer: false,
         amount: initialAmount,
+        quantity: neg.quantity,
         note: neg.message,
         createdAt: neg.createdAt ?? DateTime.now(),
       ),
@@ -2084,24 +2114,66 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     String? avatarUrl,
     required String name,
     required Color accentColor,
+    IconData? roleIcon,
     double radius = 18,
   }) {
     final hasImage = avatarUrl != null && avatarUrl.trim().isNotEmpty;
     final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: accentColor.withValues(alpha: 0.14),
-      backgroundImage: hasImage ? NetworkImage(avatarUrl.trim()) : null,
-      child: hasImage
-          ? null
-          : Text(
-              initial,
-              style: GoogleFonts.outfit(
-                fontSize: radius * 0.72,
-                fontWeight: FontWeight.bold,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white,
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.35),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accentColor.withValues(alpha: 0.12),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: CircleAvatar(
+            radius: radius,
+            backgroundColor: accentColor.withValues(alpha: 0.12),
+            backgroundImage: hasImage ? NetworkImage(avatarUrl.trim()) : null,
+            child: hasImage
+                ? null
+                : Text(
+                    initial,
+                    style: GoogleFonts.outfit(
+                      fontSize: radius * 0.75,
+                      fontWeight: FontWeight.w700,
+                      color: accentColor,
+                    ),
+                  ),
+          ),
+        ),
+        if (roleIcon != null)
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
                 color: accentColor,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child: Icon(
+                roleIcon,
+                size: radius >= 18 ? 10 : 8.5,
+                color: Colors.white,
               ),
             ),
+          ),
+      ],
     );
   }
 
@@ -2114,13 +2186,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     Color? statusColor,
     required DateTime timestamp,
     required String priceText,
+    String? quantityText,
+    String? totalAmountText,
     String? note,
     required bool isRoot,
     Color? bubbleColor,
     Widget? footer,
   }) {
     final bgColor = bubbleColor ??
-        (isRoot ? const Color(0xFFF6F8FA) : const Color(0xFFF9FBFD));
+        (isRoot ? const Color(0xFFF8FAFC) : const Color(0xFFF9FBFD));
 
     return Container(
       width: double.infinity,
@@ -2131,69 +2205,49 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE3E8EF)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  authorName,
-                  style: GoogleFonts.outfit(
-                    fontSize: isRoot ? 14.5 : 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey.shade900,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  _formatBidTime(timestamp.toLocal()),
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.grey.shade500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: roleColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: roleColor.withValues(alpha: 0.25)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Icon(roleIcon, size: 11.5, color: roleColor),
-                    const SizedBox(width: 4),
                     Text(
-                      roleLabel,
+                      authorName,
                       style: GoogleFonts.outfit(
-                        fontSize: 10.5,
+                        fontSize: isRoot ? 14.5 : 13.5,
                         fontWeight: FontWeight.w700,
-                        color: roleColor,
+                        color: const Color(0xFF0F172A),
+                        height: 1.2,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: roleColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        roleLabel,
+                        style: GoogleFonts.outfit(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: roleColor,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               if (statusLabel != null && statusColor != null)
                 Container(
                   padding:
@@ -2201,6 +2255,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   decoration: BoxDecoration(
                     color: statusColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: statusColor.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -2217,41 +2274,83 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                       Text(
                         statusLabel,
                         style: GoogleFonts.outfit(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
                           color: statusColor,
+                          letterSpacing: 0.3,
                         ),
                       ),
                     ],
                   ),
                 ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2E7D32).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: const Color(0xFF2E7D32).withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Text(
-                  priceText,
-                  style: GoogleFonts.outfit(
-                    fontSize: isRoot ? 12.5 : 12,
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF1B5E20),
-                  ),
-                ),
-              ),
             ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            _formatBidTime(timestamp.toLocal()),
+            style: GoogleFonts.outfit(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: const Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 9),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildOfferMetricItem(
+                    label: 'Unit Price',
+                    value: priceText,
+                    valueColor: const Color(0xFF0F172A),
+                  ),
+                ),
+                if (quantityText != null) ...[
+                  Container(
+                    width: 1,
+                    height: 26,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    color: const Color(0xFFE2E8F0),
+                  ),
+                  Expanded(
+                    child: _buildOfferMetricItem(
+                      label: 'Quantity',
+                      value: quantityText,
+                      valueColor: const Color(0xFF0D47A1),
+                    ),
+                  ),
+                ],
+                if (totalAmountText != null) ...[
+                  Container(
+                    width: 1,
+                    height: 26,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    color: const Color(0xFFE2E8F0),
+                  ),
+                  Expanded(
+                    child: _buildOfferMetricItem(
+                      label: 'Total',
+                      value: totalAmountText,
+                      valueColor: const Color(0xFF1B5E20),
+                      isEmphasized: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           if (note != null && note.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
               note.trim(),
               style: GoogleFonts.outfit(
-                fontSize: isRoot ? 13.5 : 13,
+                fontSize: isRoot ? 13 : 12.5,
                 color: const Color(0xFF334155),
                 height: 1.4,
               ),
@@ -2260,6 +2359,39 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           if (footer != null) footer,
         ],
       ),
+    );
+  }
+
+  Widget _buildOfferMetricItem({
+    required String label,
+    required String value,
+    required Color valueColor,
+    bool isEmphasized = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.outfit(
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: const Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.outfit(
+            fontSize: isEmphasized ? 13 : 12,
+            fontWeight: isEmphasized ? FontWeight.w700 : FontWeight.w600,
+            color: valueColor,
+          ),
+        ),
+      ],
     );
   }
 
@@ -3560,6 +3692,7 @@ class _BuyerThreadComment {
   final String? avatarUrl;
   final bool isFarmer;
   final double amount;
+  final double? quantity;
   final String? note;
   final DateTime createdAt;
 
@@ -3568,6 +3701,7 @@ class _BuyerThreadComment {
     this.avatarUrl,
     required this.isFarmer,
     required this.amount,
+    this.quantity,
     this.note,
     required this.createdAt,
   });
