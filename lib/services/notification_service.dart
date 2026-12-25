@@ -920,6 +920,68 @@ class NotificationService extends ChangeNotifier {
     );
   }
 
+  /// Returns true if [error] represents an insufficient wallet balance failure.
+  static bool isInsufficientBalanceError(Object error) {
+    final lowerMsg = error.toString().toLowerCase();
+    if (lowerMsg.contains('insufficient') ||
+        lowerMsg.contains('not enough balance') ||
+        lowerMsg.contains('not enough fund') ||
+        lowerMsg.contains('low balance')) {
+      return true;
+    }
+    if (lowerMsg.contains('timeout') ||
+        lowerMsg.contains('socket') ||
+        lowerMsg.contains('connection')) {
+      return false;
+    }
+    return lowerMsg.contains('balance') ||
+        lowerMsg.contains('wallet') ||
+        lowerMsg.contains('fund');
+  }
+
+  /// Sends a wallet recharge push alert to [receiverUserId] when balance is insufficient.
+  Future<bool> notifyInsufficientWalletBalance({
+    required String receiverUserId,
+    required String contextLabel,
+    double? requiredAmount,
+    String? negotiationId,
+    String? productId,
+    String? demandId,
+    String? orderId,
+    String? authToken,
+  }) {
+    final cleanReceiver = receiverUserId.trim();
+    if (cleanReceiver.isEmpty) {
+      return Future<bool>.value(false);
+    }
+
+    final amountHint = (requiredAmount != null && requiredAmount > 0)
+        ? ' (৳${requiredAmount.toStringAsFixed(requiredAmount % 1 == 0 ? 0 : 2)} needed)'
+        : '';
+    final label =
+        contextLabel.trim().isNotEmpty ? contextLabel.trim() : 'your deal';
+
+    return sendPushNotification(
+      title: 'Insufficient Wallet Balance ⚠️',
+      body:
+          'Please add funds to your wallet$amountHint so $label can be confirmed.',
+      userId: cleanReceiver,
+      data: {
+        'type': 'wallet_recharge',
+        'path': '/wallet',
+        'insufficientBalance': true,
+        if (negotiationId != null && negotiationId.isNotEmpty)
+          'negotiationId': negotiationId,
+        if (productId != null && productId.isNotEmpty) 'productId': productId,
+        if (demandId != null && demandId.isNotEmpty) 'demandId': demandId,
+        if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
+        if (requiredAmount != null && requiredAmount > 0)
+          'requiredAmount': requiredAmount,
+      },
+      authToken: authToken,
+    );
+  }
+
   /// Dispatches a push notification via `POST /api/v1/notifications/send`.
   Future<bool> sendPushNotification({
     required String title,
@@ -976,7 +1038,10 @@ class NotificationService extends ChangeNotifier {
     if (source == null || source.isEmpty) return null;
     final enriched = Map<String, dynamic>.from(source);
     if (!enriched.containsKey('path')) {
-      if (enriched['orderId'] != null) {
+      final rawType = enriched['type']?.toString().toLowerCase() ?? '';
+      if (rawType == 'wallet_recharge' || rawType.contains('wallet')) {
+        enriched['path'] = '/wallet';
+      } else if (enriched['orderId'] != null) {
         enriched['path'] = '/orders';
         enriched['uuid'] ??= enriched['orderId'];
       } else if (enriched['negotiationId'] != null) {
@@ -991,8 +1056,6 @@ class NotificationService extends ChangeNotifier {
       } else if (enriched['productId'] != null) {
         enriched['path'] = '/products';
         enriched['uuid'] ??= enriched['productId'];
-      } else if (enriched['type'] == 'wallet_recharge') {
-        enriched['path'] = '/wallet';
       } else {
         enriched['path'] = '/home';
       }

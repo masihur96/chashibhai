@@ -260,11 +260,24 @@ class DemandProvider extends ChangeNotifier {
     String? farmerId,
     String? productName,
     String? buyerName,
+    String? previousHighestBidderId,
+    double? previousHighestAmount,
     String? token,
   }) async {
     _isPlacingBid = true;
     _bidError = null;
     notifyListeners();
+
+    final existingProductBids =
+        _bids.where((b) => b.productId == productId).toList()
+          ..sort((a, b) => b.amount.compareTo(a.amount));
+    final prevHighest =
+        existingProductBids.isNotEmpty ? existingProductBids.first : null;
+    final outbidUserId = (previousHighestBidderId != null &&
+            previousHighestBidderId.isNotEmpty)
+        ? previousHighestBidderId
+        : (prevHighest?.buyerId ?? '');
+    final prevHighestAmount = previousHighestAmount ?? prevHighest?.amount;
 
     try {
       final newBid = await _createBidUseCase(
@@ -281,14 +294,17 @@ class DemandProvider extends ChangeNotifier {
       _isPlacingBid = false;
       notifyListeners();
 
-      if (farmerId != null && farmerId.isNotEmpty) {
+      final itemLabel =
+          (productName != null && productName.trim().isNotEmpty)
+              ? productName.trim()
+              : 'this auction';
+
+      if (farmerId != null &&
+          farmerId.isNotEmpty &&
+          farmerId != newBid.buyerId) {
         final bidder = (buyerName != null && buyerName.trim().isNotEmpty)
             ? buyerName.trim()
             : 'A buyer';
-        final itemLabel =
-            (productName != null && productName.trim().isNotEmpty)
-                ? productName.trim()
-                : 'your auction';
         NotificationService()
             .sendPushNotification(
               title: 'New Auction Bid 🔨',
@@ -297,6 +313,26 @@ class DemandProvider extends ChangeNotifier {
               userId: farmerId,
               data: {
                 'type': 'bid',
+                'productId': productId,
+                'bidId': newBid.id,
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
+
+      if (outbidUserId.isNotEmpty &&
+          outbidUserId != newBid.buyerId &&
+          outbidUserId != farmerId &&
+          (prevHighestAmount == null || amount > prevHighestAmount)) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'Outbid Alert 🔔',
+              body:
+                  'A higher bid of ৳${amount.toStringAsFixed(0)} was placed on $itemLabel. Bid higher to reclaim the lead!',
+              userId: outbidUserId,
+              data: {
+                'type': 'outbid',
                 'productId': productId,
                 'bidId': newBid.id,
               },

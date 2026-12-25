@@ -2549,18 +2549,23 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       _undoneNegotiations.remove(neg.id);
     });
     final previousNeg = neg;
-    String? resolvedToken;
     try {
       final token = await _resolveNegotiationToken();
-      resolvedToken = token;
       if (!context.mounted) return;
       final negProv = context.read<NegotiationProvider>();
+      final currentUserId = context.read<AuthProvider>().currentUser?.id;
       final recipientUserId = isBuyer
           ? (neg.farmerId.isNotEmpty ? neg.farmerId : _product.farmerId)
           : neg.buyerId;
       await negProv.acceptNegotiationDeal(
         negotiationId: neg.id,
+        senderId: currentUserId,
         recipientUserId: recipientUserId.isNotEmpty ? recipientUserId : null,
+        actedByFarmer: !isBuyer,
+        buyerId: neg.buyerId,
+        farmerId: neg.farmerId.isNotEmpty ? neg.farmerId : _product.farmerId,
+        productName: _product.productName,
+        requiredAmount: neg.totalAmount,
         token: token,
       );
       await _fetchNegotiations();
@@ -2592,42 +2597,45 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       );
     } catch (e) {
       final errorMsg = e.toString().replaceFirst('Exception: ', '');
-      final lowerMsg = errorMsg.toLowerCase();
-      final isInsufficientBalanceError = lowerMsg.contains('insufficient') ||
-          lowerMsg.contains('balance') ||
-          lowerMsg.contains('wallet') ||
-          lowerMsg.contains('fund');
-
-      if (!isBuyer && isInsufficientBalanceError && neg.buyerId.isNotEmpty) {
-        NotificationService()
-            .sendPushNotification(
-              title: 'Insufficient Wallet Balance ⚠️',
-              body:
-                  'Please add funds to your wallet so your negotiation for ${_product.productName} can be accepted.',
-              userId: neg.buyerId,
-              data: {
-                'type': 'wallet_recharge',
-                'negotiationId': neg.id,
-                'productId': _product.id,
-              },
-              authToken: resolvedToken,
-            )
-            .ignore();
-      }
+      final isInsufficientBalanceError =
+          NotificationService.isInsufficientBalanceError(errorMsg);
 
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            !isBuyer && isInsufficientBalanceError && neg.buyerId.isNotEmpty
-                ? 'Buyer has insufficient wallet balance. Notification sent to buyer.'
-                : errorMsg,
+      if (isBuyer && isInsufficientBalanceError) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg),
+            backgroundColor: Colors.red.shade700,
+            action: SnackBarAction(
+              label: 'Add Funds',
+              textColor: Colors.white,
+              onPressed: () {
+                if (!mounted) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        WalletScreen(requiredAmount: neg.totalAmount),
+                  ),
+                );
+              },
+            ),
           ),
-          backgroundColor: (!isBuyer && isInsufficientBalanceError)
-              ? Colors.orange.shade800
-              : Colors.red.shade700,
-        ),
-      );
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              !isBuyer && isInsufficientBalanceError && neg.buyerId.isNotEmpty
+                  ? 'Buyer has insufficient wallet balance. Notification sent to buyer.'
+                  : errorMsg,
+            ),
+            backgroundColor: (!isBuyer && isInsufficientBalanceError)
+                ? Colors.orange.shade800
+                : Colors.red.shade700,
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _acceptingNegotiationIds.remove(neg.id));
@@ -2676,7 +2684,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       final negProv = context.read<NegotiationProvider>();
       await negProv.rejectNegotiationDeal(
         negotiationId: neg.id,
+        senderId: authProvider.currentUser?.id,
         recipientUserId: recipientUserId.isNotEmpty ? recipientUserId : null,
+        actedByFarmer: !isBuyer,
         token: token,
       );
       await _fetchNegotiations();
@@ -3291,12 +3301,39 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                                 totalReservedAmount: totalReservedAmount,
                               );
                             } catch (e) {
+                              final errMsg = e
+                                  .toString()
+                                  .replaceFirst('Exception: ', '');
                               setSheetState(() {
                                 isSubmitting = false;
-                                localError = e
-                                    .toString()
-                                    .replaceFirst('Exception: ', '');
+                                localError = errMsg;
                               });
+                              if (NotificationService
+                                      .isInsufficientBalanceError(errMsg) &&
+                                  mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(errMsg),
+                                    backgroundColor: Colors.red.shade700,
+                                    action: SnackBarAction(
+                                      label: 'Add Funds',
+                                      textColor: Colors.white,
+                                      onPressed: () {
+                                        if (!mounted) return;
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => WalletScreen(
+                                              requiredAmount:
+                                                  totalReservedAmount,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                );
+                              }
                             }
                           },
                     style: ElevatedButton.styleFrom(
@@ -3547,6 +3584,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       requireQuantity: false,
       onSubmit: (parsedAmount, parsedQuantity, note) async {
         final negotiationProvider = context.read<NegotiationProvider>();
+        final authProvider = context.read<AuthProvider>();
+        final currentUserId = authProvider.currentUser?.id;
+        final isBuyer = currentUserId != _product.farmerId;
+        final recipientUserId = isBuyer
+            ? (neg.farmerId.isNotEmpty ? neg.farmerId : _product.farmerId)
+            : neg.buyerId;
         final token = await _resolveToken();
 
         await negotiationProvider.submitOffer(
@@ -3554,6 +3597,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           amount: parsedAmount,
           quantity: parsedQuantity,
           note: note,
+          senderId: currentUserId,
+          recipientUserId: recipientUserId.isNotEmpty ? recipientUserId : null,
           token: token,
         );
 

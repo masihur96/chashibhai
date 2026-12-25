@@ -8,7 +8,15 @@ import 'package:provider/provider.dart';
 
 import 'package:chashibhai/core/models/models.dart';
 import 'package:chashibhai/features/account/presentation/state/app_state_provider.dart';
+import 'package:chashibhai/features/admin/data/datasources/admin_remote_data_source.dart';
+import 'package:chashibhai/features/admin/data/models/admin_wallet_model.dart';
+import 'package:chashibhai/features/admin/presentation/providers/admin_user_provider.dart';
+import 'package:chashibhai/features/admin/presentation/providers/admin_wallet_provider.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
+import 'package:chashibhai/features/buyer/data/models/create_bid_request_model.dart';
+import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
+import 'package:chashibhai/features/buyer/presentation/state/demand_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/state/negotiation_provider.dart';
 import 'package:chashibhai/features/notification/data/datasources/notification_remote_data_source.dart';
 import 'package:chashibhai/features/notification/data/models/register_fcm_token_request_model.dart';
 import 'package:chashibhai/features/notification/data/models/send_notification_request_model.dart';
@@ -18,6 +26,8 @@ import 'package:chashibhai/features/notification/domain/usecases/get_notificatio
 import 'package:chashibhai/features/notification/domain/usecases/mark_notification_as_read_usecase.dart';
 import 'package:chashibhai/features/notification/presentation/state/notification_provider.dart';
 import 'package:chashibhai/features/notification/presentation/views/notification_screen.dart';
+import 'package:chashibhai/features/wallet/domain/repositories/wallet_repository.dart';
+import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
 import 'package:chashibhai/services/notification_service.dart';
 
 // ─── Fake HttpClient for testing NotificationRemoteDataSourceImpl ───────────
@@ -143,6 +153,7 @@ class MockNotificationRepository implements NotificationRepository {
   String? lastRegisteredUserId;
   List<String>? lastRegisteredTopics;
   Map<String, dynamic>? lastSentPayload;
+  final List<Map<String, dynamic>> sentPayloads = [];
   int sendTestCallCount = 0;
 
   @override
@@ -196,6 +207,7 @@ class MockNotificationRepository implements NotificationRepository {
       'additional_data': additionalData,
       'image': image,
     };
+    sentPayloads.add(lastSentPayload!);
     return true;
   }
 
@@ -897,4 +909,424 @@ void main() {
       expect(find.text('Close'), findsOneWidget);
     });
   });
+
+  group('Transaction & Action Push Notification Dispatch Tests', () {
+    late MockNotificationRepository mockRepo;
+
+    setUp(() {
+      mockRepo = MockNotificationRepository();
+      NotificationService()
+        ..resetStateForTesting()
+        ..setRepositoryForTesting(mockRepo);
+    });
+
+    tearDown(() {
+      NotificationService()
+        ..resetStateForTesting()
+        ..setRepositoryForTesting(NotificationRepositoryImpl());
+    });
+
+    test('isInsufficientBalanceError and notifyInsufficientWalletBalance target wallet route', () async {
+      expect(
+        NotificationService.isInsufficientBalanceError(
+          Exception('Buyer has insufficient wallet balance'),
+        ),
+        isTrue,
+      );
+      expect(
+        NotificationService.isInsufficientBalanceError(
+          Exception('Connection timeout while reaching gateway'),
+        ),
+        isFalse,
+      );
+
+      final ok = await NotificationService().notifyInsufficientWalletBalance(
+        receiverUserId: 'buyer-42',
+        contextLabel: 'Miniket Rice',
+        requiredAmount: 4500,
+        negotiationId: 'neg-1',
+        productId: 'prod-1',
+        authToken: 'jwt',
+      );
+      expect(ok, isTrue);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'buyer-42');
+      expect(
+        mockRepo.lastSentPayload?['title'],
+        'Insufficient Wallet Balance ⚠️',
+      );
+      expect(
+        mockRepo.lastSentPayload?['message'],
+        contains('৳4500 needed'),
+      );
+      expect(
+        mockRepo.lastSentPayload?['additional_data']?['path'],
+        '/wallet',
+      );
+      expect(
+        mockRepo.lastSentPayload?['additional_data']?['type'],
+        'wallet_recharge',
+      );
+    });
+
+    test('NegotiationProvider sends Reply, Accept, Decline to counterparty and alerts buyer on insufficient balance', () async {
+      final baseNeg = Negotiation(
+        id: 'neg-1',
+        productId: 'prod-1',
+        buyerId: 'buyer-1',
+        farmerId: 'farmer-1',
+        status: NegotiationStatus.pending,
+        offerPrice: 50,
+        quantity: 100,
+        productName: 'Deshi Onion',
+      );
+      final repo = _FakeActionBuyerRepository(
+        negotiation: baseNeg,
+      );
+      final provider = NegotiationProvider(buyerRepository: repo);
+
+      // Farmer replies -> must notify buyer-1, NOT farmer-1
+      await provider.submitOffer(
+        negotiationId: 'neg-1',
+        amount: 55,
+        quantity: 100,
+        note: 'Counter offer',
+        senderId: 'farmer-1',
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'buyer-1');
+      expect(mockRepo.lastSentPayload?['title'], 'New Counter Offer 💬');
+
+      // Buyer replies -> must notify farmer-1
+      await provider.submitOffer(
+        negotiationId: 'neg-1',
+        amount: 52,
+        senderId: 'buyer-1',
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'farmer-1');
+
+      // Buyer accepts -> must notify farmer-1
+      await provider.acceptNegotiationDeal(
+        negotiationId: 'neg-1',
+        senderId: 'buyer-1',
+        actedByFarmer: false,
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'farmer-1');
+      expect(mockRepo.lastSentPayload?['title'], 'Negotiation Accepted ✅');
+
+      // Buyer declines -> must notify farmer-1
+      await provider.rejectNegotiationDeal(
+        negotiationId: 'neg-1',
+        senderId: 'buyer-1',
+        actedByFarmer: false,
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'farmer-1');
+      expect(mockRepo.lastSentPayload?['title'], 'Negotiation Declined');
+
+      // Farmer accepts when buyer wallet is insufficient -> notifies buyer wallet
+      repo.failAcceptWithInsufficientBalance = true;
+      await expectLater(
+        () => provider.acceptNegotiationDeal(
+          negotiationId: 'neg-1',
+          senderId: 'farmer-1',
+          actedByFarmer: true,
+          buyerId: 'buyer-1',
+          farmerId: 'farmer-1',
+          productName: 'Deshi Onion',
+          requiredAmount: 5200,
+          token: 'jwt',
+        ),
+        throwsException,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'buyer-1');
+      expect(
+        mockRepo.lastSentPayload?['title'],
+        'Insufficient Wallet Balance ⚠️',
+      );
+      expect(
+        mockRepo.lastSentPayload?['additional_data']?['path'],
+        '/wallet',
+      );
+    });
+
+    test('DemandProvider.placeBid notifies farmer and outbid previous highest bidder', () async {
+      final repo = _FakeActionBuyerRepository(
+        negotiation: Negotiation(
+          id: 'neg-0',
+          productId: 'prod-1',
+          buyerId: 'buyer-1',
+          farmerId: 'farmer-1',
+          status: NegotiationStatus.pending,
+        ),
+      );
+      final demandProvider = DemandProvider(buyerRepository: repo);
+      demandProvider.addBid(
+        Bid(
+          id: 'bid-1',
+          productId: 'auc-1',
+          buyerId: 'buyer-prev',
+          amount: 120,
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      repo.nextBid = Bid(
+        id: 'bid-2',
+        productId: 'auc-1',
+        buyerId: 'buyer-new',
+        amount: 140,
+        createdAt: DateTime.now(),
+      );
+
+      await demandProvider.placeBid(
+        productId: 'auc-1',
+        amount: 140,
+        farmerId: 'farmer-9',
+        productName: 'Mango Himsagar',
+        buyerName: 'Rahim',
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(mockRepo.sentPayloads.length, 2);
+      expect(
+        mockRepo.sentPayloads.any(
+          (p) =>
+              p['receiver_uuid'] == 'farmer-9' &&
+              p['title'] == 'New Auction Bid 🔨',
+        ),
+        isTrue,
+      );
+      expect(
+        mockRepo.sentPayloads.any(
+          (p) =>
+              p['receiver_uuid'] == 'buyer-prev' &&
+              p['title'] == 'Outbid Alert 🔔',
+        ),
+        isTrue,
+      );
+    });
+
+    test('OrderProvider deliverOrder & cancelOrder notify counterparty (and both parties for admin)', () async {
+      final fakeOrder = Order(
+        id: 'ord-1',
+        buyerId: 'buyer-1',
+        farmerId: 'farmer-1',
+        finalPrice: 2000,
+        quantity: 40,
+        commission: 40,
+        status: OrderStatus.dispatched,
+        product: const OrderProductInfo(id: 'p-1', productName: 'Potato'),
+      );
+      final orderProvider = OrderProvider(
+        walletRepository: _FakeActionWalletRepository(fakeOrder),
+      );
+
+      // Farmer marks delivered -> buyer-1 notified
+      await orderProvider.deliverOrder(
+        orderId: 'ord-1',
+        actorUserId: 'farmer-1',
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'buyer-1');
+      expect(mockRepo.lastSentPayload?['title'], 'Order Delivered ✅');
+
+      // Buyer cancels -> farmer-1 notified
+      mockRepo.sentPayloads.clear();
+      await orderProvider.cancelOrder(
+        orderId: 'ord-1',
+        actorUserId: 'buyer-1',
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'farmer-1');
+      expect(mockRepo.lastSentPayload?['title'], 'Order Cancelled ❌');
+
+      // Admin cancels -> both buyer-1 and farmer-1 notified
+      mockRepo.sentPayloads.clear();
+      await orderProvider.cancelOrder(
+        orderId: 'ord-1',
+        actorUserId: 'admin-99',
+        token: 'jwt',
+      );
+      await Future<void>.delayed(Duration.zero);
+      final targets =
+          mockRepo.sentPayloads.map((p) => p['receiver_uuid']).toSet();
+      expect(targets, equals({'buyer-1', 'farmer-1'}));
+    });
+
+    test('AdminWalletProvider and AdminUserProvider dispatch verification & moderation alerts', () async {
+      final fakeAdmin = _FakeAdminRemoteDataSource();
+      final adminWallet = AdminWalletProvider(dataSource: fakeAdmin);
+      final adminUser = AdminUserProvider(dataSource: fakeAdmin);
+
+      final reqOk = await adminWallet.verifyRequest(
+        requestId: 'req-1',
+        status: 'approved',
+        token: 'jwt',
+      );
+      expect(reqOk, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'wallet-user-1');
+      expect(mockRepo.lastSentPayload?['title'], 'Deposit Approved ✅');
+      expect(
+        mockRepo.lastSentPayload?['additional_data']?['path'],
+        '/wallet',
+      );
+
+      final kycOk = await adminUser.verifyUser(
+        userId: 'user-77',
+        isVerified: true,
+        token: 'jwt',
+      );
+      expect(kycOk, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'user-77');
+      expect(mockRepo.lastSentPayload?['title'], 'Account Verified ✅');
+
+      final banOk = await adminUser.banUser(
+        userId: 'user-77',
+        isBanned: true,
+        reason: 'Policy violation',
+        token: 'jwt',
+      );
+      expect(banOk, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(mockRepo.lastSentPayload?['receiver_uuid'], 'user-77');
+      expect(mockRepo.lastSentPayload?['title'], 'Account Suspended ⛔');
+    });
+  });
+}
+
+class _FakeActionBuyerRepository implements BuyerRepository {
+  final Negotiation negotiation;
+  bool failAcceptWithInsufficientBalance = false;
+  Bid? nextBid;
+
+  _FakeActionBuyerRepository({required this.negotiation});
+
+  @override
+  Future<Negotiation> submitNegotiationOffer({
+    required String negotiationId,
+    required double amount,
+    double? quantity,
+    String? note,
+    String? token,
+  }) async {
+    return negotiation.copyWith(offerPrice: amount);
+  }
+
+  @override
+  Future<Negotiation> acceptNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    if (failAcceptWithInsufficientBalance) {
+      throw Exception('Insufficient balance in buyer wallet');
+    }
+    return negotiation.copyWith(status: NegotiationStatus.accepted);
+  }
+
+  @override
+  Future<Negotiation> rejectNegotiation({
+    required String negotiationId,
+    String? token,
+  }) async {
+    return negotiation.copyWith(status: NegotiationStatus.rejected);
+  }
+
+  @override
+  Future<Bid> createBid({
+    required CreateBidRequestModel request,
+    String? token,
+  }) async {
+    return nextBid!;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeActionWalletRepository implements WalletRepository {
+  final Order order;
+
+  _FakeActionWalletRepository(this.order);
+
+  @override
+  Future<Order> deliverOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return order.copyWith(status: OrderStatus.delivered);
+  }
+
+  @override
+  Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return order.copyWith(status: OrderStatus.cancelled);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAdminRemoteDataSource implements AdminRemoteDataSource {
+  @override
+  Future<AdminWalletRequestModel?> verifyWalletRequest({
+    required String requestId,
+    required String status,
+    String? transactionId,
+    String? adminNote,
+    String? token,
+  }) async {
+    return AdminWalletRequestModel(
+      id: requestId,
+      userId: 'wallet-user-1',
+      userName: 'Karim',
+      userPhone: '01700000000',
+      type: 'deposit',
+      status: status,
+      amount: 3000,
+    );
+  }
+
+  @override
+  Future<AdminWalletsResponseModel> getWallets({
+    String status = 'active',
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) =>
+      Future.error('skip-refresh');
+
+  @override
+  Future<bool> verifyUser({
+    required String userId,
+    required bool isVerified,
+    String? reason,
+    String? token,
+  }) async =>
+      true;
+
+  @override
+  Future<bool> banUser({
+    required String userId,
+    required bool isBanned,
+    String? reason,
+    String? token,
+  }) async =>
+      true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

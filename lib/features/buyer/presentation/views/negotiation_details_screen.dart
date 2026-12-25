@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../../../../services/notification_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 import '../../../wallet/presentation/views/wallet_screen.dart';
@@ -90,7 +91,13 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
     final unitPrice = neg.counterPrice ?? neg.offerPrice ?? 0.0;
     final qty = neg.quantity ?? neg.latestOffer?.quantity ?? 1.0;
     final totalAmount = unitPrice * (qty > 0 ? qty : 1.0);
-    final isFarmer = authProvider.userRole == UserRole.farmer;
+    final currentUserId = authProvider.currentUser?.id;
+    final isFarmer = (currentUserId != null &&
+            currentUserId.isNotEmpty &&
+            neg.farmerId.isNotEmpty)
+        ? currentUserId == neg.farmerId
+        : authProvider.userRole == UserRole.farmer;
+    final recipientUserId = isFarmer ? neg.buyerId : neg.farmerId;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -128,6 +135,14 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
       if (!mounted) return;
       await context.read<NegotiationProvider>().acceptNegotiationDeal(
             negotiationId: neg.id,
+            senderId: currentUserId,
+            recipientUserId:
+                recipientUserId.isNotEmpty ? recipientUserId : null,
+            actedByFarmer: isFarmer,
+            buyerId: neg.buyerId,
+            farmerId: neg.farmerId,
+            productName: neg.productName,
+            requiredAmount: totalAmount,
             token: token,
           );
 
@@ -176,16 +191,20 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
     } catch (e) {
       if (!mounted) return;
       final err = e.toString().replaceFirst('Exception: ', '');
-      final isInsufficient = err.toLowerCase().contains('insufficient') ||
-          err.toLowerCase().contains('balance') ||
-          err.toLowerCase().contains('wallet');
+      final isInsufficient = NotificationService.isInsufficientBalanceError(err);
       if (isInsufficient && !isFarmer) {
         _showInsufficientBalanceDialog(requiredAmount: totalAmount);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(err),
-            backgroundColor: Colors.red.shade700,
+            content: Text(
+              isInsufficient && isFarmer && neg.buyerId.isNotEmpty
+                  ? 'Buyer has insufficient wallet balance. Notification sent to buyer.'
+                  : err,
+            ),
+            backgroundColor: (isInsufficient && isFarmer)
+                ? Colors.orange.shade800
+                : Colors.red.shade700,
           ),
         );
       }
@@ -241,10 +260,22 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
 
   Future<void> _handleReject(Negotiation neg) async {
     try {
+      final authProvider = context.read<AuthProvider>();
+      final currentUserId = authProvider.currentUser?.id;
+      final isFarmer = (currentUserId != null &&
+              currentUserId.isNotEmpty &&
+              neg.farmerId.isNotEmpty)
+          ? currentUserId == neg.farmerId
+          : authProvider.userRole == UserRole.farmer;
+      final recipientUserId = isFarmer ? neg.buyerId : neg.farmerId;
       final token = await _resolveToken();
       if (!mounted) return;
       await context.read<NegotiationProvider>().rejectNegotiationDeal(
             negotiationId: neg.id,
+            senderId: currentUserId,
+            recipientUserId:
+                recipientUserId.isNotEmpty ? recipientUserId : null,
+            actedByFarmer: isFarmer,
             token: token,
           );
       if (!mounted) return;
@@ -401,6 +432,15 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                             localError = null;
                           });
                           try {
+                            final authProvider = context.read<AuthProvider>();
+                            final currentUserId = authProvider.currentUser?.id;
+                            final isFarmer = (currentUserId != null &&
+                                    currentUserId.isNotEmpty &&
+                                    neg.farmerId.isNotEmpty)
+                                ? currentUserId == neg.farmerId
+                                : authProvider.userRole == UserRole.farmer;
+                            final recipientUserId =
+                                isFarmer ? neg.buyerId : neg.farmerId;
                             final token = await _resolveToken();
                             if (!mounted) return;
                             await context
@@ -410,6 +450,10 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
                                   amount: parsed,
                                   quantity: parsedQty,
                                   note: noteController.text.trim(),
+                                  senderId: currentUserId,
+                                  recipientUserId: recipientUserId.isNotEmpty
+                                      ? recipientUserId
+                                      : null,
                                   token: token,
                                 );
                             await _loadDetails();

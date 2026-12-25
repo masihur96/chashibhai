@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../services/notification_service.dart';
 import '../../data/datasources/admin_remote_data_source.dart';
 import '../../data/models/admin_wallet_model.dart';
 
@@ -318,6 +319,37 @@ class AdminWalletProvider extends ChangeNotifier {
       _verifyError = null;
       _isVerifying = false;
       notifyListeners();
+
+      final resolvedReq = idx != -1
+          ? _requests[idx]
+          : (_selectedRequest?.id == requestId ? _selectedRequest : updated);
+      if (resolvedReq != null && resolvedReq.userId.isNotEmpty) {
+        final isApproved = status.trim().toLowerCase() == 'approved';
+        final reqLabel = resolvedReq.isDeposit ? 'Deposit' : 'Withdrawal';
+        final amtLabel = resolvedReq.amount.toStringAsFixed(
+          resolvedReq.amount % 1 == 0 ? 0 : 2,
+        );
+        final note = adminNote?.trim() ?? '';
+        final noteSuffix = (!isApproved && note.isNotEmpty) ? ' Reason: $note' : '';
+        NotificationService()
+            .sendPushNotification(
+              title: isApproved
+                  ? '$reqLabel Approved ✅'
+                  : '$reqLabel Rejected ❌',
+              body: isApproved
+                  ? 'Your $reqLabel request of ৳$amtLabel has been approved and reflected in your wallet.'
+                  : 'Your $reqLabel request of ৳$amtLabel was rejected.$noteSuffix',
+              userId: resolvedReq.userId,
+              data: {
+                'type': 'wallet_recharge',
+                'path': '/wallet',
+                'requestId': requestId,
+                'status': status.toLowerCase(),
+              },
+              authToken: token,
+            )
+            .ignore();
+      }
 
       // Refresh wallets & requests in background so balances & filters stay in sync
       fetchWallets(token: token, isRefresh: true);

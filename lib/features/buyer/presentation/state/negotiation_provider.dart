@@ -240,12 +240,38 @@ class NegotiationProvider extends ChangeNotifier {
     }
   }
 
+  String _resolveCounterpartyUserId(
+    Negotiation neg, {
+    String? senderId,
+    String? recipientUserId,
+    bool defaultToBuyer = false,
+  }) {
+    final explicit = recipientUserId?.trim() ?? '';
+    if (explicit.isNotEmpty) return explicit;
+
+    final actor = senderId?.trim() ?? '';
+    if (actor.isNotEmpty) {
+      if (actor == neg.farmerId && neg.buyerId.isNotEmpty) {
+        return neg.buyerId;
+      }
+      if (actor == neg.buyerId && neg.farmerId.isNotEmpty) {
+        return neg.farmerId;
+      }
+    }
+
+    if (defaultToBuyer) {
+      return neg.buyerId.isNotEmpty ? neg.buyerId : neg.farmerId;
+    }
+    return neg.farmerId.isNotEmpty ? neg.farmerId : neg.buyerId;
+  }
+
   /// Submits a counter offer via POST /api/v1/negotiations/{id}/offer
   Future<Negotiation> submitOffer({
     required String negotiationId,
     required double amount,
     double? quantity,
     String? note,
+    String? senderId,
     String? recipientUserId,
     String? token,
   }) async {
@@ -278,9 +304,11 @@ class NegotiationProvider extends ChangeNotifier {
       _isActionSubmitting = false;
       notifyListeners();
 
-      final targetUserId = (recipientUserId != null && recipientUserId.isNotEmpty)
-          ? recipientUserId
-          : (merged.farmerId.isNotEmpty ? merged.farmerId : merged.buyerId);
+      final targetUserId = _resolveCounterpartyUserId(
+        merged,
+        senderId: senderId,
+        recipientUserId: recipientUserId,
+      );
       if (targetUserId.isNotEmpty) {
         NotificationService()
             .sendPushNotification(
@@ -308,9 +336,16 @@ class NegotiationProvider extends ChangeNotifier {
   }
 
   /// Accepts a negotiation via PATCH /api/v1/negotiations/{id}/accept
+  /// and notifies the counterparty (or alerts buyer wallet on insufficient balance).
   Future<Negotiation> acceptNegotiationDeal({
     required String negotiationId,
+    String? senderId,
     String? recipientUserId,
+    bool? actedByFarmer,
+    String? buyerId,
+    String? farmerId,
+    String? productName,
+    double? requiredAmount,
     String? token,
   }) async {
     _isActionSubmitting = true;
@@ -333,9 +368,12 @@ class NegotiationProvider extends ChangeNotifier {
       _isActionSubmitting = false;
       notifyListeners();
 
-      final targetUserId = (recipientUserId != null && recipientUserId.isNotEmpty)
-          ? recipientUserId
-          : (merged.buyerId.isNotEmpty ? merged.buyerId : merged.farmerId);
+      final targetUserId = _resolveCounterpartyUserId(
+        merged,
+        senderId: senderId,
+        recipientUserId: recipientUserId,
+        defaultToBuyer: actedByFarmer ?? true,
+      );
       if (targetUserId.isNotEmpty) {
         NotificationService()
             .sendPushNotification(
@@ -358,6 +396,38 @@ class NegotiationProvider extends ChangeNotifier {
       _isActionSubmitting = false;
       _detailError = e.toString().replaceFirst('Exception: ', '');
       notifyListeners();
+
+      if (NotificationService.isInsufficientBalanceError(e)) {
+        final existingIdx =
+            _negotiations.indexWhere((n) => n.id == negotiationId);
+        final cached = existingIdx != -1
+            ? _negotiations[existingIdx]
+            : _selectedNegotiation;
+        final resolvedBuyerId = (buyerId != null && buyerId.isNotEmpty)
+            ? buyerId
+            : (cached?.buyerId ?? '');
+        final resolvedFarmerId = (farmerId != null && farmerId.isNotEmpty)
+            ? farmerId
+            : (cached?.farmerId ?? '');
+        final isActorFarmer = actedByFarmer ??
+            (senderId != null &&
+                senderId.isNotEmpty &&
+                senderId == resolvedFarmerId);
+        if (isActorFarmer && resolvedBuyerId.isNotEmpty) {
+          NotificationService()
+              .notifyInsufficientWalletBalance(
+                receiverUserId: resolvedBuyerId,
+                contextLabel:
+                    productName ?? cached?.productName ?? 'negotiation',
+                requiredAmount: requiredAmount ?? cached?.totalAmount,
+                negotiationId: negotiationId,
+                productId: cached?.productId,
+                authToken: token,
+              )
+              .ignore();
+        }
+      }
+
       rethrow;
     }
   }
@@ -365,7 +435,9 @@ class NegotiationProvider extends ChangeNotifier {
   /// Rejects a negotiation via PATCH /api/v1/negotiations/{id}/reject
   Future<Negotiation> rejectNegotiationDeal({
     required String negotiationId,
+    String? senderId,
     String? recipientUserId,
+    bool? actedByFarmer,
     String? token,
   }) async {
     _isActionSubmitting = true;
@@ -388,9 +460,12 @@ class NegotiationProvider extends ChangeNotifier {
       _isActionSubmitting = false;
       notifyListeners();
 
-      final targetUserId = (recipientUserId != null && recipientUserId.isNotEmpty)
-          ? recipientUserId
-          : (merged.buyerId.isNotEmpty ? merged.buyerId : merged.farmerId);
+      final targetUserId = _resolveCounterpartyUserId(
+        merged,
+        senderId: senderId,
+        recipientUserId: recipientUserId,
+        defaultToBuyer: actedByFarmer ?? true,
+      );
       if (targetUserId.isNotEmpty) {
         NotificationService()
             .sendPushNotification(

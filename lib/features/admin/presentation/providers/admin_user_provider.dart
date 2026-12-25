@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../services/notification_service.dart';
 import '../../data/datasources/admin_remote_data_source.dart';
 import '../../data/models/admin_user_model.dart';
 
@@ -178,6 +179,24 @@ class AdminUserProvider extends ChangeNotifier {
         _users[idx] = previousUser;
         notifyListeners();
       }
+      if (success && userId.isNotEmpty) {
+        final cleanReason = reason?.trim() ?? '';
+        final reasonSuffix =
+            cleanReason.isNotEmpty ? ' Reason: $cleanReason' : '';
+        NotificationService()
+            .sendPushNotification(
+              title: isVerified
+                  ? 'Account Verified ✅'
+                  : 'Verification Updated ⚠️',
+              body: isVerified
+                  ? 'Congratulations! Your account KYC verification has been approved.'
+                  : 'Your account verification status was updated.$reasonSuffix',
+              userId: userId,
+              data: {'type': 'kyc', 'path': '/home', 'userId': userId},
+              authToken: token,
+            )
+            .ignore();
+      }
       return success;
     } catch (e) {
       if (idx != -1 && previousUser != null) {
@@ -212,6 +231,26 @@ class AdminUserProvider extends ChangeNotifier {
       if (!success && idx != -1 && previousUser != null) {
         _users[idx] = previousUser;
         notifyListeners();
+      }
+      if (success && userId.isNotEmpty) {
+        final cleanReason = reason?.trim() ?? '';
+        final reasonSuffix =
+            cleanReason.isNotEmpty ? ' Reason: $cleanReason' : '';
+        NotificationService()
+            .sendPushNotification(
+              title: isBanned ? 'Account Suspended ⛔' : 'Account Reinstated ✅',
+              body: isBanned
+                  ? 'Your account has been suspended.$reasonSuffix'
+                  : 'Your account suspension has been lifted. Welcome back!',
+              userId: userId,
+              data: {
+                'type': 'account_status',
+                'path': '/home',
+                'userId': userId,
+              },
+              authToken: token,
+            )
+            .ignore();
       }
       return success;
     } catch (e) {

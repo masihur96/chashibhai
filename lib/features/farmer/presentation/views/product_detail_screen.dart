@@ -8,6 +8,7 @@ import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
+import '../../../../services/notification_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/demand_provider.dart';
 import '../../../buyer/presentation/state/negotiation_provider.dart';
@@ -2179,13 +2180,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                             localError = null;
                           });
                           try {
-                            final token = context.read<AuthProvider>().token;
+                            final authProv = context.read<AuthProvider>();
+                            final token = authProv.token;
+                            final currentUserId =
+                                authProv.currentUser?.id ?? product.farmerId;
                             final negProv = context.read<NegotiationProvider>();
                             await negProv.submitOffer(
                               negotiationId: negotiation.id,
                               amount: parsed,
                               quantity: parsedQty,
                               note: noteController.text.trim(),
+                              senderId: currentUserId,
+                              recipientUserId: negotiation.buyerId.isNotEmpty
+                                  ? negotiation.buyerId
+                                  : null,
                               token: token,
                             );
                             await negProv.fetchProductNegotiations(
@@ -2253,10 +2261,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     );
     if (!ok || !mounted) return;
     try {
-      final token = context.read<AuthProvider>().token;
+      final authProv = context.read<AuthProvider>();
+      final token = authProv.token;
+      final currentUserId = authProv.currentUser?.id ?? product.farmerId;
       final negProv = context.read<NegotiationProvider>();
       await negProv.acceptNegotiationDeal(
         negotiationId: negotiation.id,
+        senderId: currentUserId,
+        recipientUserId:
+            negotiation.buyerId.isNotEmpty ? negotiation.buyerId : null,
+        actedByFarmer: true,
+        buyerId: negotiation.buyerId,
+        farmerId: product.farmerId,
+        productName: product.productName,
+        requiredAmount: negotiation.totalAmount,
         token: token,
       );
       await negProv.fetchProductNegotiations(
@@ -2272,10 +2290,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
       );
     } catch (e) {
       if (!mounted) return;
+      final errorMsg = e.toString().replaceFirst('Exception: ', '');
+      final isInsufficient =
+          NotificationService.isInsufficientBalanceError(errorMsg);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red.shade700,
+          content: Text(
+            isInsufficient && negotiation.buyerId.isNotEmpty
+                ? 'Buyer has insufficient wallet balance. Notification sent to buyer.'
+                : errorMsg,
+          ),
+          backgroundColor:
+              isInsufficient ? Colors.orange.shade800 : Colors.red.shade700,
         ),
       );
     }
@@ -2291,10 +2317,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     );
     if (!ok || !mounted) return;
     try {
-      final token = context.read<AuthProvider>().token;
+      final authProv = context.read<AuthProvider>();
+      final token = authProv.token;
+      final currentUserId = authProv.currentUser?.id ?? product.farmerId;
       final negProv = context.read<NegotiationProvider>();
       await negProv.rejectNegotiationDeal(
         negotiationId: negotiation.id,
+        senderId: currentUserId,
+        recipientUserId:
+            negotiation.buyerId.isNotEmpty ? negotiation.buyerId : null,
+        actedByFarmer: true,
         token: token,
       );
       await negProv.fetchProductNegotiations(

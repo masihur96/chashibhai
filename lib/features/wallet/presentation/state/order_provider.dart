@@ -297,9 +297,42 @@ class OrderProvider extends ChangeNotifier {
     return updated;
   }
 
+  List<String> _resolveOrderCounterparties(
+    Order order, {
+    String? actorUserId,
+    String? recipientUserId,
+    bool defaultToFarmer = true,
+  }) {
+    final explicit = recipientUserId?.trim() ?? '';
+    if (explicit.isNotEmpty) return [explicit];
+
+    final actor = actorUserId?.trim() ?? '';
+    if (actor.isNotEmpty) {
+      if (actor == order.farmerId) {
+        return order.buyerId.isNotEmpty ? [order.buyerId] : const [];
+      }
+      if (actor == order.buyerId) {
+        return order.farmerId.isNotEmpty ? [order.farmerId] : const [];
+      }
+      return <String>{
+        if (order.buyerId.isNotEmpty) order.buyerId,
+        if (order.farmerId.isNotEmpty) order.farmerId,
+      }.toList();
+    }
+
+    if (defaultToFarmer) {
+      if (order.farmerId.isNotEmpty) return [order.farmerId];
+      return order.buyerId.isNotEmpty ? [order.buyerId] : const [];
+    }
+    if (order.buyerId.isNotEmpty) return [order.buyerId];
+    return order.farmerId.isNotEmpty ? [order.farmerId] : const [];
+  }
+
   /// Marks an order as delivered via PATCH /api/v1/orders/{id}/deliver
   Future<Order> deliverOrder({
     required String orderId,
+    String? actorUserId,
+    String? recipientUserId,
     String? token,
   }) async {
     final updated = await _performOrderAction(
@@ -309,13 +342,19 @@ class OrderProvider extends ChangeNotifier {
         token: token,
       ),
     );
-    if (updated.farmerId.isNotEmpty) {
-      final itemLabel = updated.product?.productName ?? 'the order';
+    final targets = _resolveOrderCounterparties(
+      updated,
+      actorUserId: actorUserId,
+      recipientUserId: recipientUserId,
+      defaultToFarmer: true,
+    );
+    final itemLabel = updated.product?.productName ?? 'the order';
+    for (final targetUserId in targets) {
       NotificationService()
           .sendPushNotification(
             title: 'Order Delivered ✅',
             body: 'Order for $itemLabel has been delivered.',
-            userId: updated.farmerId,
+            userId: targetUserId,
             data: {'type': 'order', 'orderId': updated.id},
             authToken: token,
           )
@@ -327,6 +366,8 @@ class OrderProvider extends ChangeNotifier {
   /// Cancels an order via PATCH /api/v1/orders/{id}/cancel
   Future<Order> cancelOrder({
     required String orderId,
+    String? actorUserId,
+    String? recipientUserId,
     String? token,
   }) async {
     final updated = await _performOrderAction(
@@ -336,13 +377,19 @@ class OrderProvider extends ChangeNotifier {
         token: token,
       ),
     );
-    if (updated.farmerId.isNotEmpty) {
-      final itemLabel = updated.product?.productName ?? 'the order';
+    final targets = _resolveOrderCounterparties(
+      updated,
+      actorUserId: actorUserId,
+      recipientUserId: recipientUserId,
+      defaultToFarmer: true,
+    );
+    final itemLabel = updated.product?.productName ?? 'the order';
+    for (final targetUserId in targets) {
       NotificationService()
           .sendPushNotification(
             title: 'Order Cancelled ❌',
             body: 'Order for $itemLabel was cancelled.',
-            userId: updated.farmerId,
+            userId: targetUserId,
             data: {'type': 'order', 'orderId': updated.id},
             authToken: token,
           )

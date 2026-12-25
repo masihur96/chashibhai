@@ -666,6 +666,17 @@ class Negotiation {
     this.updatedAt,
   });
 
+  /// Estimated total order value derived from the latest offer price and quantity.
+  double get totalAmount {
+    final unitPrice =
+        latestOffer?.amount ?? counterPrice ?? offerPrice ?? initialAmount ?? 0.0;
+    final qty = quantity ??
+        latestOffer?.quantity ??
+        (offers.isNotEmpty ? offers.last.quantity : null) ??
+        1.0;
+    return unitPrice * (qty > 0 ? qty : 1.0);
+  }
+
   Negotiation copyWith({
     String? id,
     String? productId,

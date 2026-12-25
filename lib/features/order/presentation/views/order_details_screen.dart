@@ -1024,6 +1024,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     bool isSellerOrFarmer = false,
   }) {
     final orderProvider = context.read<OrderProvider>();
+    final actorUserId = context.read<AuthProvider>().currentUser?.id;
     final lowerRawStatus = order.rawStatus.toLowerCase();
     final canPlace = isSellerOrFarmer &&
         order.status == OrderStatus.pending &&
@@ -1143,6 +1144,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         successMessage: 'Order marked as delivered.',
                         action: (token) => orderProvider.deliverOrder(
                           orderId: order.id,
+                          actorUserId: actorUserId,
                           token: token,
                         ),
                       ),
@@ -1217,6 +1219,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       successMessage: 'Order cancelled.',
                       action: (token) => orderProvider.cancelOrder(
                         orderId: order.id,
+                        actorUserId: actorUserId,
                         token: token,
                       ),
                     ),

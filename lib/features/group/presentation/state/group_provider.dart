@@ -395,6 +395,19 @@ class GroupProvider extends ChangeNotifier {
           .subscribeToTopic(topic: 'group_$groupId', authToken: token)
           .ignore();
 
+      if (updatedGroup.createdBy.isNotEmpty) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'New Group Member 👥',
+              body:
+                  'A buyer joined "${updatedGroup.name}" (${request.quantity.toInt()} KG).',
+              userId: updatedGroup.createdBy,
+              data: {'type': 'group', 'groupId': groupId},
+              authToken: token,
+            )
+            .ignore();
+      }
+
       return updatedGroup;
     } catch (e) {
       _joinGroupError = e.toString().replaceFirst('Exception: ', '');
@@ -603,6 +616,23 @@ class GroupProvider extends ChangeNotifier {
       try {
         await fetchMyGroups(token: token ?? defaultGroupCurlToken);
       } catch (_) {}
+
+      final groupName = grp?.name ?? 'Buying Group';
+      NotificationService()
+          .sendPushNotification(
+            title: 'Group Converted to Demand 📦',
+            body:
+                '"$groupName" has been posted to the market as a Demand!',
+            topic: 'group_$groupId',
+            data: {
+              'type': 'demand',
+              'groupId': groupId,
+              if (linkedDemandId != null && linkedDemandId.isNotEmpty)
+                'demandId': linkedDemandId,
+            },
+            authToken: token,
+          )
+          .ignore();
 
       return result;
     } catch (e) {

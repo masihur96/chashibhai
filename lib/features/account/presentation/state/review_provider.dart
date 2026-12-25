@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../../../../services/notification_service.dart';
 import '../../../order/data/datasources/review_remote_data_source.dart';
 import '../../../order/data/models/create_review_request_model.dart';
 import '../../../order/data/repositories/review_repository_impl.dart';
@@ -161,6 +162,22 @@ class ReviewProvider with ChangeNotifier {
       _isSubmitting = false;
       _submitError = null;
       notifyListeners();
+
+      if (revieweeId.isNotEmpty && revieweeId != reviewerId) {
+        NotificationService()
+            .sendPushNotification(
+              title: 'New Rating & Review ⭐',
+              body: 'You received a ${rating.toStringAsFixed(1)}★ review!',
+              userId: revieweeId,
+              data: {
+                'type': 'review',
+                if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
+                'reviewId': reviewResult.id,
+              },
+              authToken: resolvedToken,
+            )
+            .ignore();
+      }
       return reviewResult;
     } catch (e) {
       debugPrint('[ReviewProvider] Error submitting review: $e');

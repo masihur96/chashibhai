@@ -58,6 +58,22 @@ class NotificationNavigationHelper {
 
     final path = data['path']?.toString().trim().toLowerCase() ?? '';
     final uuid = data['uuid']?.toString().trim();
+    final rawType = data['type']?.toString().toLowerCase() ?? '';
+
+    if (path.startsWith('/wallet') ||
+        rawType.contains('wallet') ||
+        rawType == 'payment' ||
+        type == NotificationType.payment) {
+      final reqAmtRaw = data['requiredAmount'] ?? data['required_amount'];
+      final reqAmt = reqAmtRaw is num
+          ? reqAmtRaw.toDouble()
+          : double.tryParse(reqAmtRaw?.toString() ?? '');
+      await _pushPage(
+        context: context,
+        page: WalletScreen(requiredAmount: reqAmt),
+      );
+      return;
+    }
 
     final orderId = _extractId(data, ['orderId', 'order_id']) ??
         (path.startsWith('/order') ? uuid : null);
@@ -189,15 +205,6 @@ class NotificationNavigationHelper {
         context: context,
         page: GroupDetailScreen(groupId: groupId),
       );
-      return;
-    }
-
-    final rawType = data['type']?.toString().toLowerCase() ?? '';
-    if (path.startsWith('/wallet') ||
-        rawType.contains('wallet') ||
-        rawType == 'payment' ||
-        type == NotificationType.payment) {
-      await _pushPage(context: context, page: const WalletScreen());
       return;
     }
 

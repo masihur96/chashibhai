@@ -9,6 +9,7 @@ import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/status_badge.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
+import '../../../../services/notification_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 import '../../../wallet/presentation/views/wallet_screen.dart';
@@ -1620,9 +1621,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
       Navigator.of(context, rootNavigator: true).pop(); // dismiss loading dialog
 
       final errMsg = e.toString().replaceFirst('Exception: ', '');
-      final isInsufficient = errMsg.toLowerCase().contains('insufficient') ||
-          errMsg.toLowerCase().contains('balance') ||
-          errMsg.toLowerCase().contains('wallet');
+      final isInsufficient = NotificationService.isInsufficientBalanceError(errMsg);
       if (isInsufficient) {
         showDialog<void>(
           context: context,
