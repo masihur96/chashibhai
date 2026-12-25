@@ -616,35 +616,65 @@ void main() {
   });
 
   group('NotificationService Integration Tests', () {
+    setUp(() {
+      NotificationService().resetStateForTesting();
+    });
+
     tearDown(() {
-      NotificationService().setRepositoryForTesting(NotificationRepositoryImpl());
+      NotificationService()
+        ..resetStateForTesting()
+        ..setRepositoryForTesting(NotificationRepositoryImpl());
     });
 
     test('syncFcmWithBackend, topic updates, sendPushNotification, and sendTestNotification map to API', () async {
       final mockRepo = MockNotificationRepository();
-      final service = NotificationService()..setRepositoryForTesting(mockRepo);
+      final nativeSubscribed = <String>[];
+      final nativeUnsubscribed = <String>[];
+      final service = NotificationService()
+        ..setRepositoryForTesting(mockRepo)
+        ..nativeSubscribeOverride = (topic) async {
+          nativeSubscribed.add(topic);
+        }
+        ..nativeUnsubscribeOverride = (topic) async {
+          nativeUnsubscribed.add(topic);
+        };
 
       final syncOk = await service.syncFcmWithBackend(
-        userId: 'user-uuid-1',
+        userId: 'ddb426a3-d75e-4a9e-80ba-0045a8915656',
+        role: UserRole.buyer,
+        district: "Cox's Bazar",
         authToken: 'jwt',
       );
       expect(syncOk, isTrue);
-      expect(mockRepo.lastRegisteredUserId, 'user-uuid-1');
+      expect(mockRepo.lastRegisteredUserId, 'ddb426a3-d75e-4a9e-80ba-0045a8915656');
       expect(mockRepo.lastRegisteredTopics, containsAll(['market-alerts', 'rice-bids']));
+      expect(
+        nativeSubscribed,
+        containsAll([
+          'all',
+          'ddb426a3-d75e-4a9e-80ba-0045a8915656',
+          'buyer',
+          'district_cox_s_bazar',
+          'market-alerts',
+          'rice-bids',
+        ]),
+      );
 
       await service.subscribeToTopic(
         topic: 'group_42',
-        userId: 'user-uuid-1',
+        userId: 'ddb426a3-d75e-4a9e-80ba-0045a8915656',
         authToken: 'jwt',
       );
       expect(mockRepo.lastRegisteredTopics, contains('group_42'));
+      expect(nativeSubscribed, contains('group_42'));
 
       await service.unsubscribeFromTopic(
         topic: 'group_42',
-        userId: 'user-uuid-1',
+        userId: 'ddb426a3-d75e-4a9e-80ba-0045a8915656',
         authToken: 'jwt',
       );
       expect(mockRepo.lastRegisteredTopics, isNot(contains('group_42')));
+      expect(nativeUnsubscribed, contains('group_42'));
 
       final pushOk = await service.sendPushNotification(
         title: 'Order Delivered',
@@ -662,6 +692,92 @@ void main() {
       final testOk = await service.sendTestNotification();
       expect(testOk, isTrue);
       expect(mockRepo.sendTestCallCount, 1);
+      expect(nativeSubscribed, contains('test'));
+    });
+
+    test('setNotificationsEnabled, updateTopicSubscriptions, and clearFcmOnLogout manage native topics', () async {
+      final mockRepo = MockNotificationRepository();
+      final nativeSubscribed = <String>[];
+      final nativeUnsubscribed = <String>[];
+      final service = NotificationService()
+        ..setRepositoryForTesting(mockRepo)
+        ..nativeSubscribeOverride = (topic) async {
+          nativeSubscribed.add(topic);
+        }
+        ..nativeUnsubscribeOverride = (topic) async {
+          nativeUnsubscribed.add(topic);
+        };
+
+      await service.syncFcmWithBackend(
+        userId: 'user-1',
+        role: UserRole.farmer,
+        district: 'Bogura',
+        authToken: 'jwt',
+      );
+
+      // Removing rice-bids unsubscribes it natively
+      await service.updateTopicSubscriptions(
+        ['market-alerts', 'group_9'],
+        userId: 'user-1',
+        authToken: 'jwt',
+      );
+      expect(nativeUnsubscribed, contains('rice-bids'));
+      expect(nativeSubscribed, contains('group_9'));
+
+      // Disabling notifications unsubscribes all active topics natively
+      await service.setNotificationsEnabled(false, userId: 'user-1', authToken: 'jwt');
+      expect(
+        nativeUnsubscribed,
+        containsAll(['user-1', 'farmer', 'district_bogura', 'all', 'market-alerts', 'group_9']),
+      );
+      expect(service.effectiveNativeTopics, isEmpty);
+
+      // Re-enabling restores native subscriptions
+      nativeSubscribed.clear();
+      await service.setNotificationsEnabled(true, userId: 'user-1', authToken: 'jwt');
+      expect(
+        nativeSubscribed,
+        containsAll(['user-1', 'farmer', 'district_bogura', 'all', 'market-alerts', 'group_9']),
+      );
+
+      // Logout unsubscribes user, role, district, and group topics
+      nativeUnsubscribed.clear();
+      await service.clearFcmOnLogout(userId: 'user-1', authToken: 'jwt');
+      expect(
+        nativeUnsubscribed,
+        containsAll(['user-1', 'farmer', 'district_bogura', 'group_9']),
+      );
+    });
+
+    test('ensureNativeTopicsSynced retries topics that failed on earlier attempt', () async {
+      final mockRepo = MockNotificationRepository();
+      var failUserTopicOnce = true;
+      final attempts = <String>[];
+      final service = NotificationService()
+        ..setRepositoryForTesting(mockRepo)
+        ..nativeSubscribeOverride = (topic) async {
+          attempts.add(topic);
+          if (topic == 'user-retry' && failUserTopicOnce) {
+            failUserTopicOnce = false;
+            throw Exception('SERVICE_NOT_AVAILABLE');
+          }
+        };
+
+      await service.syncFcmWithBackend(
+        userId: 'user-retry',
+        role: UserRole.buyer,
+        authToken: 'jwt',
+      );
+      expect(attempts, contains('user-retry'));
+
+      attempts.clear();
+      await service.ensureNativeTopicsSynced();
+      // Already confirmed topics are not re-subscribed; failed topic is retried.
+      expect(attempts, equals(['user-retry']));
+
+      attempts.clear();
+      await service.ensureNativeTopicsSynced();
+      expect(attempts, isEmpty);
     });
   });
 

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -13,6 +15,11 @@ import '../features/notification/data/repositories/notification_repository_impl.
 import '../features/notification/domain/repositories/notification_repository.dart';
 import '../firebase_options.dart';
 
+const String _kAndroidChannelId = 'chashibhai_high_importance_channel';
+const String _kAndroidChannelName = 'ChashiBhai Notifications';
+const String _kAndroidChannelDesc =
+    'Auction bids, negotiations, orders, and wallet alerts';
+
 /// Top-level background message handler required by Firebase Messaging.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -22,6 +29,91 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     );
   }
   debugPrint('📩 [FCM Background] Message ID: ${message.messageId}');
+
+  // When a `notification` block is present, Android/iOS display it in the
+  // system tray automatically. Only synthesize a local notification for
+  // data-only pushes that still carry displayable title/body fields.
+  if (message.notification != null || message.data.isEmpty) {
+    return;
+  }
+
+  final title = message.data['title']?.toString().trim() ?? '';
+  final body = (message.data['message'] ?? message.data['body'])
+          ?.toString()
+          .trim() ??
+      '';
+  if (title.isEmpty && body.isEmpty) {
+    return;
+  }
+
+  try {
+    final localNotifications = FlutterLocalNotificationsPlugin();
+    const initSettings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/launcher_icon'),
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+      macOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+    );
+    await localNotifications.initialize(initSettings);
+
+    final androidPlugin = localNotifications
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (androidPlugin != null) {
+      await androidPlugin.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _kAndroidChannelId,
+          _kAndroidChannelName,
+          description: _kAndroidChannelDesc,
+          importance: Importance.high,
+        ),
+      );
+    }
+
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _kAndroidChannelId,
+        _kAndroidChannelName,
+        channelDescription: _kAndroidChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@mipmap/launcher_icon',
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+
+    final payload = <String, dynamic>{
+      ...message.data,
+      if (message.messageId != null &&
+          !message.data.containsKey('notificationId'))
+        'notificationId': message.messageId,
+    };
+
+    final notifId =
+        (message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) &
+            0x7fffffff;
+
+    await localNotifications.show(
+      notifId,
+      title,
+      body,
+      details,
+      payload: payload.isNotEmpty ? jsonEncode(payload) : null,
+    );
+  } catch (e) {
+    debugPrint('⚠️ [FCM Background] Data-only notification display error: $e');
+  }
 }
 
 class NotificationService extends ChangeNotifier {
@@ -29,11 +121,12 @@ class NotificationService extends ChangeNotifier {
   factory NotificationService() => _instance;
   NotificationService._internal();
 
-  static const String _androidChannelId = 'chashibhai_high_importance_channel';
-  static const String _androidChannelName = 'ChashiBhai Notifications';
-  static const String _androidChannelDesc =
-      'Auction bids, negotiations, orders, and wallet alerts';
+  static const String _androidChannelId = _kAndroidChannelId;
+  static const String _androidChannelName = _kAndroidChannelName;
+  static const String _androidChannelDesc = _kAndroidChannelDesc;
 
+  static const String allUsersTopic = 'all';
+  static const String testTopic = 'test';
   static const String marketAlertsTopic = 'market-alerts';
   static const String riceBidsTopic = 'rice-bids';
   static const List<String> defaultTopics = <String>[
@@ -43,6 +136,7 @@ class NotificationService extends ChangeNotifier {
 
   static const String pushEnabledStorageKey = 'push_notifications_enabled';
   static const String subscribedTopicsStorageKey = 'fcm_subscribed_topics';
+  static final RegExp _validFcmTopicRegex = RegExp(r'^[a-zA-Z0-9-_.~%]{1,900}$');
 
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -67,8 +161,15 @@ class NotificationService extends ChangeNotifier {
   String? get fcmToken => _fcmToken;
 
   String? _activeUserId;
+  String? _activeRoleTopic;
+  String? _activeDistrictTopic;
+  bool _testTopicRequested = false;
+
   final Set<String> _subscribedTopics = Set<String>.from(defaultTopics);
   Set<String> get subscribedTopics => Set.unmodifiable(_subscribedTopics);
+
+  final Set<String> _confirmedNativeTopics = <String>{};
+  Future<void> _nativeSyncTail = Future<void>.value();
 
   StreamSubscription<String>? _tokenRefreshSubscription;
   StreamSubscription<RemoteMessage>? _onMessageSubscription;
@@ -85,11 +186,60 @@ class NotificationService extends ChangeNotifier {
   VoidCallback? onSessionCleared;
 
   @visibleForTesting
+  Future<void> Function(String topic)? nativeSubscribeOverride;
+
+  @visibleForTesting
+  Future<void> Function(String topic)? nativeUnsubscribeOverride;
+
+  @visibleForTesting
   void setRepositoryForTesting(NotificationRepository repository) {
     _repository = repository;
   }
 
+  @visibleForTesting
+  Set<String> get effectiveNativeTopics =>
+      Set.unmodifiable(_buildEffectiveNativeTopics());
+
+  @visibleForTesting
+  void resetStateForTesting() {
+    _initialized = false;
+    _notificationsEnabled = true;
+    _fcmToken = null;
+    _activeUserId = null;
+    _activeRoleTopic = null;
+    _activeDistrictTopic = null;
+    _testTopicRequested = false;
+    _subscribedTopics
+      ..clear()
+      ..addAll(defaultTopics);
+    _confirmedNativeTopics.clear();
+    _recentNotifications.clear();
+    _pendingTapData = null;
+    nativeSubscribeOverride = null;
+    nativeUnsubscribeOverride = null;
+  }
+
   String get deviceType => NotificationRemoteDataSourceImpl.resolveDeviceType();
+
+  /// Normalizes a role or district segment to match backend FCM topic naming.
+  static String formatTopicSegment(String value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\-_.~%]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+  }
+
+  bool get _canUseNativeMessaging {
+    if (nativeSubscribeOverride != null || nativeUnsubscribeOverride != null) {
+      return true;
+    }
+    if (kIsWeb || Firebase.apps.isEmpty) return false;
+    final platform = defaultTargetPlatform;
+    return platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS ||
+        platform == TargetPlatform.macOS;
+  }
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -106,8 +256,7 @@ class NotificationService extends ChangeNotifier {
 
   Future<void> _loadSavedPreferences() async {
     try {
-      final enabled =
-          await StorageService().getBool(pushEnabledStorageKey);
+      final enabled = await StorageService().getBool(pushEnabledStorageKey);
       if (enabled != null) {
         _notificationsEnabled = enabled;
       }
@@ -179,7 +328,9 @@ class NotificationService extends ChangeNotifier {
           importance: Importance.high,
         ),
       );
-      await androidPlugin.requestNotificationsPermission();
+      if (Firebase.apps.isEmpty) {
+        await androidPlugin.requestNotificationsPermission();
+      }
     }
   }
 
@@ -187,6 +338,10 @@ class NotificationService extends ChangeNotifier {
     if (Firebase.apps.isEmpty) return;
 
     final messaging = FirebaseMessaging.instance;
+
+    try {
+      await messaging.setAutoInitEnabled(true);
+    } catch (_) {}
 
     final settings = await messaging.requestPermission(
       alert: true,
@@ -211,21 +366,27 @@ class NotificationService extends ChangeNotifier {
     _tokenRefreshSubscription ??= messaging.onTokenRefresh.listen((newToken) {
       if (newToken.isEmpty) return;
       _fcmToken = newToken;
+      _confirmedNativeTopics.clear();
       debugPrint('🔄 [FCM] Token refreshed');
       notifyListeners();
+      _syncNativeTopicSet(_buildEffectiveNativeTopics()).ignore();
       _syncRefreshedTokenIfAuthenticated(newToken);
     });
 
-    await _refreshFcmTokenFromFirebase();
+    _refreshFcmTokenFromFirebase().then((_) {
+      return _syncNativeTopicSet(_buildEffectiveNativeTopics());
+    }).ignore();
 
     _onMessageSubscription ??=
-        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      debugPrint('📩 [FCM Foreground] ${message.notification?.title ?? message.data['title']}');
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+      debugPrint(
+        '📩 [FCM Foreground] ${message.notification?.title ?? message.data['title']}',
+      );
       final appNotif = _remoteMessageToAppNotification(message);
       addNotification(appNotif);
       _foregroundNotificationController.add(appNotif);
       if (_notificationsEnabled) {
-        _showLocalNotification(message, appNotif);
+        await _showLocalNotification(message, appNotif);
       }
       onForegroundMessage?.call(message);
     });
@@ -246,10 +407,14 @@ class NotificationService extends ChangeNotifier {
   Future<String?> _refreshFcmTokenFromFirebase() async {
     if (Firebase.apps.isEmpty) return _fcmToken;
     try {
-      // ignore: deprecated_member_use
-      final token = await FirebaseMessaging.instance.getToken();
+      final token = await FirebaseMessaging.instance
+          // ignore: deprecated_member_use
+          .getToken()
+          .timeout(const Duration(seconds: 15));
       if (token != null && token.isNotEmpty) {
         _fcmToken = token;
+        final preview = token.length > 12 ? '${token.substring(0, 12)}...' : token;
+        debugPrint('🔑 [FCM] Token acquired ($preview)');
         notifyListeners();
       }
     } catch (e) {
@@ -312,6 +477,43 @@ class NotificationService extends ChangeNotifier {
     });
   }
 
+  Future<Uint8List?> _tryDownloadImageBytes(String? imageUrl) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    final trimmed = imageUrl?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 3));
+      final response = await request.close().timeout(const Duration(seconds: 3));
+      if (response.statusCode != HttpStatus.ok) return null;
+
+      final contentType = response.headers.contentType?.mimeType.toLowerCase();
+      if (contentType != null && !contentType.startsWith('image/')) {
+        return null;
+      }
+
+      const maxBytes = 5 * 1024 * 1024;
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(const Duration(seconds: 3))) {
+        if (builder.length + chunk.length > maxBytes) {
+          return null;
+        }
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> _showLocalNotification(
     RemoteMessage message,
     AppNotification parsed,
@@ -323,32 +525,50 @@ class NotificationService extends ChangeNotifier {
       return;
     }
 
-    const androidDetails = AndroidNotificationDetails(
-      _androidChannelId,
-      _androidChannelName,
-      channelDescription: _androidChannelDesc,
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: '@mipmap/launcher_icon',
-    );
-    const darwinDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
+    try {
+      final imageBytes = await _tryDownloadImageBytes(parsed.imageUrl);
+      final bigPictureStyle = imageBytes != null
+          ? BigPictureStyleInformation(
+              ByteArrayAndroidBitmap(imageBytes),
+              contentTitle: title,
+              summaryText: body,
+            )
+          : null;
 
-    final tapPayload = _extractTapPayload(message);
-    await _localNotifications.show(
-      message.hashCode,
-      title,
-      body,
-      const NotificationDetails(
-        android: androidDetails,
-        iOS: darwinDetails,
-        macOS: darwinDetails,
-      ),
-      payload: tapPayload.isNotEmpty ? jsonEncode(tapPayload) : null,
-    );
+      final androidDetails = AndroidNotificationDetails(
+        _androidChannelId,
+        _androidChannelName,
+        channelDescription: _androidChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@mipmap/launcher_icon',
+        styleInformation: bigPictureStyle,
+      );
+      const darwinDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      );
+
+      final tapPayload = _extractTapPayload(message);
+      final notifId =
+          (message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) &
+              0x7fffffff;
+
+      await _localNotifications.show(
+        notifId,
+        title,
+        body,
+        NotificationDetails(
+          android: androidDetails,
+          iOS: darwinDetails,
+          macOS: darwinDetails,
+        ),
+        payload: tapPayload.isNotEmpty ? jsonEncode(tapPayload) : null,
+      );
+    } catch (e) {
+      debugPrint('⚠️ [FCM] Failed to show local foreground notification: $e');
+    }
   }
 
   void addNotification(AppNotification notification) {
@@ -387,29 +607,104 @@ class NotificationService extends ChangeNotifier {
   }
 
   bool _isValidFcmTopicName(String topic) =>
-      RegExp(r'^[a-zA-Z0-9-_.~%]{1,900}$').hasMatch(topic);
+      _validFcmTopicRegex.hasMatch(topic);
 
-  Future<void> _syncNativeTopics(List<String> topics) async {
-    if (kIsWeb || Firebase.apps.isEmpty) return;
-    final platform = defaultTargetPlatform;
-    if (platform != TargetPlatform.android &&
-        platform != TargetPlatform.iOS &&
-        platform != TargetPlatform.macOS) {
-      return;
+  Set<String> _buildEffectiveNativeTopics({List<String>? extraTopics}) {
+    if (!_notificationsEnabled) return <String>{};
+    return <String>{
+      allUsersTopic,
+      if (_activeUserId != null && _activeUserId!.isNotEmpty) _activeUserId!,
+      if (_activeRoleTopic != null && _activeRoleTopic!.isNotEmpty)
+        _activeRoleTopic!,
+      if (_activeDistrictTopic != null && _activeDistrictTopic!.isNotEmpty)
+        _activeDistrictTopic!,
+      if (_testTopicRequested) testTopic,
+      ..._subscribedTopics,
+      if (extraTopics != null)
+        ...extraTopics.map((t) => t.trim()).where((t) => t.isNotEmpty),
+    };
+  }
+
+  Future<void> _subscribeNativeTopic(String topic) async {
+    if (!_canUseNativeMessaging || !_isValidFcmTopicName(topic)) return;
+    try {
+      if (nativeSubscribeOverride != null) {
+        await nativeSubscribeOverride!(topic);
+      } else {
+        await FirebaseMessaging.instance
+            .subscribeToTopic(topic)
+            .timeout(const Duration(seconds: 15));
+      }
+      _confirmedNativeTopics.add(topic);
+      debugPrint('🔔 [FCM] Subscribed natively to topic: $topic');
+    } catch (e) {
+      debugPrint('⚠️ [FCM] Native subscribeToTopic($topic) failed: $e');
     }
-    for (final topic in topics) {
-      if (!_isValidFcmTopicName(topic)) continue;
-      try {
-        await FirebaseMessaging.instance.subscribeToTopic(topic);
-      } catch (_) {}
+  }
+
+  Future<void> _unsubscribeNativeTopic(String topic) async {
+    if (!_canUseNativeMessaging || !_isValidFcmTopicName(topic)) return;
+    try {
+      if (nativeUnsubscribeOverride != null) {
+        await nativeUnsubscribeOverride!(topic);
+      } else {
+        await FirebaseMessaging.instance
+            .unsubscribeFromTopic(topic)
+            .timeout(const Duration(seconds: 15));
+      }
+      _confirmedNativeTopics.remove(topic);
+      debugPrint('🔕 [FCM] Unsubscribed natively from topic: $topic');
+    } catch (e) {
+      debugPrint('⚠️ [FCM] Native unsubscribeFromTopic($topic) failed: $e');
     }
+  }
+
+  Future<void> _syncNativeTopicSet(
+    Set<String> targetTopics, {
+    Iterable<String> extraTopicsToUnsubscribe = const [],
+  }) {
+    if (!_canUseNativeMessaging) return Future<void>.value();
+
+    final snapshotTargets = Set<String>.from(targetTopics);
+    final snapshotExtraUnsub = List<String>.from(extraTopicsToUnsubscribe);
+
+    final next = _nativeSyncTail.then((_) async {
+      final toUnsubscribe = <String>{
+        ..._confirmedNativeTopics.where((t) => !snapshotTargets.contains(t)),
+        ...snapshotExtraUnsub.where((t) => !snapshotTargets.contains(t)),
+      };
+      if (toUnsubscribe.isNotEmpty) {
+        await Future.wait(toUnsubscribe.map(_unsubscribeNativeTopic));
+      }
+
+      final toSubscribe = snapshotTargets
+          .where((t) => !_confirmedNativeTopics.contains(t))
+          .toList();
+      if (toSubscribe.isNotEmpty) {
+        await Future.wait(toSubscribe.map(_subscribeNativeTopic));
+      }
+    });
+    _nativeSyncTail = next.catchError((_) {});
+    return next;
+  }
+
+  /// Retries any native FCM topic subscriptions not yet confirmed in this session.
+  Future<void> ensureNativeTopicsSynced() async {
+    if (!_initialized && Firebase.apps.isNotEmpty) {
+      await initialize();
+    }
+    if (_fcmToken == null || _fcmToken!.isEmpty) {
+      await _refreshFcmTokenFromFirebase();
+    }
+    await _syncNativeTopicSet(_buildEffectiveNativeTopics());
   }
 
   /// Registers the FCM token (if available) and subscribes the user to relevant
   /// topics via `POST /api/v1/notifications/fcm-token`.
   ///
-  /// When no FCM token is available on the device, calling the endpoint without
-  /// `token` updates topic subscriptions for all existing tokens of the user.
+  /// Also ensures native FCM SDK topic subscriptions stay synced for `all`,
+  /// `userId`, `role`, `district_<slug>`, and custom/group topics so push
+  /// notifications arrive reliably regardless of server-side IAM constraints.
   Future<bool> syncFcmWithBackend({
     String? userId,
     UserRole? role,
@@ -417,15 +712,38 @@ class NotificationService extends ChangeNotifier {
     List<String>? extraTopics,
     String? authToken,
   }) async {
-    if (userId != null && userId.trim().isNotEmpty) {
-      _activeUserId = userId.trim();
+    if (!_initialized && Firebase.apps.isNotEmpty) {
+      await initialize();
+    }
+
+    final cleanUserId = userId?.trim();
+    final userChanged = cleanUserId != null &&
+        cleanUserId.isNotEmpty &&
+        cleanUserId != _activeUserId;
+    if (cleanUserId != null && cleanUserId.isNotEmpty) {
+      if (userChanged) {
+        if (role == null) _activeRoleTopic = null;
+        if (district == null) _activeDistrictTopic = null;
+      }
+      _activeUserId = cleanUserId;
+    }
+
+    if (role != null) {
+      final roleTopic = formatTopicSegment(role.name);
+      _activeRoleTopic = roleTopic.isNotEmpty ? roleTopic : null;
+    }
+
+    if (district != null) {
+      final districtSegment = formatTopicSegment(district);
+      _activeDistrictTopic =
+          districtSegment.isNotEmpty ? 'district_$districtSegment' : null;
     }
 
     if (_fcmToken == null || _fcmToken!.isEmpty) {
       await _refreshFcmTokenFromFirebase();
     }
 
-    final topicsToSync = _notificationsEnabled
+    final backendCustomTopics = _notificationsEnabled
         ? <String>{
             ..._subscribedTopics,
             if (extraTopics != null)
@@ -433,16 +751,16 @@ class NotificationService extends ChangeNotifier {
           }.toList()
         : <String>[];
 
+    final effectiveNative = _buildEffectiveNativeTopics(extraTopics: extraTopics);
+
     try {
-      if (topicsToSync.isNotEmpty) {
-        await _syncNativeTopics(topicsToSync);
-      }
+      await _syncNativeTopicSet(effectiveNative);
 
       return await _repository.registerFcmToken(
         fcmToken: _fcmToken,
         deviceType: deviceType,
         userId: _activeUserId,
-        topics: topicsToSync,
+        topics: backendCustomTopics,
         token: authToken,
       );
     } catch (e) {
@@ -457,6 +775,10 @@ class NotificationService extends ChangeNotifier {
     String? userId,
     String? authToken,
   }) async {
+    final previousCandidates = _notificationsEnabled
+        ? _buildEffectiveNativeTopics()
+        : const <String>{};
+
     _notificationsEnabled = enabled;
     await StorageService().setBool(pushEnabledStorageKey, enabled);
     notifyListeners();
@@ -464,8 +786,20 @@ class NotificationService extends ChangeNotifier {
     if (userId != null && userId.trim().isNotEmpty) {
       _activeUserId = userId.trim();
     }
+
     if (_activeUserId == null || _activeUserId!.isEmpty) {
+      await _syncNativeTopicSet(
+        _buildEffectiveNativeTopics(),
+        extraTopicsToUnsubscribe: enabled ? const [] : previousCandidates,
+      );
       return true;
+    }
+
+    if (!enabled) {
+      await _syncNativeTopicSet(
+        const <String>{},
+        extraTopicsToUnsubscribe: previousCandidates,
+      );
     }
     return syncFcmWithBackend(userId: _activeUserId, authToken: authToken);
   }
@@ -476,11 +810,23 @@ class NotificationService extends ChangeNotifier {
     String? userId,
     String? authToken,
   }) async {
+    final previousTopics = Set<String>.from(_subscribedTopics);
     _subscribedTopics
       ..clear()
       ..addAll(topics.map((t) => t.trim()).where((t) => t.isNotEmpty));
+    final removedTopics = previousTopics.difference(_subscribedTopics);
     await _saveSubscribedTopics();
     notifyListeners();
+
+    await _syncNativeTopicSet(
+      _buildEffectiveNativeTopics(),
+      extraTopicsToUnsubscribe: removedTopics,
+    );
+
+    if ((userId ?? _activeUserId)?.isNotEmpty != true &&
+        (authToken == null || authToken.isEmpty)) {
+      return true;
+    }
     return syncFcmWithBackend(userId: userId, authToken: authToken);
   }
 
@@ -489,24 +835,30 @@ class NotificationService extends ChangeNotifier {
     String? userId,
     String? authToken,
   }) async {
-    final targetUserId = userId ?? _activeUserId;
+    final targetUserId = userId?.trim().isNotEmpty == true
+        ? userId!.trim()
+        : _activeUserId;
     final groupTopics =
         _subscribedTopics.where((t) => t.startsWith('group_')).toList();
 
-    if (!kIsWeb && Firebase.apps.isNotEmpty) {
-      for (final topic in <String>[
-        if (targetUserId != null && targetUserId.isNotEmpty) targetUserId,
-        ...groupTopics,
-      ]) {
-        if (_isValidFcmTopicName(topic)) {
-          try {
-            await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
-          } catch (_) {}
-        }
-      }
+    final topicsToUnsubscribe = <String>{
+      if (targetUserId != null && targetUserId.isNotEmpty) targetUserId,
+      if (_activeRoleTopic != null && _activeRoleTopic!.isNotEmpty)
+        _activeRoleTopic!,
+      if (_activeDistrictTopic != null && _activeDistrictTopic!.isNotEmpty)
+        _activeDistrictTopic!,
+      if (_testTopicRequested) testTopic,
+      ...groupTopics,
+    };
+
+    for (final topic in topicsToUnsubscribe) {
+      await _unsubscribeNativeTopic(topic);
     }
 
     _activeUserId = null;
+    _activeRoleTopic = null;
+    _activeDistrictTopic = null;
+    _testTopicRequested = false;
     _subscribedTopics
       ..clear()
       ..addAll(defaultTopics);
@@ -528,12 +880,8 @@ class NotificationService extends ChangeNotifier {
     await _saveSubscribedTopics();
     notifyListeners();
 
-    if (!kIsWeb &&
-        Firebase.apps.isNotEmpty &&
-        _isValidFcmTopicName(cleanTopic)) {
-      try {
-        await FirebaseMessaging.instance.subscribeToTopic(cleanTopic);
-      } catch (_) {}
+    if (_notificationsEnabled) {
+      await _subscribeNativeTopic(cleanTopic);
     }
 
     if ((userId ?? _activeUserId)?.isNotEmpty != true &&
@@ -559,13 +907,7 @@ class NotificationService extends ChangeNotifier {
     await _saveSubscribedTopics();
     notifyListeners();
 
-    if (!kIsWeb &&
-        Firebase.apps.isEmpty == false &&
-        _isValidFcmTopicName(cleanTopic)) {
-      try {
-        await FirebaseMessaging.instance.unsubscribeFromTopic(cleanTopic);
-      } catch (_) {}
-    }
+    await _unsubscribeNativeTopic(cleanTopic);
 
     if ((userId ?? _activeUserId)?.isNotEmpty != true &&
         (_fcmToken == null || _fcmToken!.isEmpty)) {
@@ -593,7 +935,9 @@ class NotificationService extends ChangeNotifier {
   }) async {
     final target = (receiverUuid ?? topic ?? userId)?.trim();
     if (target == null || target.isEmpty) {
-      debugPrint('⚠️ [FCM] sendPushNotification skipped: missing receiver_uuid/topic/userId');
+      debugPrint(
+        '⚠️ [FCM] sendPushNotification skipped: missing receiver_uuid/topic/userId',
+      );
       return false;
     }
     final text = (message ?? body ?? '').trim();
@@ -616,6 +960,10 @@ class NotificationService extends ChangeNotifier {
 
   /// Triggers a public test notification via `POST /api/v1/notifications/send-test`.
   Future<bool> sendTestNotification({String? authToken}) async {
+    _testTopicRequested = true;
+    if (_notificationsEnabled && !_confirmedNativeTopics.contains(testTopic)) {
+      await _subscribeNativeTopic(testTopic);
+    }
     try {
       return await _repository.sendTestNotification(token: authToken);
     } catch (e) {

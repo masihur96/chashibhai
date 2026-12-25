@@ -42,12 +42,12 @@ import 'services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await StorageService().init();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   await NotificationService().initialize();
-  await StorageService().init();
   runApp(
     MultiProvider(
       providers: [
@@ -59,7 +59,10 @@ void main() async {
         ChangeNotifierProvider(create: (_) => AppStateProvider()),
         ChangeNotifierProvider(create: (_) => ReviewProvider()),
         ChangeNotifierProvider(create: (_) => NegotiationProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(
+          create: (_) => NotificationProvider(),
+          lazy: false,
+        ),
         ChangeNotifierProvider(create: (_) => AdminDashboardProvider()),
         ChangeNotifierProvider(create: (_) => AdminUserProvider()),
         ChangeNotifierProvider(create: (_) => AdminWalletProvider()),
@@ -76,10 +79,13 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  bool _isRecoveringOnResume = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final notificationService = NotificationService();
     notificationService.onNotificationTap = (data) {
       NotificationNavigationHelper.handlePayload(data);
@@ -90,6 +96,44 @@ class _MyAppState extends State<MyApp> {
         context.read<NotificationProvider>().clearNotifications();
       } catch (_) {}
     };
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _recoverSessionAndNotificationsOnResume();
+    }
+  }
+
+  Future<void> _recoverSessionAndNotificationsOnResume() async {
+    if (!mounted || _isRecoveringOnResume) return;
+    _isRecoveringOnResume = true;
+    try {
+      final authProvider = context.read<AuthProvider>();
+      if (authProvider.currentUser == null && !authProvider.isLoading) {
+        final hasToken = await StorageService().hasValidToken();
+        if (hasToken && mounted) {
+          final ok = await authProvider.tryAutoLogin();
+          if (ok) return;
+        }
+      }
+      if (authProvider.currentUser != null && mounted) {
+        context
+            .read<NotificationProvider>()
+            .fetchUnreadCount(token: authProvider.token)
+            .ignore();
+      }
+      await NotificationService().ensureNativeTopicsSynced();
+    } catch (_) {
+    } finally {
+      _isRecoveringOnResume = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override

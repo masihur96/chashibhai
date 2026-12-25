@@ -294,6 +294,23 @@ class NotificationRemoteDataSourceImpl implements NotificationRemoteDataSource {
         explicitToken: token,
         requiresAuth: true,
       );
+      if (result.isSuccess && result.decodedJson is Map) {
+        final data = result.decodedJson['data'];
+        if (data is Map && data['subscriptions'] is List) {
+          final failedTopics = <String>[];
+          for (final sub in data['subscriptions'] as List) {
+            if (sub is Map && ((sub['failureCount'] as num?) ?? 0) > 0) {
+              failedTopics.add('${sub['topic']}');
+            }
+          }
+          if (failedTopics.isNotEmpty) {
+            debugPrint(
+              '⚠️ [FCM] Backend server-side topic subscription failed for '
+              '${failedTopics.join(', ')} (device native FCM subscription remains active).',
+            );
+          }
+        }
+      }
       return result.isSuccess;
     } catch (_) {
       return false;
