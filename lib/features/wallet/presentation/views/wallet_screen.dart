@@ -1037,7 +1037,7 @@ class _WalletScreenState extends State<WalletScreen> {
                   onPressed: () => _openDeposit(),
                   icon: const Icon(Icons.add_circle_outline, size: 18),
                   label: const Text(
-                    'Add Deposit',
+                    'Deposit',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(

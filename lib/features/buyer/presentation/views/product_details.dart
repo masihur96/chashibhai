@@ -205,10 +205,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     } catch (_) {
       negotiationProvider = null;
     }
-    final negotiations = (negotiationProvider?.getProductNegotiations(_product.id) ??
-            const <Negotiation>[])
-        .map((n) => _undoneNegotiations[n.id] ?? n)
-        .toList();
+    final negotiations =
+        (negotiationProvider?.getProductNegotiations(_product.id) ??
+                const <Negotiation>[])
+            .map((n) => _undoneNegotiations[n.id] ?? n)
+            .toList();
 
     return Scaffold(
       body: RefreshIndicator(
@@ -217,8 +218,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-
-          _buildSliverAppBar(context),
+            _buildSliverAppBar(context),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -398,11 +398,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   ),
                   _infoChip(
                     Icons.handshake_outlined,
-                    _product.tradeType
-                        .toString()
-                        .split('.')
-                        .last
-                        .toUpperCase(),
+                    _product.tradeType.toString().split('.').last.toUpperCase(),
                   ),
                   _infoChip(
                     Icons.schedule_outlined,
@@ -517,15 +513,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final displayName = (farmerName != null && farmerName.isNotEmpty)
         ? farmerName
         : (farmerId.isNotEmpty
-            ? 'Verified Farmer (${farmerId.length > 8 ? farmerId.substring(0, 8) : farmerId})'
-            : 'Verified Farmer');
+              ? 'Verified Farmer (${farmerId.length > 8 ? farmerId.substring(0, 8) : farmerId})'
+              : 'Verified Farmer');
     final avatarUrl = _product.farmerAvatarUrl;
     final district = _product.farmerDistrict;
     final phone = _product.farmerPhone;
 
     final String ratingSubtitle;
     if (reviewsCount > 0 && ratingValue != null) {
-      ratingSubtitle = '${ratingValue.toStringAsFixed(1)} ($reviewsCount reviews)';
+      ratingSubtitle =
+          '${ratingValue.toStringAsFixed(1)} ($reviewsCount reviews)';
     } else if (ratingValue != null) {
       ratingSubtitle = ratingValue > 0
           ? '${ratingValue.toStringAsFixed(1)} • Farmer rating'
@@ -581,8 +578,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                           )
                         : CircleAvatar(
                             radius: 25,
-                            backgroundColor:
-                                Theme.of(context).colorScheme.primary,
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.primary,
                             child: Icon(
                               Icons.person,
                               color: Theme.of(context).colorScheme.onPrimary,
@@ -951,7 +949,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                     )
                   : KeyedSubtree(
                       key: const ValueKey('trade_tab_negotiation'),
-                      child: (negotiationProvider != null &&
+                      child:
+                          (negotiationProvider != null &&
                               negotiations.isNotEmpty)
                           ? _buildNegotiationsSection(
                               context,
@@ -1114,14 +1113,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
             child: OutlinedButton.icon(
               onPressed: activeNegotiation != null
                   ? () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => NegotiationDetailsScreen(
-                            negotiationId: activeNegotiation.id,
-                            initialNegotiation: activeNegotiation,
-                          ),
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => NegotiationDetailsScreen(
+                          negotiationId: activeNegotiation.id,
+                          initialNegotiation: activeNegotiation,
                         ),
-                      ).then((_) => _fetchNegotiations())
+                      ),
+                    ).then((_) => _fetchNegotiations())
                   : () => _showNegotiationSheet(context),
               icon: const Icon(Icons.forum_outlined, size: 17),
               label: Text(
@@ -1717,10 +1716,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   ),
                   Text(
                     'Active offer threads for this product',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                   ),
                 ],
               ),
@@ -1754,7 +1750,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                 Expanded(
                   child: Text(
                     error,
-                    style: TextStyle(color: Colors.red.shade900, fontSize: 12.5),
+                    style: TextStyle(
+                      color: Colors.red.shade900,
+                      fontSize: 12.5,
+                    ),
                   ),
                 ),
                 TextButton(
@@ -1808,10 +1807,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                 Expanded(
                   child: Text(
                     'No negotiations yet. Tap "Negotiate" below to propose a direct price.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.grey.shade700,
-                    ),
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                   ),
                 ),
               ],
@@ -1869,9 +1865,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
   ) {
     final entries = _resolveNegotiationEntries(neg);
     final root = entries.first;
-    final replies =
-        entries.length > 1 ? entries.sublist(1) : const <_BuyerThreadComment>[];
-    final canRespond = neg.status == NegotiationStatus.pending ||
+    final replies = entries.length > 1
+        ? entries.sublist(1)
+        : const <_BuyerThreadComment>[];
+    final canRespond =
+        neg.status == NegotiationStatus.pending ||
         neg.status == NegotiationStatus.countered;
     final statusColor = switch (neg.status) {
       NegotiationStatus.accepted => const Color(0xFF2E7D32),
@@ -1882,7 +1880,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final statusLabel = neg.status.name.toUpperCase();
 
     final authProvider = context.watch<AuthProvider>();
-    final isViewerFarmer = authProvider.userRole == UserRole.farmer ||
+    final isViewerFarmer =
+        authProvider.userRole == UserRole.farmer ||
         (authProvider.currentUser?.id != null &&
             authProvider.currentUser!.id == _product.farmerId);
 
@@ -1992,10 +1991,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
               padding: const EdgeInsets.only(left: 12),
               decoration: const BoxDecoration(
                 border: Border(
-                  left: BorderSide(
-                    color: Color(0xFFCBD5E1),
-                    width: 2,
-                  ),
+                  left: BorderSide(color: Color(0xFFCBD5E1), width: 2),
                 ),
               ),
               child: Column(
@@ -2035,13 +2031,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                                 '${currencyFormat.format(reply.amount)}/${_product.unit}',
                             quantityText:
                                 reply.quantity != null && reply.quantity! > 0
-                                    ? '${_formatQuantity(reply.quantity!)} ${_product.unit}'
-                                    : null,
+                                ? '${_formatQuantity(reply.quantity!)} ${_product.unit}'
+                                : null,
                             totalAmountText:
                                 reply.quantity != null && reply.quantity! > 0
-                                    ? currencyFormat
-                                        .format(reply.amount * reply.quantity!)
-                                    : null,
+                                ? currencyFormat.format(
+                                    reply.amount * reply.quantity!,
+                                  )
+                                : null,
                             note: reply.note,
                             isRoot: false,
                             bubbleColor: reply.isFarmer
@@ -2079,15 +2076,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final farmerName = (neg.farmerName != null && neg.farmerName!.isNotEmpty)
         ? neg.farmerName!
         : ((_product.farmerName != null && _product.farmerName!.isNotEmpty)
-            ? _product.farmerName!
-            : 'Farmer');
+              ? _product.farmerName!
+              : 'Farmer');
 
     if (neg.offers.isNotEmpty) {
       final sorted = List<NegotiationOffer>.from(neg.offers)
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
       return sorted.map((offer) {
-        final isFarmer = (neg.farmerId.isNotEmpty &&
-                offer.senderId == neg.farmerId) ||
+        final isFarmer =
+            (neg.farmerId.isNotEmpty && offer.senderId == neg.farmerId) ||
             offer.senderRole?.toLowerCase() == 'farmer';
         return _BuyerThreadComment(
           authorName: offer.senderName?.isNotEmpty == true
@@ -2096,8 +2093,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           avatarUrl: offer.senderAvatar?.isNotEmpty == true
               ? offer.senderAvatar
               : (isFarmer
-                  ? (neg.farmerAvatarUrl ?? _product.farmerAvatarUrl)
-                  : neg.buyerAvatarUrl),
+                    ? (neg.farmerAvatarUrl ?? _product.farmerAvatarUrl)
+                    : neg.buyerAvatarUrl),
           isFarmer: isFarmer,
           amount: offer.amount,
           quantity: offer.quantity ?? neg.quantity,
@@ -2204,7 +2201,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     Color? bubbleColor,
     Widget? footer,
   }) {
-    final bgColor = bubbleColor ??
+    final bgColor =
+        bubbleColor ??
         (isRoot ? const Color(0xFFF8FAFC) : const Color(0xFFF9FBFD));
 
     return Container(
@@ -2241,7 +2239,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2),
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: roleColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
@@ -2261,8 +2261,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
               const SizedBox(width: 8),
               if (statusLabel != null && statusColor != null)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: statusColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
@@ -2483,7 +2485,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     if (_acceptingNegotiationIds.contains(neg.id)) return;
 
     final authProvider = context.read<AuthProvider>();
-    final isBuyer = authProvider.isAuthenticated &&
+    final isBuyer =
+        authProvider.isAuthenticated &&
         authProvider.userRole == UserRole.buyer &&
         authProvider.currentUser?.id != _product.farmerId;
     if (isBuyer) {
@@ -2497,7 +2500,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       final orderProvider = context.read<OrderProvider>();
       final availableBalance =
           orderProvider.walletBalance?.availableBalance ??
-              authProvider.walletBalance;
+          authProvider.walletBalance;
 
       if (requiredAmount > 0 && availableBalance < requiredAmount) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2523,9 +2526,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       builder: (dlgCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('Accept Negotiation?'),
-        content: const Text(
-          'Accept this offer and lock the agreed deal?',
-        ),
+        content: const Text('Accept this offer and lock the agreed deal?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dlgCtx, false),
@@ -2587,9 +2588,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                 });
               }
               messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('Negotiation acceptance undone.'),
-                ),
+                const SnackBar(content: Text('Negotiation acceptance undone.')),
               );
             },
           ),
@@ -2675,7 +2674,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       final token = await _resolveNegotiationToken();
       if (!context.mounted) return;
       final authProvider = context.read<AuthProvider>();
-      final isBuyer = authProvider.isAuthenticated &&
+      final isBuyer =
+          authProvider.isAuthenticated &&
           authProvider.userRole == UserRole.buyer &&
           authProvider.currentUser?.id != _product.farmerId;
       final recipientUserId = isBuyer
@@ -2691,9 +2691,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       );
       await _fetchNegotiations();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Negotiation declined.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Negotiation declined.')));
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2705,9 +2705,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     }
   }
 
-  Negotiation? _findActiveUserNegotiation(
-    BuildContext context,
-  ) {
+  Negotiation? _findActiveUserNegotiation(BuildContext context) {
     final currentUserId = context.watch<AuthProvider>().currentUser?.id ?? '';
     NegotiationProvider? negotiationProvider;
     try {
@@ -2717,12 +2715,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     }
     final combined = <Negotiation>[
       ...negotiationProvider.getProductNegotiations(_product.id),
-      ...negotiationProvider.negotiations.where((n) => n.productId == _product.id),
+      ...negotiationProvider.negotiations.where(
+        (n) => n.productId == _product.id,
+      ),
     ];
     if (combined.isEmpty) return null;
 
     for (final n in combined) {
-      final matchesUser = currentUserId.isEmpty ||
+      final matchesUser =
+          currentUserId.isEmpty ||
           n.buyerId == currentUserId ||
           n.buyerId.isEmpty;
       if (matchesUser && n.status != NegotiationStatus.rejected) {
@@ -2739,10 +2740,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final activeNegotiation = _product.tradeType != TradeType.auction
         ? _findActiveUserNegotiation(context)
         : null;
-    final canCounterExisting = activeNegotiation != null &&
+    final canCounterExisting =
+        activeNegotiation != null &&
         (activeNegotiation.status == NegotiationStatus.pending ||
             activeNegotiation.status == NegotiationStatus.countered);
-    final isAcceptedExisting = activeNegotiation != null &&
+    final isAcceptedExisting =
+        activeNegotiation != null &&
         activeNegotiation.status == NegotiationStatus.accepted;
 
     return Container(
@@ -2777,37 +2780,36 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                       ),
                     )
                   : isAcceptedExisting
-                      ? OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => NegotiationDetailsScreen(
-                                  negotiationId: activeNegotiation.id,
-                                  initialNegotiation: activeNegotiation,
-                                ),
-                              ),
-                            ).then((_) => _fetchNegotiations());
-                          },
-                          icon: const Icon(Icons.check_circle_outline, size: 18),
-                          label: const Text('View Deal'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 50),
-                            foregroundColor: const Color(0xFF2E7D32),
-                            side: const BorderSide(color: Color(0xFF2E7D32)),
+                  ? OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => NegotiationDetailsScreen(
+                              negotiationId: activeNegotiation.id,
+                              initialNegotiation: activeNegotiation,
+                            ),
                           ),
-                        )
-                      : OutlinedButton(
-                          onPressed: () => _showNegotiationSheet(context),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 50),
-                            side: const BorderSide(color: Color(0xFF2E7D32)),
-                          ),
-                          child: const Text('Negotiate'),
-                        ),
+                        ).then((_) => _fetchNegotiations());
+                      },
+                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                      label: const Text('View Deal'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                        foregroundColor: const Color(0xFF2E7D32),
+                        side: const BorderSide(color: Color(0xFF2E7D32)),
+                      ),
+                    )
+                  : OutlinedButton(
+                      onPressed: () => _showNegotiationSheet(context),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                        side: const BorderSide(color: Color(0xFF2E7D32)),
+                      ),
+                      child: const Text('Negotiate'),
+                    ),
             ),
-          if (_product.tradeType == TradeType.both)
-            const SizedBox(width: 16),
+          if (_product.tradeType == TradeType.both) const SizedBox(width: 16),
           if (_product.tradeType != TradeType.negotiation)
             Expanded(
               flex: 2,
@@ -2844,7 +2846,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     // Fetch latest authoritative wallet balance from backend
     final token = await _resolveToken();
     if (!context.mounted) return;
-    orderProvider.fetchWalletBalance(token: token, authProvider: authProvider).ignore();
+    orderProvider
+        .fetchWalletBalance(token: token, authProvider: authProvider)
+        .ignore();
 
     final bids = demandProvider.getProductBids(widget.product.id);
     double currentHighest = widget.product.minimumPrice;
@@ -2880,14 +2884,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           final availableBalance =
               liveOrderProvider.walletBalance?.availableBalance ??
               liveAuthProvider.walletBalance;
-          final bidQuantity =
-              widget.product.quantity > 0 ? widget.product.quantity : 1.0;
+          final bidQuantity = widget.product.quantity > 0
+              ? widget.product.quantity
+              : 1.0;
           const platformChargeRate = 0.01;
           final parsedPreview = double.tryParse(controller.text.trim()) ?? 0.0;
           final totalBidPreview = parsedPreview * bidQuantity;
           final platformChargePreview = totalBidPreview * platformChargeRate;
-          final totalReservedPreview =
-              totalBidPreview + platformChargePreview;
+          final totalReservedPreview = totalBidPreview + platformChargePreview;
           final isInsufficient =
               totalReservedPreview > 0 &&
               availableBalance < totalReservedPreview;
@@ -3254,7 +3258,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                                 ],
                               ),
                             );
-                            if (confirmed != true || !bottomSheetContext.mounted) {
+                            if (confirmed != true ||
+                                !bottomSheetContext.mounted) {
                               return;
                             }
 
@@ -3301,15 +3306,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                                 totalReservedAmount: totalReservedAmount,
                               );
                             } catch (e) {
-                              final errMsg = e
-                                  .toString()
-                                  .replaceFirst('Exception: ', '');
+                              final errMsg = e.toString().replaceFirst(
+                                'Exception: ',
+                                '',
+                              );
                               setSheetState(() {
                                 isSubmitting = false;
                                 localError = errMsg;
                               });
-                              if (NotificationService
-                                      .isInsufficientBalanceError(errMsg) &&
+                              if (NotificationService.isInsufficientBalanceError(
+                                    errMsg,
+                                  ) &&
                                   mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
@@ -3380,8 +3387,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         ? bid.reservedAmount!
         : totalReservedAmount;
     final bidStatus = (bid.status ?? 'active').toUpperCase();
-    final reservationStatus =
-        (bid.reservationStatus ?? 'RESERVED').toUpperCase();
+    final reservationStatus = (bid.reservationStatus ?? 'RESERVED')
+        .toUpperCase();
     showDialog<void>(
       context: context,
       builder: (dlgCtx) => AlertDialog(
@@ -3561,12 +3568,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final product = _product;
     final latestOffer =
         neg.latestOffer ?? (neg.offers.isNotEmpty ? neg.offers.last : null);
-    final seedAmount = latestOffer?.amount ??
+    final seedAmount =
+        latestOffer?.amount ??
         neg.counterPrice ??
         neg.offerPrice ??
         neg.initialAmount ??
         product.minimumPrice;
-    final seedQty = latestOffer?.quantity ??
+    final seedQty =
+        latestOffer?.quantity ??
         neg.quantity ??
         (product.quantity > 0 ? product.quantity : null);
 
@@ -3577,8 +3586,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           '${product.productName} • Current offer: ৳${seedAmount.toStringAsFixed(seedAmount % 1 == 0 ? 0 : 2)} / ${product.unit}',
       amountLabel: 'Counter Offer (per ${product.unit})',
       initialAmountText: seedAmount > 0 ? _formatQuantity(seedAmount) : '',
-      initialQuantityText:
-          (seedQty != null && seedQty > 0) ? _formatQuantity(seedQty) : '',
+      initialQuantityText: (seedQty != null && seedQty > 0)
+          ? _formatQuantity(seedQty)
+          : '',
       noteHint: 'e.g., Best price I can do is 44.50 BDT.',
       submitLabel: 'Submit Offer',
       requireQuantity: false,
@@ -3627,11 +3637,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     required String noteHint,
     required String submitLabel,
     required bool requireQuantity,
-    required Future<bool> Function(
-      double amount,
-      double? quantity,
-      String note,
-    ) onSubmit,
+    required Future<bool> Function(double amount, double? quantity, String note)
+    onSubmit,
   }) async {
     final product = _product;
     final amountController = TextEditingController(text: initialAmountText);
@@ -3650,7 +3657,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         builder: (sheetContext, setSheetState) {
           final liveAmount = double.tryParse(amountController.text.trim());
           final liveQty = double.tryParse(quantityController.text.trim());
-          final showEstimate = liveAmount != null &&
+          final showEstimate =
+              liveAmount != null &&
               liveAmount > 0 &&
               liveQty != null &&
               liveQty > 0;
@@ -3705,7 +3713,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                     ),
                     child: Text(
                       localError!,
-                      style: TextStyle(color: Colors.red.shade800, fontSize: 12),
+                      style: TextStyle(
+                        color: Colors.red.shade800,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ],
@@ -3833,9 +3844,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                               if (!bottomSheetContext.mounted) return;
                               setSheetState(() {
                                 isSubmitting = false;
-                                localError = e
-                                    .toString()
-                                    .replaceFirst('Exception: ', '');
+                                localError = e.toString().replaceFirst(
+                                  'Exception: ',
+                                  '',
+                                );
                               });
                             }
                           },
