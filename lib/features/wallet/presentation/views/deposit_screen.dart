@@ -31,8 +31,8 @@ class _DepositScreenState extends State<DepositScreen> {
     _amountController = TextEditingController(
       text: initial != null && initial > 0
           ? (initial % 1 == 0
-              ? initial.toStringAsFixed(0)
-              : initial.toStringAsFixed(2))
+                ? initial.toStringAsFixed(0)
+                : initial.toStringAsFixed(2))
           : '',
     );
   }
@@ -143,14 +143,22 @@ class _DepositScreenState extends State<DepositScreen> {
             ],
             Text(
               'Enter Amount',
-              style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
+              style: GoogleFonts.outfit(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: _amountController,
               enabled: !isSubmitting,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.bold),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              style: GoogleFonts.outfit(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white,
@@ -171,8 +179,8 @@ class _DepositScreenState extends State<DepositScreen> {
                       onPressed: isSubmitting
                           ? null
                           : () => setState(
-                                () => _amountController.text = preset.toString(),
-                              ),
+                              () => _amountController.text = preset.toString(),
+                            ),
                     ),
                   )
                   .toList(),
@@ -180,7 +188,10 @@ class _DepositScreenState extends State<DepositScreen> {
             const SizedBox(height: 20),
             Text(
               'Select Payment Method',
-              style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
+              style: GoogleFonts.outfit(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 10),
             _buildMethodTile('bKash', 'bkash', Icons.account_balance_wallet),
@@ -191,7 +202,10 @@ class _DepositScreenState extends State<DepositScreen> {
             const SizedBox(height: 20),
             Text(
               'Transaction Reference ID',
-              style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
+              style: GoogleFonts.outfit(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -209,7 +223,10 @@ class _DepositScreenState extends State<DepositScreen> {
             const SizedBox(height: 16),
             Text(
               'Note (Optional)',
-              style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
+              style: GoogleFonts.outfit(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -248,9 +265,7 @@ class _DepositScreenState extends State<DepositScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           border: Border.all(
-            color: isSelected
-                ? const Color(0xFF2E7D32)
-                : Colors.grey.shade300,
+            color: isSelected ? const Color(0xFF2E7D32) : Colors.grey.shade300,
             width: isSelected ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(14),
@@ -259,7 +274,9 @@ class _DepositScreenState extends State<DepositScreen> {
           children: [
             Icon(
               icon,
-              color: isSelected ? const Color(0xFF2E7D32) : Colors.grey.shade600,
+              color: isSelected
+                  ? const Color(0xFF2E7D32)
+                  : Colors.grey.shade600,
             ),
             const SizedBox(width: 14),
             Expanded(

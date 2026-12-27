@@ -12,6 +12,7 @@ import '../../../../services/notification_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
+import '../../../wallet/presentation/views/deposit_screen.dart';
 import '../../../wallet/presentation/views/wallet_screen.dart';
 import '../../data/datasources/buyer_remote_data_source.dart';
 import '../../data/models/create_negotiation_request_model.dart';
@@ -413,6 +414,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   if (!auth.isAuthenticated || auth.walletBalance >= estTotal) {
                     return const SizedBox.shrink();
                   }
+                  final shortfall = (estTotal - auth.walletBalance).clamp(
+                    0.0,
+                    double.infinity,
+                  );
                   return Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: InkWell(
@@ -421,7 +426,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                         ctx,
                         MaterialPageRoute(
                           builder: (_) =>
-                              WalletScreen(requiredAmount: estTotal),
+                              DepositScreen(initialAmount: shortfall),
                         ),
                       ),
                       child: Container(
