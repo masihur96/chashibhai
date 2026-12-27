@@ -148,7 +148,8 @@ class _WalletScreenState extends State<WalletScreen> {
         walletSummary?.availableBalance ?? authProvider.walletBalance;
     final reservedBalance = walletSummary?.reservedBalance ?? 0.0;
     final lockedBalance = orderProvider.totalEscrowAmount;
-    final totalBalance = walletSummary?.totalBalance ??
+    final totalBalance =
+        walletSummary?.totalBalance ??
         (availableBalance + reservedBalance + lockedBalance);
     final pendingDeposits = walletSummary?.pendingDeposits ?? 0.0;
     final pendingWithdrawals = walletSummary?.pendingWithdrawals ?? 0.0;
@@ -202,7 +203,8 @@ class _WalletScreenState extends State<WalletScreen> {
               totalBalance: totalBalance,
               walletStatus: walletStatus,
               isFarmer: isFarmer,
-              withdrawableBalance: walletSummary?.effectiveWithdrawable ?? availableBalance,
+              withdrawableBalance:
+                  walletSummary?.effectiveWithdrawable ?? availableBalance,
               pendingEarnings: walletSummary?.pendingEarnings ?? lockedBalance,
               currencyFormat: currencyFormat,
             ),
@@ -261,7 +263,10 @@ class _WalletScreenState extends State<WalletScreen> {
     required double requiredAmount,
     required NumberFormat currencyFormat,
   }) {
-    final shortfall = (requiredAmount - availableBalance).clamp(0.0, double.infinity);
+    final shortfall = (requiredAmount - availableBalance).clamp(
+      0.0,
+      double.infinity,
+    );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -293,10 +298,7 @@ class _WalletScreenState extends State<WalletScreen> {
                 const SizedBox(height: 2),
                 Text(
                   'Need ${currencyFormat.format(shortfall)} more to cover ${currencyFormat.format(requiredAmount)} (Est. Total Value).',
-                  style: TextStyle(
-                    color: Colors.orange.shade900,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: Colors.orange.shade900, fontSize: 12),
                 ),
               ],
             ),
@@ -331,7 +333,11 @@ class _WalletScreenState extends State<WalletScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+          Icon(
+            Icons.error_outline_rounded,
+            color: Colors.red.shade700,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -339,10 +345,7 @@ class _WalletScreenState extends State<WalletScreen> {
               style: TextStyle(color: Colors.red.shade800, fontSize: 12.5),
             ),
           ),
-          TextButton(
-            onPressed: _refreshWalletData,
-            child: const Text('Retry'),
-          ),
+          TextButton(onPressed: _refreshWalletData, child: const Text('Retry')),
         ],
       ),
     );
@@ -395,7 +398,9 @@ class _WalletScreenState extends State<WalletScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-                    color: selected ? const Color(0xFF2E7D32) : Colors.grey.shade700,
+                    color: selected
+                        ? const Color(0xFF2E7D32)
+                        : Colors.grey.shade700,
                   ),
                 ),
               ),
@@ -439,16 +444,18 @@ class _WalletScreenState extends State<WalletScreen> {
                       token: token,
                     );
                   },
-                  selectedColor:
-                      const Color(0xFF2E7D32).withValues(alpha: 0.14),
+                  selectedColor: const Color(
+                    0xFF2E7D32,
+                  ).withValues(alpha: 0.14),
                   checkmarkColor: const Color(0xFF2E7D32),
                   labelStyle: TextStyle(
                     fontSize: 12,
                     color: isSelected
                         ? const Color(0xFF2E7D32)
                         : Colors.grey.shade700,
-                    fontWeight:
-                        isSelected ? FontWeight.bold : FontWeight.normal,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                   backgroundColor: Colors.white,
                 ),
@@ -523,8 +530,9 @@ class _WalletScreenState extends State<WalletScreen> {
     return Column(
       children: escrows.map((escrow) {
         final status = EscrowPaymentStatus.fromString(escrow.status);
-        final shortId =
-            escrow.id.length > 8 ? escrow.id.substring(0, 8) : escrow.id;
+        final shortId = escrow.id.length > 8
+            ? escrow.id.substring(0, 8)
+            : escrow.id;
         return Card(
           margin: const EdgeInsets.only(bottom: 10),
           elevation: 0,
@@ -629,24 +637,27 @@ class _WalletScreenState extends State<WalletScreen> {
     return Column(
       children: [
         ...bids.take(6).map((bid) {
-          final statusLower = (bid.reservationStatus ?? bid.status ?? 'active').toLowerCase();
-          final isReleased = statusLower.contains('releas') ||
+          final statusLower = (bid.reservationStatus ?? bid.status ?? 'active')
+              .toLowerCase();
+          final isReleased =
+              statusLower.contains('releas') ||
               statusLower == 'outbid' ||
               statusLower == 'lost';
-          final isConverted = statusLower.contains('lock') ||
+          final isConverted =
+              statusLower.contains('lock') ||
               statusLower.contains('escrow') ||
               bid.escrowStatus?.toLowerCase() == 'locked';
           final reservedAmt = bid.reservedAmount ?? bid.amount;
           final badgeColor = isConverted
               ? Colors.orange.shade800
               : isReleased
-                  ? Colors.green.shade700
-                  : Colors.amber.shade900;
+              ? Colors.green.shade700
+              : Colors.amber.shade900;
           final badgeLabel = isConverted
               ? 'CONVERTED TO ESCROW'
               : isReleased
-                  ? 'RELEASED'
-                  : 'RESERVED';
+              ? 'RELEASED'
+              : 'RESERVED';
           return Card(
             margin: const EdgeInsets.only(bottom: 10),
             elevation: 0,
@@ -912,7 +923,10 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
@@ -1048,7 +1062,9 @@ class _WalletScreenState extends State<WalletScreen> {
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.6)),
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
                     minimumSize: const Size(0, 44),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
