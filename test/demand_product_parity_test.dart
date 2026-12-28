@@ -3,14 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:chashibhai/core/models/models.dart';
+import 'package:chashibhai/core/presentation/views/unified_marketplace_screen.dart';
 import 'package:chashibhai/features/account/presentation/state/app_state_provider.dart';
 import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
 import 'package:chashibhai/features/buyer/domain/repositories/buyer_repository.dart';
 import 'package:chashibhai/features/buyer/presentation/state/demand_provider.dart';
 import 'package:chashibhai/features/buyer/presentation/state/negotiation_provider.dart';
+import 'package:chashibhai/features/buyer/presentation/state/product_provider.dart';
 import 'package:chashibhai/features/buyer/presentation/views/directory_screen.dart';
+import 'package:chashibhai/features/farmer/domain/repositories/farmer_repository.dart';
 import 'package:chashibhai/features/farmer/presentation/views/demand_details_screen.dart';
+import 'package:chashibhai/features/group/domain/repositories/group_repository.dart';
+import 'package:chashibhai/features/group/presentation/state/group_provider.dart';
+import 'package:chashibhai/features/notification/presentation/state/notification_provider.dart';
 import 'package:chashibhai/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
 
@@ -99,6 +105,65 @@ class _ParityBuyerRepo implements BuyerRepository {
   }) async {
     return directoryUsers;
   }
+
+  @override
+  Future<List<Product>> getAvailableProducts({
+    int page = 1,
+    int limit = 20,
+    String? category,
+    String? search,
+    String? token,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<DemandPost>> getDemands({
+    int? page,
+    int? limit,
+    String? tradeType,
+    String? status,
+    String? search,
+    String? token,
+  }) async =>
+      const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubFarmerRepo implements FarmerRepository {
+  @override
+  Future<List<Product>> getMyProducts({
+    int page = 1,
+    int limit = 10,
+    String? status,
+    String? category,
+    String? tradeType,
+    double? minPrice,
+    double? maxPrice,
+    String? search,
+    String? token,
+  }) async =>
+      const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubGroupRepo implements GroupRepository {
+  @override
+  Future<List<BuyingGroup>> getGroups({
+    String? status,
+    String? category,
+    String? search,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<BuyingGroup>> getMyGroups({String? token}) async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -248,5 +313,76 @@ void main() {
     expect(find.text('Verified Farmers'), findsOneWidget);
     expect(find.text('Rahim Agro Farm'), findsOneWidget);
     expect(find.text('Bogura'), findsOneWidget);
+  });
+
+  testWidgets('UnifiedMarketplaceScreen hides Quick Hub & Profile nav tab for guest and updates center FAB by role', (tester) async {
+    Future<void> pumpMarketplace(AuthProvider authProvider) async {
+      final buyerRepo = _ParityBuyerRepo();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider(create: (_) => AppStateProvider()),
+            ChangeNotifierProvider(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider(
+              create: (_) => ProductProvider(
+                farmerRepository: _StubFarmerRepo(),
+                buyerRepository: buyerRepo,
+              ),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => DemandProvider(buyerRepository: buyerRepo),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => NegotiationProvider(buyerRepository: buyerRepo),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => GroupProvider(groupRepository: _StubGroupRepo()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => OrderProvider(walletRepository: _StubWalletRepo()),
+            ),
+            ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ],
+          child: const MaterialApp(home: UnifiedMarketplaceScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // 1. Guest state: no Profile in bottom nav, no Quick Hub shortcuts, Login FAB in center
+    final guestAuth = AuthProvider();
+    await pumpMarketplace(guestAuth);
+    expect(find.text('Profile'), findsNothing);
+    expect(find.text('My Demands'), findsNothing);
+    expect(find.text('My Bids'), findsNothing);
+    expect(find.byIcon(Icons.login_rounded), findsWidgets);
+
+    // 2. Buyer state: Quick Hub visible, Add Demand icon (post_add_rounded) in center FAB
+    final buyerAuth = AuthProvider()
+      ..setCurrentUser(
+        AppUser(
+          id: 'b1',
+          name: 'Buyer One',
+          role: UserRole.buyer,
+          phone: '01700000001',
+        ),
+      );
+    await pumpMarketplace(buyerAuth);
+    expect(find.text('My Demands'), findsOneWidget);
+    expect(find.byIcon(Icons.post_add_rounded), findsOneWidget);
+
+    // 3. Farmer state: Quick Hub visible, Add Product icon (add_box_rounded) in center FAB
+    final farmerAuth = AuthProvider()
+      ..setCurrentUser(
+        AppUser(
+          id: 'f1',
+          name: 'Farmer One',
+          role: UserRole.farmer,
+          phone: '01700000002',
+        ),
+      );
+    await pumpMarketplace(farmerAuth);
+    expect(find.byIcon(Icons.add_box_rounded), findsOneWidget);
   });
 }
