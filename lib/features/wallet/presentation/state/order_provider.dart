@@ -398,6 +398,56 @@ class OrderProvider extends ChangeNotifier {
     return updated;
   }
 
+  /// Opens a delivery/order dispute via POST /api/v1/orders/{id}/dispute
+  Future<Order> disputeOrder({
+    required String orderId,
+    String? reason,
+    String? actorUserId,
+    String? token,
+  }) async {
+    final updated = await _performOrderAction(
+      orderId: orderId,
+      action: () => _walletRepository.disputeOrder(
+        orderId: orderId,
+        reason: reason,
+        token: token,
+      ),
+    );
+    final targets = _resolveOrderCounterparties(
+      updated,
+      actorUserId: actorUserId,
+      defaultToFarmer: true,
+    );
+    for (final targetUserId in targets) {
+      NotificationService()
+          .sendPushNotification(
+            title: 'Order Dispute Opened ⚠️',
+            body:
+                'A dispute has been opened for order #${orderId.length > 8 ? orderId.substring(0, 8) : orderId}. Escrow is held pending review.',
+            userId: targetUserId,
+            data: {'type': 'order', 'orderId': updated.id},
+            authToken: token,
+          )
+          .ignore();
+    }
+    return updated;
+  }
+
+  /// Fetches structured invoice data from GET /api/v1/orders/{id}/invoice
+  Future<Map<String, dynamic>?> fetchOrderInvoice({
+    required String orderId,
+    String? token,
+  }) async {
+    try {
+      return await _walletRepository.getOrderInvoice(
+        orderId: orderId,
+        token: token,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Optimistically reserves [amount] from available balance into reserved balance
   /// when a bid is placed, before the authoritative backend refresh completes.
   void reserveBidAmount({

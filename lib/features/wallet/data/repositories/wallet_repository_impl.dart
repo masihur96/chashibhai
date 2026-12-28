@@ -131,4 +131,28 @@ class WalletRepositoryImpl implements WalletRepository {
       token: token,
     );
   }
+
+  @override
+  Future<Order> disputeOrder({
+    required String orderId,
+    String? reason,
+    String? token,
+  }) async {
+    return await remoteDataSource.disputeOrder(
+      orderId: orderId,
+      reason: reason,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getOrderInvoice({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.getOrderInvoice(
+      orderId: orderId,
+      token: token,
+    );
+  }
 }

@@ -754,10 +754,11 @@ class Negotiation {
       return DateTime.tryParse(val.toString());
     }
 
-    // Extract nested product info
+    // Extract nested product or demand info
     String? productName;
     String? productImageUrl;
     final productMap = json['product'];
+    final demandMap = json['demand'];
     if (productMap is Map<String, dynamic>) {
       productName = productMap['productName']?.toString() ??
           productMap['product_name']?.toString() ??
@@ -765,6 +766,14 @@ class Negotiation {
       productImageUrl = productMap['imageUrl']?.toString() ??
           productMap['image_url']?.toString() ??
           productMap['image']?.toString();
+    }
+    if (demandMap is Map<String, dynamic>) {
+      productName ??= demandMap['productName']?.toString() ??
+          demandMap['product_name']?.toString() ??
+          demandMap['name']?.toString();
+      productImageUrl ??= demandMap['imageUrl']?.toString() ??
+          demandMap['image_url']?.toString() ??
+          demandMap['image']?.toString();
     }
     productName ??=
         json['productName']?.toString() ?? json['product_name']?.toString();
@@ -857,7 +866,10 @@ class Negotiation {
               (productMap is Map ? productMap['id'] : '') ??
               '')
           .toString(),
-      demandId: (json['demandId'] ?? json['demand_id'])?.toString(),
+      demandId: (json['demandId'] ??
+              json['demand_id'] ??
+              (demandMap is Map ? demandMap['id'] : null))
+          ?.toString(),
       buyerId: (json['buyerId'] ??
               json['buyer_id'] ??
               json['userId'] ??
@@ -1003,6 +1015,9 @@ class DemandPost {
   final String imageUrl;
   final String? buyerName;
   final String? buyerPhone;
+  final String? buyerAvatarUrl;
+  final String? buyerDistrict;
+  final double? buyerRating;
   final int? offersCount;
   final DateTime? createdAt;
 
@@ -1019,6 +1034,9 @@ class DemandPost {
     required this.imageUrl,
     this.buyerName,
     this.buyerPhone,
+    this.buyerAvatarUrl,
+    this.buyerDistrict,
+    this.buyerRating,
     this.offersCount,
     this.createdAt,
   });
@@ -1036,6 +1054,9 @@ class DemandPost {
     String? imageUrl,
     String? buyerName,
     String? buyerPhone,
+    String? buyerAvatarUrl,
+    String? buyerDistrict,
+    double? buyerRating,
     int? offersCount,
     DateTime? createdAt,
   }) {
@@ -1052,6 +1073,9 @@ class DemandPost {
       imageUrl: imageUrl ?? this.imageUrl,
       buyerName: buyerName ?? this.buyerName,
       buyerPhone: buyerPhone ?? this.buyerPhone,
+      buyerAvatarUrl: buyerAvatarUrl ?? this.buyerAvatarUrl,
+      buyerDistrict: buyerDistrict ?? this.buyerDistrict,
+      buyerRating: buyerRating ?? this.buyerRating,
       offersCount: offersCount ?? this.offersCount,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -1083,11 +1107,24 @@ class DemandPost {
       return double.tryParse(val.toString()) ?? 0.0;
     }
 
-    final buyerObj = json['buyer'] is Map<String, dynamic> ? json['buyer'] as Map<String, dynamic> : null;
+    double? parseNullableDouble(dynamic val) {
+      if (val == null) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString());
+    }
+
+    String? parseOptStr(dynamic val) {
+      if (val == null) return null;
+      final str = val.toString().trim();
+      if (str.isEmpty || str.toLowerCase() == 'null') return null;
+      return str;
+    }
+
+    final buyerObj = json['buyer'] is Map ? Map<String, dynamic>.from(json['buyer'] as Map) : null;
 
     return DemandPost(
       id: (json['id'] ?? json['_id'] ?? 'd_${DateTime.now().millisecondsSinceEpoch}').toString(),
-      buyerId: (json['buyerId'] ?? json['buyer_id'] ?? json['userId'] ?? json['user_id'] ?? '').toString(),
+      buyerId: (json['buyerId'] ?? json['buyer_id'] ?? json['userId'] ?? json['user_id'] ?? buyerObj?['id'] ?? '').toString(),
       productName: (json['productName'] ?? json['product_name'] ?? '').toString(),
       quantity: parseDouble(json['quantity']),
       callingPrice: parseDouble(json['callingPrice'] ?? json['calling_price']),
@@ -1096,11 +1133,22 @@ class DemandPost {
       status: parseDemandStatus(json['status']),
       tradeType: parseTradeType(json['tradeType'] ?? json['trade_type']),
       imageUrl: (json['imageUrl'] ?? json['image_url'] ?? '').toString(),
-      buyerName: buyerObj?['name']?.toString() ?? json['buyerName']?.toString() ?? json['buyer_name']?.toString(),
-      buyerPhone: buyerObj?['phone']?.toString() ?? json['buyerPhone']?.toString() ?? json['buyer_phone']?.toString(),
+      buyerName: parseOptStr(buyerObj?['name'] ?? json['buyerName'] ?? json['buyer_name']),
+      buyerPhone: parseOptStr(buyerObj?['phone'] ?? json['buyerPhone'] ?? json['buyer_phone']),
+      buyerAvatarUrl: parseOptStr(
+        buyerObj?['avatarUrl'] ?? buyerObj?['avatar_url'] ?? json['buyerAvatarUrl'] ?? json['buyer_avatar_url'],
+      ),
+      buyerDistrict: parseOptStr(
+        buyerObj?['district'] ?? json['buyerDistrict'] ?? json['buyer_district'],
+      ),
+      buyerRating: parseNullableDouble(
+        buyerObj?['rating'] ?? json['buyerRating'] ?? json['buyer_rating'],
+      ),
       offersCount: json['offersCount'] is num
           ? (json['offersCount'] as num).toInt()
-          : int.tryParse(json['offersCount']?.toString() ?? ''),
+          : (json['_count'] is Map && (json['_count'] as Map)['offers'] is num
+              ? ((json['_count'] as Map)['offers'] as num).toInt()
+              : int.tryParse(json['offersCount']?.toString() ?? '')),
       createdAt: json['createdAt'] != null || json['created_at'] != null
           ? parseDate(json['createdAt'] ?? json['created_at'], DateTime.now())
           : null,
@@ -1126,9 +1174,82 @@ class DemandPost {
       'trade_type': tradeType.name,
       'imageUrl': imageUrl,
       'image_url': imageUrl,
+      if (buyerName != null) 'buyerName': buyerName,
+      if (buyerPhone != null) 'buyerPhone': buyerPhone,
+      if (buyerAvatarUrl != null) 'buyerAvatarUrl': buyerAvatarUrl,
+      if (buyerDistrict != null) 'buyerDistrict': buyerDistrict,
+      if (buyerRating != null) 'buyerRating': buyerRating,
       if (offersCount != null) 'offersCount': offersCount,
       if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
     };
+  }
+}
+
+class DirectoryUser {
+  final String id;
+  final String name;
+  final String phone;
+  final UserRole role;
+  final double rating;
+  final bool isVerified;
+  final String? district;
+  final String? avatarUrl;
+  final String? email;
+  final int? totalOrders;
+  final int? totalListings;
+
+  const DirectoryUser({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.role,
+    this.rating = 0.0,
+    this.isVerified = false,
+    this.district,
+    this.avatarUrl,
+    this.email,
+    this.totalOrders,
+    this.totalListings,
+  });
+
+  factory DirectoryUser.fromJson(
+    Map<String, dynamic> json, {
+    UserRole fallbackRole = UserRole.farmer,
+  }) {
+    double parseDouble(dynamic v) {
+      if (v == null) return 0.0;
+      if (v is num) return v.toDouble();
+      return double.tryParse(v.toString()) ?? 0.0;
+    }
+
+    String? parseOpt(dynamic v) {
+      if (v == null) return null;
+      final s = v.toString().trim();
+      return (s.isEmpty || s.toLowerCase() == 'null') ? null : s;
+    }
+
+    final roleStr = (json['role'] ?? '').toString().toLowerCase();
+    final role = roleStr == 'buyer'
+        ? UserRole.buyer
+        : (roleStr == 'farmer'
+            ? UserRole.farmer
+            : (roleStr == 'admin' ? UserRole.admin : fallbackRole));
+
+    return DirectoryUser(
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      name: parseOpt(json['name'] ?? json['fullName']) ?? 'User',
+      phone: (json['phone'] ?? '').toString(),
+      role: role,
+      rating: parseDouble(json['rating']),
+      isVerified: json['isVerified'] == true || json['is_verified'] == true,
+      district: parseOpt(json['district']),
+      avatarUrl: parseOpt(json['avatarUrl'] ?? json['avatar_url'] ?? json['avatar']),
+      email: parseOpt(json['email']),
+      totalOrders: json['totalOrders'] is num ? (json['totalOrders'] as num).toInt() : null,
+      totalListings: json['totalProducts'] is num
+          ? (json['totalProducts'] as num).toInt()
+          : (json['totalDemands'] is num ? (json['totalDemands'] as num).toInt() : null),
+    );
   }
 }
 

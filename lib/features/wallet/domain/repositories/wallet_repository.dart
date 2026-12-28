@@ -60,4 +60,17 @@ abstract class WalletRepository {
     required String orderId,
     String? token,
   });
+
+  Future<Order> disputeOrder({
+    required String orderId,
+    String? reason,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
+
+  Future<Map<String, dynamic>?> getOrderInvoice({
+    required String orderId,
+    String? token,
+  }) async =>
+      null;
 }

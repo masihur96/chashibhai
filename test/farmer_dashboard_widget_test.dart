@@ -19,6 +19,8 @@ import 'package:chashibhai/features/farmer/data/models/update_product_request_mo
 import 'package:chashibhai/core/services/upload_service.dart';
 
 class FakeBuyerRepository implements BuyerRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   Map<String, dynamic>? lastGetDemandsParams;
 
   @override

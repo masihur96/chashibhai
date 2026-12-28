@@ -9,6 +9,7 @@ import '../../features/admin/presentation/views/analytics_screen.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/widgets/auth_dialog.dart';
 import '../../features/buyer/presentation/views/orders_screen.dart';
+import '../../features/buyer/presentation/views/directory_screen.dart';
 import '../../features/buyer/presentation/views/my_bids_screen.dart';
 import '../../features/buyer/presentation/views/my_demands_screen.dart';
 import '../../features/buyer/presentation/views/negotiations_list_screen.dart';
@@ -177,6 +178,32 @@ class AppDrawer extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const GroupsListScreen(),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.people_outline_rounded),
+                  title: Text(
+                    user?.role == UserRole.farmer
+                        ? 'Verified Buyers'
+                        : 'Verified Farmers',
+                  ),
+                  onTap: () async {
+                    Navigator.pop(context);
+                    final ok = await AuthGuard.ensureAuthenticated(
+                      context,
+                      actionName: 'browse verified users directory',
+                    );
+                    if (!ok || !context.mounted) return;
+                    final role =
+                        context.read<AuthProvider>().currentUser?.role;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => DirectoryScreen(
+                          showBuyers: role == UserRole.farmer,
+                        ),
                       ),
                     );
                   },

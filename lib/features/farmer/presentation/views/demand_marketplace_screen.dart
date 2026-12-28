@@ -8,8 +8,13 @@ import '../../../../core/presentation/widgets/custom_search_bar.dart';
 import '../../../../core/presentation/widgets/demand_card.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/auth_guard.dart';
+import '../../../../core/utils/storage_service.dart';
+import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/demand_provider.dart';
+import '../../../buyer/presentation/views/my_demands_screen.dart';
 import './demand_details_screen.dart';
+import './widgets/submit_demand_offer_sheet.dart';
 
 class DemandMarketplaceScreen extends StatefulWidget {
   const DemandMarketplaceScreen({super.key});
@@ -23,6 +28,7 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
   String _searchQuery = '';
   String _selectedCategory = 'All';
   String _selectedTradeType = 'All';
+  String _selectedSort = 'Newest';
 
   static const List<String> _categories = [
     'All',
@@ -39,23 +45,143 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
     'Negotiation',
   ];
 
+  static const Map<String, List<String>> _categoryKeywords = {
+    'Vegetables': [
+      'vegetable',
+      'potato',
+      'onion',
+      'tomato',
+      'brinjal',
+      'eggplant',
+      'cabbage',
+      'cauliflower',
+      'carrot',
+      'cucumber',
+      'gourd',
+      'bean',
+      'spinach',
+      'pumpkin',
+      'radish',
+      'okra',
+      'alu',
+      'peyaj',
+    ],
+    'Fruits': [
+      'fruit',
+      'mango',
+      'banana',
+      'litchi',
+      'lychee',
+      'jackfruit',
+      'guava',
+      'papaya',
+      'pineapple',
+      'watermelon',
+      'orange',
+      'lemon',
+      'apple',
+      'am',
+    ],
+    'Grains': [
+      'grain',
+      'wheat',
+      'maize',
+      'corn',
+      'lentil',
+      'dal',
+      'pulse',
+      'mustard',
+      'jute',
+      'sesame',
+      'barley',
+      'gram',
+    ],
+    'Rice': [
+      'rice',
+      'paddy',
+      'boro',
+      'aman',
+      'aus',
+      'miniket',
+      'nazirshail',
+      'chinigura',
+      'basmati',
+      'dhan',
+      'chal',
+    ],
+    'Spices': [
+      'spice',
+      'chili',
+      'chilli',
+      'garlic',
+      'ginger',
+      'turmeric',
+      'coriander',
+      'cumin',
+      'pepper',
+      'cardamom',
+      'cinnamon',
+      'morich',
+      'roshun',
+      'ada',
+      'holud',
+    ],
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshDemands();
+    });
+  }
+
+  Future<void> _refreshDemands() async {
+    if (!mounted) return;
+    String? token;
+    try {
+      token = context.read<AuthProvider>().token;
+    } catch (_) {}
+    if (token == null || token.isEmpty) {
+      try {
+        token = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await context.read<DemandProvider>().fetchDemands(
+          status: 'active',
+          page: 1,
+          limit: 40,
+          token: token,
+        );
+  }
+
+  bool _matchesCategory(DemandPost demand) {
+    if (_selectedCategory == 'All') return true;
+    final lowerName = demand.productName.toLowerCase();
+    if (lowerName.contains(_selectedCategory.toLowerCase())) return true;
+    final keywords = _categoryKeywords[_selectedCategory] ?? const [];
+    return keywords.any((kw) => lowerName.contains(kw));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final allDemands = context.watch<DemandProvider>().demands;
+    final demandProvider = context.watch<DemandProvider>();
+    final authProvider = context.watch<AuthProvider>();
+    final currentUser = authProvider.currentUser;
+    final allDemands = demandProvider.demands;
+    final isLoading = demandProvider.isDemandsLoading;
+    final error = demandProvider.demandsError;
     final currencyFormat = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
 
     final filteredDemands = allDemands.where((d) {
       final q = _searchQuery.trim().toLowerCase();
-      final matchesQuery =
-          q.isEmpty ||
+      final matchesQuery = q.isEmpty ||
           d.productName.toLowerCase().contains(q) ||
           d.deliveryLocation.toLowerCase().contains(q) ||
           (d.buyerName?.toLowerCase().contains(q) ?? false);
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-          d.productName.toLowerCase().contains(_selectedCategory.toLowerCase());
-      final matchesTradeType =
-          _selectedTradeType == 'All' ||
+      final matchesCategory = _matchesCategory(d);
+      final matchesTradeType = _selectedTradeType == 'All' ||
           (_selectedTradeType == 'Auction' &&
               (d.tradeType == TradeType.auction ||
                   d.tradeType == TradeType.both)) ||
@@ -64,6 +190,23 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
                   d.tradeType == TradeType.both));
       return matchesQuery && matchesCategory && matchesTradeType;
     }).toList();
+
+    filteredDemands.sort((a, b) {
+      switch (_selectedSort) {
+        case 'Price High':
+          return b.callingPrice.compareTo(a.callingPrice);
+        case 'Price Low':
+          return a.callingPrice.compareTo(b.callingPrice);
+        case 'Quantity':
+          return b.quantity.compareTo(a.quantity);
+        case 'Expiring Soon':
+          return a.expiryTime.compareTo(b.expiryTime);
+        default:
+          final aDate = a.createdAt ?? a.expiryTime;
+          final bDate = b.createdAt ?? b.expiryTime;
+          return bDate.compareTo(aDate);
+      }
+    });
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F8),
@@ -75,6 +218,36 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'My Demands',
+            icon: const Icon(Icons.assignment_outlined),
+            onPressed: () async {
+              final ok = await AuthGuard.ensureAuthenticated(
+                context,
+                requiredRole: UserRole.buyer,
+                actionName: 'view your posted demands',
+              );
+              if (!ok || !context.mounted) return;
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MyDemandsScreen()),
+              ).then((_) => _refreshDemands());
+            },
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Sort Demands',
+            icon: const Icon(Icons.sort_rounded),
+            onSelected: (value) => setState(() => _selectedSort = value),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'Newest', child: Text('Newest First')),
+              PopupMenuItem(value: 'Price High', child: Text('Price: High to Low')),
+              PopupMenuItem(value: 'Price Low', child: Text('Price: Low to High')),
+              PopupMenuItem(value: 'Quantity', child: Text('Largest Quantity')),
+              PopupMenuItem(value: 'Expiring Soon', child: Text('Expiring Soon')),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -178,35 +351,102 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
             ),
           ),
           Expanded(
-            child: filteredDemands.isEmpty
-                ? const EmptyStateWidget(
-                    icon: Icons.campaign_outlined,
-                    title: 'No Demands Found',
-                    subtitle: 'No demands match your current search or filters.',
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
-                    itemCount: filteredDemands.length,
-                    itemBuilder: (context, index) {
-                      final demand = filteredDemands[index];
-                      return Semantics(
-                        label: 'Demand Card ${index + 1}',
-                        child: DemandCard(
-                          demand: demand,
-                          currencyFormat: currencyFormat,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    DemandDetailsScreen(demand: demand),
+            child: RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: _refreshDemands,
+              child: isLoading && allDemands.isEmpty
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : error != null && allDemands.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            const SizedBox(height: 80),
+                            EmptyStateWidget(
+                              icon: Icons.cloud_off_rounded,
+                              title: 'Could not load demands',
+                              subtitle: error,
+                              action: ElevatedButton(
+                                onPressed: _refreshDemands,
+                                child: const Text('Retry'),
                               ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
+                            ),
+                          ],
+                        )
+                      : filteredDemands.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: const [
+                                SizedBox(height: 80),
+                                EmptyStateWidget(
+                                  icon: Icons.campaign_outlined,
+                                  title: 'No Demands Found',
+                                  subtitle:
+                                      'No demands match your current search or filters.',
+                                ),
+                              ],
+                            )
+                          : ListView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+                              itemCount: filteredDemands.length,
+                              itemBuilder: (context, index) {
+                                final demand = filteredDemands[index];
+                                final isOwner = currentUser != null &&
+                                    currentUser.id == demand.buyerId;
+                                return Semantics(
+                                  label: 'Demand Card ${index + 1}',
+                                  child: DemandCard(
+                                    demand: demand,
+                                    currencyFormat: currencyFormat,
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => DemandDetailsScreen(
+                                            demand: demand,
+                                          ),
+                                        ),
+                                      ).then((_) => _refreshDemands());
+                                    },
+                                    onOfferTap: !isOwner &&
+                                            demand.status == DemandStatus.active
+                                        ? () async {
+                                            final ok = await AuthGuard
+                                                .ensureAuthenticated(
+                                              context,
+                                              requiredRole: UserRole.farmer,
+                                              actionName:
+                                                  'submit an offer to supply',
+                                            );
+                                            if (!ok || !context.mounted) return;
+                                            showModalBottomSheet(
+                                              context: context,
+                                              isScrollControlled: true,
+                                              shape:
+                                                  const RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.vertical(
+                                                  top: Radius.circular(24),
+                                                ),
+                                              ),
+                                              builder: (_) =>
+                                                  SubmitDemandOfferSheet(
+                                                demand: demand,
+                                                onOfferSubmitted:
+                                                    _refreshDemands,
+                                              ),
+                                            );
+                                          }
+                                        : null,
+                                  ),
+                                );
+                              },
+                            ),
+            ),
           ),
         ],
       ),

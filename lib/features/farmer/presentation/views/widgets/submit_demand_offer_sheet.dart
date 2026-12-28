@@ -27,17 +27,20 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
   late final TextEditingController _noteController;
   final _formKey = GlobalKey<FormState>();
 
-  /// Default cURL values
-  static const double defaultOfferPrice = 27.5;
-  static const String defaultNote =
-      'Can deliver 1000kg grade-A Diamant potatoes by tomorrow.';
-
   @override
   void initState() {
     super.initState();
-    // Default to the user's cURL specifications
-    _priceController = TextEditingController(text: defaultOfferPrice.toString());
-    _noteController = TextEditingController(text: defaultNote);
+    final initialPrice = widget.demand.callingPrice > 0
+        ? widget.demand.callingPrice
+        : 0.0;
+    _priceController = TextEditingController(
+      text: initialPrice > 0
+          ? (initialPrice % 1 == 0
+              ? initialPrice.toStringAsFixed(0)
+              : initialPrice.toStringAsFixed(1))
+          : '',
+    );
+    _noteController = TextEditingController();
   }
 
   @override
@@ -73,7 +76,8 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           content: Row(
             children: [
-              const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
+              const Icon(Icons.check_circle_outline,
+                  color: Colors.white, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -89,7 +93,6 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
       widget.onOfferSubmitted?.call();
     } catch (e) {
       if (!mounted) return;
-      // Error is also stored in DemandProvider.submitOfferError
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppColors.error,
@@ -117,6 +120,8 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
     final fmt = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
     final isSubmitting = context.watch<DemandProvider>().isSubmittingOffer;
     final submitError = context.watch<DemandProvider>().submitOfferError;
+    final parsedPrice = double.tryParse(_priceController.text.trim()) ?? 0.0;
+    final estimatedTotal = parsedPrice * widget.demand.quantity;
 
     return Container(
       padding: EdgeInsets.only(
@@ -135,7 +140,6 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Top drag bar
               Center(
                 child: Container(
                   width: 38,
@@ -147,8 +151,6 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                   ),
                 ),
               ),
-
-              // Title row
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -168,7 +170,7 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                         Text(
                           '${widget.demand.productName} • ${widget.demand.quantity.toStringAsFixed(0)} KG required',
                           style: GoogleFonts.outfit(
-                            fontSize: 12,
+                            fontSize: 12.5,
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
                           ),
@@ -178,75 +180,23 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
-                    onPressed: isSubmitting ? null : () => Navigator.pop(context),
+                    onPressed:
+                        isSubmitting ? null : () => Navigator.pop(context),
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
 
-              // cURL Endpoint Pill
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                margin: const EdgeInsets.only(top: 10, bottom: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'POST',
-                        style: GoogleFonts.firaCode(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '/api/v1/demands/${widget.demand.id}/offer',
-                        style: GoogleFonts.firaCode(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'Bearer Auth',
-                        style: GoogleFonts.firaCode(
-                          fontSize: 9,
-                          color: Colors.grey.shade700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Target Price Card
+              // Target Price & Live Total Summary Card
               Container(
                 padding: const EdgeInsets.all(12),
                 margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -277,7 +227,7 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'Est. Total Value',
+                          'Your Offer Total',
                           style: GoogleFonts.outfit(
                             fontSize: 11,
                             color: AppColors.textSecondary,
@@ -286,7 +236,12 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          fmt.format(widget.demand.callingPrice * widget.demand.quantity),
+                          fmt.format(
+                            estimatedTotal > 0
+                                ? estimatedTotal
+                                : widget.demand.callingPrice *
+                                    widget.demand.quantity,
+                          ),
                           style: GoogleFonts.outfit(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -299,7 +254,6 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                 ),
               ),
 
-              // Error banner if any
               if (submitError != null) ...[
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -328,7 +282,6 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                 ),
               ],
 
-              // Offer Price Input
               Text(
                 'Your Offer Price (৳ per KG)',
                 style: GoogleFonts.outfit(
@@ -340,9 +293,14 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
               const SizedBox(height: 6),
               TextFormField(
                 controller: _priceController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 enabled: !isSubmitting,
-                style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
+                onChanged: (_) => setState(() {}),
+                style: GoogleFonts.outfit(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
                 decoration: InputDecoration(
                   prefixIcon: Padding(
                     padding: const EdgeInsets.all(12),
@@ -355,10 +313,13 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                       ),
                     ),
                   ),
-                  hintText: 'Enter offer price per KG (e.g. 27.5)',
+                  hintText: 'Enter your price per KG',
                   filled: true,
                   fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide(color: Colors.grey.shade300),
@@ -369,7 +330,10 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: AppColors.primary, width: 2),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 2,
+                    ),
                   ),
                 ),
                 validator: (val) {
@@ -385,14 +349,14 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
               ),
               const SizedBox(height: 8),
 
-              // Quick Preset Chips
+              // Quick Price Adjustment Chips
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 children: [
                   ActionChip(
                     label: Text(
-                      'cURL Default: ৳27.5',
+                      'Match Target: ৳${widget.demand.callingPrice.toStringAsFixed(1)}',
                       style: GoogleFonts.outfit(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -400,20 +364,15 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                       ),
                     ),
                     backgroundColor: AppColors.primary.withValues(alpha: 0.08),
-                    side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
-                    onPressed: isSubmitting
-                        ? null
-                        : () => setState(() => _priceController.text = '27.5'),
-                  ),
-                  ActionChip(
-                    label: Text(
-                      'Target: ৳${widget.demand.callingPrice.toStringAsFixed(1)}',
-                      style: GoogleFonts.outfit(fontSize: 11),
+                    side: BorderSide(
+                      color: AppColors.primary.withValues(alpha: 0.3),
                     ),
                     onPressed: isSubmitting
                         ? null
                         : () => setState(
-                            () => _priceController.text = widget.demand.callingPrice.toStringAsFixed(1)),
+                              () => _priceController.text =
+                                  widget.demand.callingPrice.toStringAsFixed(1),
+                            ),
                   ),
                   if (widget.demand.callingPrice > 1)
                     ActionChip(
@@ -423,14 +382,30 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                       ),
                       onPressed: isSubmitting
                           ? null
-                          : () => setState(() =>
-                              _priceController.text = (widget.demand.callingPrice - 1).toStringAsFixed(1)),
+                          : () => setState(
+                                () => _priceController.text =
+                                    (widget.demand.callingPrice - 1)
+                                        .toStringAsFixed(1),
+                              ),
+                    ),
+                  if (widget.demand.callingPrice > 2)
+                    ActionChip(
+                      label: Text(
+                        '-৳2: ৳${(widget.demand.callingPrice - 2).toStringAsFixed(1)}',
+                        style: GoogleFonts.outfit(fontSize: 11),
+                      ),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => setState(
+                                () => _priceController.text =
+                                    (widget.demand.callingPrice - 2)
+                                        .toStringAsFixed(1),
+                              ),
                     ),
                 ],
               ),
               const SizedBox(height: 16),
 
-              // Note Input
               Text(
                 'Note / Delivery Proposal (Optional)',
                 style: GoogleFonts.outfit(
@@ -446,7 +421,8 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                 enabled: !isSubmitting,
                 style: GoogleFonts.outfit(fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: 'e.g. Can deliver 1000kg grade-A Diamant potatoes by tomorrow.',
+                  hintText:
+                      'Mention crop grade, harvest date, and delivery timeline...',
                   filled: true,
                   fillColor: Colors.white,
                   contentPadding: const EdgeInsets.all(12),
@@ -460,13 +436,15 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: AppColors.primary, width: 2),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 2,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 20),
 
-              // Submit Button
               SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -475,7 +453,9 @@ class _SubmitDemandOfferSheetState extends State<SubmitDemandOfferSheet> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     elevation: 2,
                   ),
                   child: isSubmitting

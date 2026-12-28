@@ -201,7 +201,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  'cURL v1 API',
+                  'Live Sync',
                   style: GoogleFonts.outfit(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -1310,7 +1310,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                                             const SizedBox(width: 8),
                                             Expanded(
                                               child: Text(
-                                                'Group "${request.name}" created & synced via cURL API!',
+                                                'Group "${request.name}" created successfully!',
                                                 style: GoogleFonts.outfit(
                                                   fontWeight: FontWeight.w600,
                                                 ),

@@ -33,6 +33,19 @@ class NegotiationProvider extends ChangeNotifier {
   List<Negotiation> get negotiations => _negotiations;
   List<Negotiation> getProductNegotiations(String productId) =>
       _productNegotiationsMap[productId] ?? const [];
+  List<Negotiation> getDemandNegotiations(String demandId) {
+    final matched = _negotiations
+        .where((n) => n.demandId != null && n.demandId == demandId)
+        .toList();
+    matched.sort((a, b) {
+      final aTime =
+          a.updatedAt ?? a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime =
+          b.updatedAt ?? b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bTime.compareTo(aTime);
+    });
+    return matched;
+  }
   Negotiation? get selectedNegotiation => _selectedNegotiation;
   bool get isLoading => _isLoading;
   bool get isProductNegotiationsLoading => _isProductNegotiationsLoading;
@@ -175,28 +188,38 @@ class NegotiationProvider extends ChangeNotifier {
       _isActionSubmitting = false;
       notifyListeners();
 
-      final targetFarmerId = created.farmerId.isNotEmpty
-          ? created.farmerId
-          : (request.farmerId ?? '');
-      if (targetFarmerId.isNotEmpty) {
+      final isDemandNegotiation =
+          (request.demandId != null && request.demandId!.isNotEmpty) ||
+              (created.demandId != null && created.demandId!.isNotEmpty);
+      final targetUserId = isDemandNegotiation
+          ? (created.buyerId.isNotEmpty
+              ? created.buyerId
+              : (request.buyerId ?? ''))
+          : (created.farmerId.isNotEmpty
+              ? created.farmerId
+              : (request.farmerId ?? ''));
+      if (targetUserId.isNotEmpty) {
         final sender = (buyerName != null && buyerName.trim().isNotEmpty)
             ? buyerName.trim()
-            : 'A buyer';
+            : (isDemandNegotiation ? 'A farmer' : 'A buyer');
         final itemLabel = (productName != null && productName.trim().isNotEmpty)
             ? productName.trim()
             : (created.productName?.isNotEmpty == true
                 ? created.productName!
-                : 'your product');
+                : (isDemandNegotiation ? 'your demand' : 'your product'));
         NotificationService()
             .sendPushNotification(
               title: 'New Price Negotiation 🤝',
               body:
                   '$sender offered ৳${request.amount.toStringAsFixed(0)} for $itemLabel.',
-              userId: targetFarmerId,
+              userId: targetUserId,
               data: {
                 'type': 'negotiation',
                 'negotiationId': created.id,
-                'productId': request.productId,
+                if (request.productId != null && request.productId!.isNotEmpty)
+                  'productId': request.productId,
+                if (request.demandId != null && request.demandId!.isNotEmpty)
+                  'demandId': request.demandId,
               },
               authToken: token,
             )

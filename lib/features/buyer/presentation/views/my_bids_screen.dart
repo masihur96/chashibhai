@@ -138,10 +138,6 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // cURL Endpoint pill banner
-            _buildCurlEndpointBanner(isLoading, allBids.length),
-            const SizedBox(height: 16),
-
             // Summary metrics row
             _buildSummaryRow(
               totalCount: allBids.length,
@@ -182,89 +178,6 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildCurlEndpointBanner(bool isLoading, int totalLoaded) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2E7D32),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Text(
-              'GET',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 10,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '/api/v1/bids/my',
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                color: Colors.grey.shade800,
-                fontWeight: FontWeight.w600,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: isLoading ? Colors.amber.shade50 : Colors.green.shade50,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isLoading ? Colors.amber.shade300 : Colors.green.shade300,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: isLoading ? Colors.amber.shade700 : const Color(0xFF2E7D32),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isLoading ? 'Syncing...' : '$totalLoaded bids',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isLoading ? Colors.amber.shade900 : Colors.green.shade900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -661,6 +574,18 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
                       ),
                       child: const Text('View Auction', style: TextStyle(fontSize: 12, color: Color(0xFF2E7D32))),
                     ),
+                    if (!isAuctionEnded && !isOutbid) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () => _confirmCancelBid(bid),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          minimumSize: const Size(0, 32),
+                          side: BorderSide(color: Colors.red.shade400),
+                        ),
+                        child: Text('Cancel', style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                      ),
+                    ],
                     if (isOutbid) ...[
                       const SizedBox(width: 8),
                       ElevatedButton(
@@ -682,6 +607,57 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmCancelBid(Bid bid) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Cancel Bid'),
+        content: Text(
+          'Cancel your active bid on "${bid.productName ?? 'this auction'}"? Your reserved wallet balance will be released if allowed by auction policy.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx, false),
+            child: const Text('Keep Bid'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dlgCtx, true),
+            child: const Text('Cancel Bid'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final token = context.read<AuthProvider>().token;
+      await context.read<DemandProvider>().cancelAuctionBid(
+            productId: bid.productId,
+            token: token,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bid cancelled and reservation released.'),
+          backgroundColor: Color(0xFF2E7D32),
+        ),
+      );
+      await _fetchBids();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   void _openAuctionDetails(Bid bid) {

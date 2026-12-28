@@ -17,6 +17,8 @@ import 'package:chashibhai/features/group/presentation/state/group_provider.dart
 import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
 
 class MockBuyerRepository implements BuyerRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   Map<String, dynamic>? lastGetMyDemandsParams;
 
   List<DemandPost> mockDemands = [

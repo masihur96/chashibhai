@@ -141,6 +141,31 @@ abstract class BuyerRemoteDataSource {
     required String negotiationId,
     String? token,
   });
+
+  Future<bool> cancelAuctionBid({
+    required String productId,
+    String? token,
+  });
+
+  Future<Map<String, dynamic>> closeAuction({
+    required String productId,
+    String? token,
+  });
+
+  Future<Bid?> getAuctionWinner({
+    required String productId,
+    String? token,
+  });
+
+  Future<List<DirectoryUser>> getDirectoryUsers({
+    required bool fetchBuyers,
+    String? search,
+    String? district,
+    bool? isVerified,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  });
 }
 
 class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
@@ -409,18 +434,18 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
 
     final uri = baseUri.replace(queryParameters: queryParameters);
 
-    // Resolve bearer token: explicit param -> StorageService -> defaultMyDemandsFilterToken -> defaultFallbackToken
+    // Resolve bearer token: explicit param -> StorageService (no stale fallback)
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = await StorageService().getAccessToken();
-    }
-    if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultMyDemandsFilterToken;
+      try {
+        resolvedToken = await StorageService().getAccessToken();
+      } catch (_) {}
     }
 
-    final headers = {
+    final headers = <String, String>{
       'accept': '*/*',
-      'Authorization': 'Bearer $resolvedToken',
+      if (resolvedToken != null && resolvedToken.isNotEmpty)
+        'Authorization': 'Bearer $resolvedToken',
     };
 
     ApiLogger.logRequest(
@@ -599,20 +624,18 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
         ? baseUri
         : baseUri.replace(queryParameters: queryParameters);
 
-    // Resolve bearer token: explicit parameter -> StorageService -> defaultFarmerDemandsToken
+    // Resolve bearer token: explicit parameter -> StorageService (optional for public GET)
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
       try {
         resolvedToken = await StorageService().getAccessToken();
       } catch (_) {}
     }
-    if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultFarmerDemandsToken;
-    }
 
-    final headers = {
+    final headers = <String, String>{
       'accept': '*/*',
-      'Authorization': 'Bearer $resolvedToken',
+      if (resolvedToken != null && resolvedToken.isNotEmpty)
+        'Authorization': 'Bearer $resolvedToken',
     };
 
     ApiLogger.logRequest(
@@ -1730,21 +1753,18 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    // Resolve bearer token: explicit param -> StorageService -> defaultDemandOffersToken -> defaultFallbackToken
+    // Resolve bearer token: explicit param -> StorageService
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
       try {
         resolvedToken = await StorageService().getAccessToken();
       } catch (_) {}
     }
-    if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultDemandOffersToken;
-    }
 
     final headers = <String, String>{
       'accept': '*/*',
     };
-    if (resolvedToken.isNotEmpty) {
+    if (resolvedToken != null && resolvedToken.isNotEmpty) {
       headers['Authorization'] = 'Bearer $resolvedToken';
     }
 
@@ -1882,21 +1902,18 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
     final uri = Uri.parse(endpoint);
     final stopwatch = Stopwatch()..start();
 
-    // Resolve bearer token: explicit param -> StorageService -> defaultDemandOffersToken -> defaultFallbackToken
+    // Resolve bearer token: explicit param -> StorageService
     String? resolvedToken = token;
     if (resolvedToken == null || resolvedToken.isEmpty) {
       try {
         resolvedToken = await StorageService().getAccessToken();
       } catch (_) {}
     }
-    if (resolvedToken == null || resolvedToken.isEmpty) {
-      resolvedToken = defaultDemandOffersToken;
-    }
 
     final headers = <String, String>{
       'accept': '*/*',
     };
-    if (resolvedToken.isNotEmpty) {
+    if (resolvedToken != null && resolvedToken.isNotEmpty) {
       headers['Authorization'] = 'Bearer $resolvedToken';
     }
 
@@ -2714,5 +2731,222 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
       }
       rethrow;
     }
+  }
+
+  Future<dynamic> _sendGenericJsonRequest({
+    required String method,
+    required String endpoint,
+    Map<String, dynamic>? body,
+    String? token,
+    required String defaultErrorMessage,
+    bool allowRetry = true,
+  }) async {
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+
+    String? resolvedToken = token;
+    if (resolvedToken == null || resolvedToken.isEmpty) {
+      try {
+        resolvedToken = await StorageService().getAccessToken();
+      } catch (_) {}
+    }
+
+    final headers = <String, String>{
+      'accept': 'application/json',
+      if (body != null) 'Content-Type': 'application/json',
+      if (resolvedToken != null && resolvedToken.isNotEmpty)
+        'Authorization': 'Bearer $resolvedToken',
+    };
+
+    ApiLogger.logRequest(
+      method: method,
+      uri: uri,
+      headers: headers,
+      body: body,
+    );
+
+    try {
+      final httpRequest = await _client.openUrl(method, uri);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      if (body != null) {
+        final bodyBytes = utf8.encode(jsonEncode(body));
+        httpRequest.contentLength = bodyBytes.length;
+        httpRequest.add(bodyBytes);
+      }
+
+      final httpResponse = await httpRequest.close();
+      stopwatch.stop();
+
+      final responseBody = await httpResponse.transform(utf8.decoder).join();
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        ApiLogger.logResponse(
+          method: method,
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+        return decodedJson ?? responseBody;
+      } else if (httpResponse.statusCode == 401 && allowRetry) {
+        final refreshToken = await StorageService().getRefreshToken();
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          final refreshedToken = await _attemptRefreshToken(refreshToken);
+          if (refreshedToken != null && refreshedToken.isNotEmpty) {
+            return await _sendGenericJsonRequest(
+              method: method,
+              endpoint: endpoint,
+              body: body,
+              token: refreshedToken,
+              defaultErrorMessage: defaultErrorMessage,
+              allowRetry: false,
+            );
+          }
+        }
+      }
+
+      String errorMessage =
+          '$defaultErrorMessage (Status code ${httpResponse.statusCode})';
+      if (decodedJson is Map<String, dynamic>) {
+        errorMessage = decodedJson['message']?.toString() ??
+            decodedJson['error']?.toString() ??
+            decodedJson['detail']?.toString() ??
+            errorMessage;
+      } else if (responseBody.isNotEmpty) {
+        errorMessage = responseBody;
+      }
+
+      ApiLogger.logError(
+        method: method,
+        uri: uri,
+        statusCode: httpResponse.statusCode,
+        duration: stopwatch.elapsed,
+        error: errorMessage,
+        body: decodedJson ?? responseBody,
+      );
+      throw Exception(errorMessage);
+    } on SocketException catch (e) {
+      stopwatch.stop();
+      final err = 'Cannot connect to server at ${uri.host}:${uri.port} ($e)';
+      ApiLogger.logError(
+        method: method,
+        uri: uri,
+        duration: stopwatch.elapsed,
+        error: err,
+      );
+      throw Exception(err);
+    }
+  }
+
+  @override
+  Future<bool> cancelAuctionBid({
+    required String productId,
+    String? token,
+  }) async {
+    await _sendGenericJsonRequest(
+      method: 'POST',
+      endpoint: ApiPath.cancelAuctionBid(productId),
+      token: token,
+      defaultErrorMessage: 'Failed to cancel bid',
+    );
+    return true;
+  }
+
+  @override
+  Future<Map<String, dynamic>> closeAuction({
+    required String productId,
+    String? token,
+  }) async {
+    final decoded = await _sendGenericJsonRequest(
+      method: 'POST',
+      endpoint: ApiPath.closeAuction(productId),
+      token: token,
+      defaultErrorMessage: 'Failed to close auction',
+    );
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    return {'success': true};
+  }
+
+  @override
+  Future<Bid?> getAuctionWinner({
+    required String productId,
+    String? token,
+  }) async {
+    final decoded = await _sendGenericJsonRequest(
+      method: 'GET',
+      endpoint: ApiPath.productBidWinner(productId),
+      token: token,
+      defaultErrorMessage: 'Failed to fetch auction winner',
+    );
+    if (decoded is Map<String, dynamic>) {
+      final inner = decoded['data'] ?? decoded['winner'] ?? decoded['bid'] ?? decoded;
+      if (inner is Map<String, dynamic> &&
+          (inner.containsKey('id') || inner.containsKey('amount'))) {
+        return Bid.fromJson(inner);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<List<DirectoryUser>> getDirectoryUsers({
+    required bool fetchBuyers,
+    String? search,
+    String? district,
+    bool? isVerified,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) async {
+    final baseUri = Uri.parse(
+      fetchBuyers ? ApiPath.usersBuyers : ApiPath.usersFarmers,
+    );
+    final params = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (district != null && district.trim().isNotEmpty)
+        'district': district.trim(),
+      if (isVerified != null) 'isVerified': isVerified.toString(),
+    };
+    final decoded = await _sendGenericJsonRequest(
+      method: 'GET',
+      endpoint: baseUri.replace(queryParameters: params).toString(),
+      token: token,
+      defaultErrorMessage: fetchBuyers
+          ? 'Failed to load buyers directory'
+          : 'Failed to load farmers directory',
+    );
+    final List<dynamic> items;
+    if (decoded is List) {
+      items = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      final candidate = decoded['data'] ??
+          decoded['users'] ??
+          decoded['buyers'] ??
+          decoded['farmers'] ??
+          decoded['items'];
+      items = candidate is List ? candidate : const [];
+    } else {
+      items = const [];
+    }
+    return items
+        .whereType<Map>()
+        .map(
+          (item) => DirectoryUser.fromJson(
+            Map<String, dynamic>.from(item),
+            fallbackRole: fetchBuyers ? UserRole.buyer : UserRole.farmer,
+          ),
+        )
+        .toList();
   }
 }

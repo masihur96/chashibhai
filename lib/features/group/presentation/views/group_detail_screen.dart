@@ -229,7 +229,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           ),
                           SizedBox(width: 4),
                           Text(
-                            '⚡ Fill 150 KG (cURL Sample)',
+                            'Fill 150 KG Quick Preset',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -337,7 +337,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Joined "${group.name}"! Committed ${qty.toInt()} KG via cURL API.',
+                                  'Joined "${group.name}"! Committed ${qty.toInt()} KG.',
                                 ),
                                 backgroundColor: const Color(0xFF2E7D32),
                                 behavior: SnackBarBehavior.floating,
@@ -364,7 +364,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Confirm Join (cURL POST)'),
+                    : const Text('Confirm Join'),
               ),
             ],
           );
@@ -438,7 +438,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 );
               }
             },
-            child: const Text('Confirm Leave (cURL DELETE)'),
+            child: const Text('Confirm Leave'),
           ),
         ],
       ),
@@ -642,7 +642,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   label: Text(
                     isConverting
                         ? 'Posting Demand...'
-                        : 'Confirm Convert (cURL POST)',
+                        : 'Confirm & Post Demand',
                   ),
                   onPressed: isConverting
                       ? null
@@ -716,7 +716,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             children: [
               CircularProgressIndicator(color: Color(0xFF2E7D32)),
               SizedBox(height: 16),
-              Text('Fetching group details via cURL API...'),
+              Text('Loading group details...'),
             ],
           ),
         ),
@@ -802,7 +802,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             foregroundColor: Colors.white,
             actions: [
               IconButton(
-                tooltip: 'Convert Group as Demand Post (cURL POST)',
+                tooltip: 'Convert Group to Demand Post',
                 icon: const Icon(Icons.campaign_outlined),
                 onPressed: () => _showConfirmDemandPostDialog(context, group),
               ),
@@ -1744,7 +1744,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           icon: const Icon(Icons.group_add_rounded),
           label: Text(
             group.status == GroupBuyStatus.open
-                ? 'Join Buying Group (cURL POST)'
+                ? 'Join Buying Group'
                 : 'Group Full / Closed',
             style: GoogleFonts.outfit(
               fontSize: 15,
@@ -1999,7 +1999,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 label: Text(
                   isConverting
                       ? 'Converting to Demand...'
-                      : 'Convert to Demand Post (cURL POST)',
+                      : 'Convert to Demand Post',
                   style: GoogleFonts.outfit(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,

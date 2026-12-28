@@ -25,6 +25,8 @@ final Uint8List samplePngBytes = Uint8List.fromList([
 ]);
 
 class MockBuyerRepository implements BuyerRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   CreateDemandRequestModel? lastRequest;
   String? lastToken;
   List<UploadFileItem>? lastUploadedFiles;

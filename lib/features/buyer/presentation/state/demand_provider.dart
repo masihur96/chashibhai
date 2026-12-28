@@ -115,12 +115,9 @@ class DemandProvider extends ChangeNotifier {
   List<DemandPost> get myDemands => _myDemands;
   List<Bid> get bids => _bids;
   List<Bid> get myBids {
-    if (_myBids.isNotEmpty) return _myBids;
-    final fallback = _bids.where((b) =>
-        b.buyerId == '395e2439-099f-41da-a739-019f5a08e504' ||
-        b.buyerId == 'u1').toList();
-    fallback.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return fallback;
+    final sorted = List<Bid>.from(_myBids);
+    sorted.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return sorted;
   }
   bool get isLoading => _isLoading;
   bool get isDemandsLoading => _isDemandsLoading;
@@ -241,14 +238,75 @@ class DemandProvider extends ChangeNotifier {
     } catch (e) {
       _isMyBidsLoading = false;
       _myBidsError = e.toString().replaceFirst('Exception: ', '');
-      if (_myBids.isEmpty) {
-        _myBids = _bids.where((b) =>
-            b.buyerId == '395e2439-099f-41da-a739-019f5a08e504' ||
-            b.buyerId == 'u1').toList();
-        _myBids.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      }
       notifyListeners();
       return _myBids;
+    }
+  }
+
+  /// Cancels the buyer's active bid on a product auction via POST /api/v1/auctions/{id}/bids/cancel
+  Future<bool> cancelAuctionBid({
+    required String productId,
+    String? token,
+  }) async {
+    _isPlacingBid = true;
+    _bidError = null;
+    notifyListeners();
+    try {
+      final ok = await _buyerRepository.cancelAuctionBid(
+        productId: productId,
+        token: token,
+      );
+      if (ok) {
+        _myBids.removeWhere((b) => b.productId == productId);
+        _bids.removeWhere((b) => b.productId == productId);
+      }
+      _isPlacingBid = false;
+      notifyListeners();
+      return ok;
+    } catch (e) {
+      _isPlacingBid = false;
+      _bidError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Closes an auction via POST /api/v1/auctions/{id}/close (farmer owner)
+  Future<Map<String, dynamic>> closeAuction({
+    required String productId,
+    String? token,
+  }) async {
+    _isPlacingBid = true;
+    _bidError = null;
+    notifyListeners();
+    try {
+      final result = await _buyerRepository.closeAuction(
+        productId: productId,
+        token: token,
+      );
+      _isPlacingBid = false;
+      notifyListeners();
+      return result;
+    } catch (e) {
+      _isPlacingBid = false;
+      _bidError = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Fetches the winning bid for a completed product auction
+  Future<Bid?> fetchAuctionWinner({
+    required String productId,
+    String? token,
+  }) async {
+    try {
+      return await _buyerRepository.getAuctionWinner(
+        productId: productId,
+        token: token,
+      );
+    } catch (_) {
+      return null;
     }
   }
 
@@ -368,13 +426,13 @@ class DemandProvider extends ChangeNotifier {
   /// Fetches the buyer's own demands using GET /api/v1/demands/my
   Future<List<DemandPost>> fetchMyDemands({
     int page = 1,
-    int limit = 10,
+    int limit = 30,
     String? search,
-    String? productName = 'Potato',
-    double? minPrice = 20,
-    double? maxPrice = 50,
-    String? tradeType = 'both',
-    String? status = 'all',
+    String? productName,
+    double? minPrice,
+    double? maxPrice,
+    String? tradeType,
+    String? status,
     String? token,
   }) async {
     _isMyDemandsLoading = true;
@@ -391,7 +449,7 @@ class DemandProvider extends ChangeNotifier {
         maxPrice: maxPrice,
         tradeType: tradeType,
         status: status,
-        token: token ?? defaultMyDemandsCurlToken,
+        token: token,
       );
       _myDemands = fetched;
       return fetched;

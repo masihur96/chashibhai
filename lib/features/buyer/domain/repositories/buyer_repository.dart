@@ -134,4 +134,33 @@ abstract class BuyerRepository {
     required String negotiationId,
     String? token,
   });
+
+  Future<bool> cancelAuctionBid({
+    required String productId,
+    String? token,
+  }) async =>
+      false;
+
+  Future<Map<String, dynamic>> closeAuction({
+    required String productId,
+    String? token,
+  }) async =>
+      const {};
+
+  Future<Bid?> getAuctionWinner({
+    required String productId,
+    String? token,
+  }) async =>
+      null;
+
+  Future<List<DirectoryUser>> getDirectoryUsers({
+    required bool fetchBuyers,
+    String? search,
+    String? district,
+    bool? isVerified,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) async =>
+      const [];
 }

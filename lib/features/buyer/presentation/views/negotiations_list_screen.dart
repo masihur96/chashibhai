@@ -104,10 +104,6 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // cURL Endpoint pill / Indicator banner
-            _buildCurlEndpointBanner(isLoading, negotiationProvider.negotiations.length),
-            const SizedBox(height: 16),
-
             // Overview summary cards
             _buildSummaryRow(negotiationProvider),
             const SizedBox(height: 16),
@@ -140,89 +136,6 @@ class _NegotiationsListScreenState extends State<NegotiationsListScreen> {
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildCurlEndpointBanner(bool isLoading, int totalLoaded) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2E7D32),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Text(
-              'GET',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 10,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '/api/v1/negotiations/my',
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                color: Colors.grey.shade800,
-                fontWeight: FontWeight.w600,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: isLoading ? Colors.amber.shade50 : Colors.green.shade50,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isLoading ? Colors.amber.shade300 : Colors.green.shade300,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: isLoading ? Colors.amber.shade700 : const Color(0xFF2E7D32),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isLoading ? 'Syncing...' : '$totalLoaded deals',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isLoading ? Colors.amber.shade900 : Colors.green.shade900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

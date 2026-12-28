@@ -24,6 +24,8 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 class _FakeWalletRepository implements WalletRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   WalletBalance balance = const WalletBalance(
     availableBalance: 30000,
     reservedBalance: 5000,

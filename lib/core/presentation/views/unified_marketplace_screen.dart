@@ -10,8 +10,10 @@ import '../../../features/buyer/presentation/state/demand_provider.dart';
 import '../../../features/buyer/presentation/state/product_provider.dart';
 import '../../../features/buyer/presentation/views/orders_screen.dart';
 import '../../../features/buyer/presentation/views/category_products_screen.dart';
-import '../../../features/buyer/presentation/views/demand_offers_screen.dart';
+import '../../../features/buyer/presentation/views/directory_screen.dart';
+import '../../../features/buyer/presentation/views/my_bids_screen.dart';
 import '../../../features/buyer/presentation/views/my_demands_screen.dart';
+import '../../../features/buyer/presentation/views/negotiations_list_screen.dart';
 import '../../../features/buyer/presentation/views/post_demand_screen.dart';
 import '../../../features/buyer/presentation/views/product_details.dart';
 import '../../../features/farmer/presentation/views/add_product_screen.dart';
@@ -23,6 +25,7 @@ import '../../../features/group/presentation/views/group_detail_screen.dart';
 import '../../../features/group/presentation/views/groups_list_screen.dart';
 import '../../../features/notification/presentation/state/notification_provider.dart';
 import '../../../features/notification/presentation/views/notification_screen.dart';
+import '../../../features/wallet/presentation/views/wallet_screen.dart';
 import '../../../services/notification_service.dart';
 import '../../models/models.dart';
 import '../../theme/app_colors.dart';
@@ -95,6 +98,8 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           _MarketplaceTab(
             key: _marketplaceKey,
             onOpenDrawer: _openDrawer,
+            onSwitchToDemandsTab: () => setState(() => _currentIndex = 1),
+            onSwitchToProductsTab: () => setState(() => _currentIndex = 2),
             onSwitchToGroupsTab: () => setState(() => _currentIndex = 3),
           ),
           const DemandMarketplaceScreen(),
@@ -280,11 +285,15 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
 
 class _MarketplaceTab extends StatefulWidget {
   final VoidCallback onOpenDrawer;
+  final VoidCallback onSwitchToDemandsTab;
+  final VoidCallback onSwitchToProductsTab;
   final VoidCallback onSwitchToGroupsTab;
 
   const _MarketplaceTab({
     super.key,
     required this.onOpenDrawer,
+    required this.onSwitchToDemandsTab,
+    required this.onSwitchToProductsTab,
     required this.onSwitchToGroupsTab,
   });
 
@@ -437,6 +446,8 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildSearchBar(languageCode),
+                      const SizedBox(height: 14),
+                      _buildQuickHubShortcuts(context, authProvider),
                       const SizedBox(height: 20),
 
                       // ── Buying Groups Section ──────────────────────────────
@@ -464,7 +475,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                         context,
                         products,
                         productProvider,
-                        isSellerMode,
+                        authProvider,
                         fmt,
                       ),
                     ],
@@ -779,7 +790,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
   ) {
     final isLoading = demandProvider.isDemandsLoading;
     final error = demandProvider.demandsError;
-    final currentUserId = authProvider.currentUser?.id;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -790,19 +800,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
           title: 'Buyer Demands',
           count: demands.length,
           actionLabel: 'View all',
-          onAction: () {
-            final isAuthBuyer =
-                authProvider.isAuthenticated &&
-                authProvider.userRole == UserRole.buyer;
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => isAuthBuyer
-                    ? const MyDemandsScreen()
-                    : const DemandMarketplaceScreen(),
-              ),
-            ).then((_) => refreshAll());
-          },
+          onAction: widget.onSwitchToDemandsTab,
         ),
         const SizedBox(height: 10),
         if (isLoading && demands.isEmpty)
@@ -840,8 +838,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               separatorBuilder: (_, __) => const SizedBox(width: 12),
               itemBuilder: (context, index) {
                 final demand = demands[index];
-                final isOwnDemand =
-                    currentUserId != null && demand.buyerId == currentUserId;
                 return SizedBox(
                   width: 304,
                   child: DemandCard(
@@ -853,9 +849,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => isOwnDemand
-                              ? DemandOffersScreen(demand: demand)
-                              : DemandDetailsScreen(demand: demand),
+                          builder: (_) => DemandDetailsScreen(demand: demand),
                         ),
                       ).then((_) => refreshAll());
                     },
@@ -868,17 +862,165 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     );
   }
 
+  Widget _buildQuickHubShortcuts(
+    BuildContext context,
+    AuthProvider authProvider,
+  ) {
+    final isFarmer = authProvider.currentUser?.role == UserRole.farmer;
+    final items = [
+      (
+        icon: Icons.assignment_outlined,
+        label: 'My Demands',
+        color: const Color(0xFFE65100),
+        onTap: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            requiredRole: UserRole.buyer,
+            actionName: 'view your posted demands',
+          );
+          if (!ok || !context.mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyDemandsScreen()),
+          ).then((_) => refreshAll());
+        },
+      ),
+      (
+        icon: Icons.gavel_rounded,
+        label: 'My Bids',
+        color: AppColors.primary,
+        onTap: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            requiredRole: UserRole.buyer,
+            actionName: 'view your auction bids',
+          );
+          if (!ok || !context.mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyBidsScreen()),
+          ).then((_) => refreshAll());
+        },
+      ),
+      (
+        icon: Icons.handshake_outlined,
+        label: 'Negotiations',
+        color: const Color(0xFF1565C0),
+        onTap: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            actionName: 'view your negotiations',
+          );
+          if (!ok || !context.mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const NegotiationsListScreen()),
+          ).then((_) => refreshAll());
+        },
+      ),
+      (
+        icon: Icons.account_balance_wallet_outlined,
+        label: 'Wallet',
+        color: const Color(0xFF00695C),
+        onTap: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            actionName: 'access your wallet',
+          );
+          if (!ok || !context.mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const WalletScreen()),
+          );
+        },
+      ),
+      (
+        icon: Icons.people_outline_rounded,
+        label: isFarmer ? 'Buyers' : 'Farmers',
+        color: const Color(0xFF6A1B9A),
+        onTap: () async {
+          final ok = await AuthGuard.ensureAuthenticated(
+            context,
+            actionName: isFarmer
+                ? 'browse verified buyers'
+                : 'browse verified farmers',
+          );
+          if (!ok || !context.mounted) return;
+          final role = context.read<AuthProvider>().currentUser?.role;
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DirectoryScreen(
+                showBuyers: role == UserRole.farmer,
+              ),
+            ),
+          );
+        },
+      ),
+    ];
+
+    return SizedBox(
+      height: 76,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: item.onTap,
+            child: Container(
+              width: 92,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: item.color.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(item.icon, size: 18, color: item.color),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   // ─── Products / Supplies Section ────────────────────────────────────────────
 
   Widget _buildProductsSection(
     BuildContext context,
     List<Product> products,
     ProductProvider productProvider,
-    bool isSellerMode,
+    AuthProvider authProvider,
     NumberFormat fmt,
   ) {
     final isLoading = productProvider.isAvailableProductsLoading;
     final error = productProvider.availableProductsError;
+    final currentUserId = authProvider.currentUser?.id;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -889,15 +1031,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
           title: 'Products',
           count: products.length,
           actionLabel: 'View all',
-          onAction: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    CategoryProductsScreen(category: 'All'),
-              ),
-            ).then((_) => refreshAll());
-          },
+          onAction: widget.onSwitchToProductsTab,
         ),
         const SizedBox(height: 10),
         if (isLoading && products.isEmpty)
@@ -931,6 +1065,9 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                 itemCount: products.length,
                 itemBuilder: (context, index) {
                   final product = products[index];
+                  final isOwner = currentUserId != null &&
+                      currentUserId.isNotEmpty &&
+                      product.farmerId == currentUserId;
                   return _MarketplaceProductCard(
                     product: product,
                     fmt: fmt,
@@ -938,7 +1075,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => isSellerMode
+                          builder: (_) => isOwner
                               ? ProductDetailScreen(
                                   productId: product.id,
                                   initialProduct: product,

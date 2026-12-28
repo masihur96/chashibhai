@@ -291,4 +291,58 @@ class BuyerRepositoryImpl implements BuyerRepository {
       token: token,
     );
   }
+
+  @override
+  Future<bool> cancelAuctionBid({
+    required String productId,
+    String? token,
+  }) async {
+    return await remoteDataSource.cancelAuctionBid(
+      productId: productId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> closeAuction({
+    required String productId,
+    String? token,
+  }) async {
+    return await remoteDataSource.closeAuction(
+      productId: productId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Bid?> getAuctionWinner({
+    required String productId,
+    String? token,
+  }) async {
+    return await remoteDataSource.getAuctionWinner(
+      productId: productId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<List<DirectoryUser>> getDirectoryUsers({
+    required bool fetchBuyers,
+    String? search,
+    String? district,
+    bool? isVerified,
+    int page = 1,
+    int limit = 20,
+    String? token,
+  }) async {
+    return await remoteDataSource.getDirectoryUsers(
+      fetchBuyers: fetchBuyers,
+      search: search,
+      district: district,
+      isVerified: isVerified,
+      page: page,
+      limit: limit,
+      token: token,
+    );
+  }
 }

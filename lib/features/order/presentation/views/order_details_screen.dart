@@ -1210,6 +1210,109 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           OutlinedButton.icon(
             onPressed: isActionLoading
                 ? null
+                : () async {
+                    final reasonController = TextEditingController();
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dlgCtx) => AlertDialog(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        title: Text(
+                          'Open Order Dispute',
+                          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+                        ),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Opening a dispute keeps the escrow payment locked until our admin team reviews and resolves the issue.',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: reasonController,
+                              maxLines: 3,
+                              decoration: InputDecoration(
+                                labelText: 'Dispute Reason',
+                                hintText:
+                                    'Describe quality, quantity, or delivery issue...',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dlgCtx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.orange.shade800,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () => Navigator.pop(dlgCtx, true),
+                            child: const Text('Submit Dispute'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true || !mounted) return;
+                    final token = await _resolveToken();
+                    if (!mounted) return;
+                    try {
+                      await orderProvider.disputeOrder(
+                        orderId: order.id,
+                        reason: reasonController.text.trim(),
+                        actorUserId: actorUserId,
+                        token: token,
+                      );
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Dispute opened. Escrow funds are safely held pending review.',
+                          ),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                    } catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            e.toString().replaceFirst('Exception: ', ''),
+                          ),
+                          backgroundColor: AppColors.error,
+                        ),
+                      );
+                    }
+                  },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.orange.shade800,
+              side: BorderSide(color: Colors.orange.shade400),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.report_problem_outlined, size: 19),
+            label: Text(
+              'Open Dispute',
+              style: GoogleFonts.outfit(
+                fontWeight: FontWeight.w600,
+                fontSize: 14.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: isActionLoading
+                ? null
                 : () => _confirmAndRunAction(
                       title: 'Cancel Order',
                       message:

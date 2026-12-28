@@ -67,6 +67,17 @@ abstract class WalletRemoteDataSource {
     required String orderId,
     String? token,
   });
+
+  Future<Order> disputeOrder({
+    required String orderId,
+    String? reason,
+    String? token,
+  });
+
+  Future<Map<String, dynamic>?> getOrderInvoice({
+    required String orderId,
+    String? token,
+  });
 }
 
 class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
@@ -410,14 +421,44 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
     required String orderId,
     String? token,
   }) async {
-    return await _patchOrderAction(
-      endpoint: ApiPath.deliverOrder(orderId),
-      orderId: orderId,
-      fallbackStatus: OrderStatus.delivered,
-      fallbackRawStatus: 'delivered',
-      defaultErrorMessage: 'Failed to mark order as delivered',
-      token: token,
-    );
+    try {
+      return await _patchOrderAction(
+        endpoint: ApiPath.deliverOrder(orderId),
+        orderId: orderId,
+        fallbackStatus: OrderStatus.delivered,
+        fallbackRawStatus: 'delivered',
+        defaultErrorMessage: 'Failed to mark order as delivered',
+        token: token,
+      );
+    } catch (_) {
+      final resolvedToken = await _resolveOrderToken(token);
+      final decoded = await _sendRequest(
+        method: 'POST',
+        endpoint: ApiPath.confirmOrderDelivery(orderId),
+        token: resolvedToken,
+        acceptHeader: '*/*',
+        defaultErrorMessage: 'Failed to confirm order delivery',
+      );
+      final map = _extractMap(decoded, keys: const ['data', 'order', 'result']);
+      if (map != null &&
+          (map.containsKey('id') ||
+              map.containsKey('_id') ||
+              map.containsKey('status'))) {
+        final parsed = Order.fromJson(map);
+        return parsed.id.isEmpty ? parsed.copyWith(id: orderId) : parsed;
+      }
+      return Order(
+        id: orderId,
+        buyerId: '',
+        farmerId: '',
+        finalPrice: 0,
+        quantity: 0,
+        commission: 0,
+        status: OrderStatus.delivered,
+        rawStatus: 'delivered',
+        updatedAt: DateTime.now(),
+      );
+    }
   }
 
   @override
@@ -433,6 +474,61 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
       defaultErrorMessage: 'Failed to cancel order',
       token: token,
     );
+  }
+
+  @override
+  Future<Order> disputeOrder({
+    required String orderId,
+    String? reason,
+    String? token,
+  }) async {
+    final resolvedToken = await _resolveOrderToken(token);
+    final decoded = await _sendRequest(
+      method: 'POST',
+      endpoint: ApiPath.disputeOrder(orderId),
+      body: reason != null && reason.trim().isNotEmpty
+          ? {'reason': reason.trim()}
+          : null,
+      token: resolvedToken,
+      acceptHeader: '*/*',
+      defaultErrorMessage: 'Failed to open order dispute',
+    );
+    final map = _extractMap(decoded, keys: const ['data', 'order', 'result']);
+    if (map != null &&
+        (map.containsKey('id') ||
+            map.containsKey('_id') ||
+            map.containsKey('status'))) {
+      final parsed = Order.fromJson(map);
+      return parsed.id.isEmpty ? parsed.copyWith(id: orderId) : parsed;
+    }
+    return Order(
+      id: orderId,
+      buyerId: '',
+      farmerId: '',
+      finalPrice: 0,
+      quantity: 0,
+      commission: 0,
+      status: OrderStatus.pending,
+      rawStatus: 'disputed',
+      escrowStatus: 'DISPUTED',
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getOrderInvoice({
+    required String orderId,
+    String? token,
+  }) async {
+    final resolvedToken = await _resolveOrderToken(token);
+    final decoded = await _sendRequest(
+      method: 'GET',
+      endpoint: ApiPath.orderInvoice(orderId),
+      token: resolvedToken,
+      acceptHeader: 'application/json',
+      defaultErrorMessage: 'Failed to fetch invoice',
+    );
+    return _extractMap(decoded, keys: const ['data', 'invoice', 'result']);
   }
 
   Map<String, dynamic>? _extractMap(

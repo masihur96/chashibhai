@@ -81,6 +81,8 @@ class _ErrorHttpClient implements HttpClient {
 
 class _FailingAdminDataSource implements AdminRemoteDataSource {
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  @override
   Future<AdminDashboardModel> getDashboardData({String? token}) async =>
       throw Exception('Dashboard API error');
 
@@ -136,6 +138,8 @@ class _FailingAdminDataSource implements AdminRemoteDataSource {
 }
 
 class _EmptyOrFailingBuyerRepo implements BuyerRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   bool shouldThrow = false;
 
   @override

@@ -62,10 +62,6 @@ class MyDemandsScreen extends StatefulWidget {
 }
 
 class _MyDemandsScreenState extends State<MyDemandsScreen> {
-  /// Default token from user's latest cURL specification
-  static const String defaultFilterCurlToken =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzOTVlMjQzOS0wOTlmLTQxZGEtYTczOS0wMTlmNWEwOGU1MDQiLCJwaG9uZSI6Ijg4MDE0MDcwNzAzMTEiLCJlbWFpbCI6IiIsInJvbGUiOiJidXllciIsImlhdCI6MTc5NTI0MzEwNSwiZXhwIjoxNzk1MjQ0MDA1fQ.BtzvQslgjVYxDxLMLX1w_QmrRcZCI6acecmsbrvzByk';
-
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _minPriceController = TextEditingController();
   final TextEditingController _maxPriceController = TextEditingController();
@@ -109,11 +105,10 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     super.dispose();
   }
 
-  /// Fetches demands matching exact cURL specification:
-  /// GET /api/v1/demands/my?page=1&limit=10&product_name=Potato&minPrice=20&min_price=20&maxPrice=50&max_price=50&tradeType=both&trade_type=both&status=all
+  /// Fetches the buyer's demands with only the filters actively selected by the user.
   Future<void> _fetchWithCurl({
     int page = 1,
-    int limit = 10,
+    int limit = 30,
     String? productName,
     double? minPrice,
     double? maxPrice,
@@ -121,25 +116,25 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
     String? status,
   }) async {
     final effectiveProductName =
-        productName ?? (_searchQuery.isNotEmpty ? _searchQuery : 'Potato');
-    final effectiveMinPrice = minPrice ?? (_minPrice ?? 20.0);
-    final effectiveMaxPrice = maxPrice ?? (_maxPrice ?? 50.0);
-    final effectiveTradeType =
-        tradeType ??
+        productName ?? (_searchQuery.trim().isNotEmpty ? _searchQuery.trim() : null);
+    final effectiveMinPrice = minPrice ?? _minPrice;
+    final effectiveMaxPrice = maxPrice ?? _maxPrice;
+    final effectiveTradeType = tradeType ??
         (_selectedTradeType == DemandTradeTypeFilter.auction
             ? 'auction'
             : (_selectedTradeType == DemandTradeTypeFilter.negotiation
-                  ? 'negotiation'
-                  : 'both'));
-    final effectiveStatus =
-        status ??
+                ? 'negotiation'
+                : (_selectedTradeType == DemandTradeTypeFilter.both
+                    ? 'both'
+                    : null)));
+    final effectiveStatus = status ??
         (_selectedStatus == DemandStatusFilter.active
             ? 'active'
             : (_selectedStatus == DemandStatusFilter.fulfilled
-                  ? 'fulfilled'
-                  : (_selectedStatus == DemandStatusFilter.expired
-                        ? 'expired'
-                        : 'all')));
+                ? 'fulfilled'
+                : (_selectedStatus == DemandStatusFilter.expired
+                    ? 'expired'
+                    : null)));
 
     final authProvider = context.read<AuthProvider>();
     String? token = authProvider.token;
@@ -147,9 +142,6 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
       try {
         token = await StorageService().getAccessToken();
       } catch (_) {}
-    }
-    if (token == null || token.isEmpty) {
-      token = defaultFilterCurlToken;
     }
 
     if (!mounted) return;
@@ -166,7 +158,7 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
         token: token,
       );
     } catch (e) {
-      debugPrint('⚠️ [MY_DEMANDS] fetchWithCurl error: $e');
+      debugPrint('⚠️ [MY_DEMANDS] fetchDemands error: $e');
     }
   }
 

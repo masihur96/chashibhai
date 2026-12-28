@@ -14,9 +14,12 @@ import '../../../../core/services/upload_service.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../group/presentation/views/groups_list_screen.dart';
 import '../../data/models/create_demand_request_model.dart';
+import '../../data/models/update_demand_request_model.dart';
 
 class PostDemandScreen extends StatefulWidget {
-  const PostDemandScreen({super.key});
+  final DemandPost? existingDemand;
+
+  const PostDemandScreen({super.key, this.existingDemand});
 
   @override
   State<PostDemandScreen> createState() => _PostDemandScreenState();
@@ -31,7 +34,7 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
   late final TextEditingController _locationController;
   late final TextEditingController _imageUrlController;
 
-  String _imageUrl = 'https://cdn.example.com/demands/potato.jpg';
+  String _imageUrl = '';
   List<String> _selectedBuyerIds = [];
   bool _isInit = false;
   late DateTime _expiryDate;
@@ -43,11 +46,13 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
   final List<UploadFileItem> _selectedImages = [];
   bool _isUploadingImage = false;
   String _submissionStatus = '';
-  String _imageSourceType = 'curl_default'; // 'camera', 'gallery', 'preset', 'curl_default', 'uploaded'
+  String _imageSourceType = 'none';
 
   // Group buying state
   bool _isGroupDemand = false;
   BuyingGroup? _selectedGroup;
+
+  bool get _isEditMode => widget.existingDemand != null;
 
   @visibleForTesting
   void setSelectedImagesForTesting(List<UploadFileItem> items) {
@@ -61,15 +66,26 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
   @override
   void initState() {
     super.initState();
-    // Default initial values pre-populated with curl specifications
-    _nameController = TextEditingController(text: 'Potatoes (Diamant)');
-    _quantityController = TextEditingController(text: '1000');
-    _callingPriceController = TextEditingController(text: '28');
-    _locationController = TextEditingController(text: 'Karwan Bazar, Dhaka');
-    _imageUrl = 'https://cdn.example.com/demands/potato.jpg';
+    final existing = widget.existingDemand;
+    _nameController = TextEditingController(text: existing?.productName ?? '');
+    _quantityController = TextEditingController(
+      text: existing != null ? existing.quantity.toStringAsFixed(0) : '',
+    );
+    _callingPriceController = TextEditingController(
+      text: existing != null
+          ? (existing.callingPrice % 1 == 0
+              ? existing.callingPrice.toStringAsFixed(0)
+              : existing.callingPrice.toStringAsFixed(2))
+          : '',
+    );
+    _locationController = TextEditingController(
+      text: existing?.deliveryLocation ?? '',
+    );
+    _imageUrl = existing?.imageUrl ?? '';
     _imageUrlController = TextEditingController(text: _imageUrl);
-    _tradeType = TradeType.both;
-    _expiryDate = _defaultExpiryDate();
+    _imageSourceType = _imageUrl.isNotEmpty ? 'uploaded' : 'none';
+    _tradeType = existing?.tradeType ?? TradeType.both;
+    _expiryDate = existing?.expiryTime ?? _defaultExpiryDate();
   }
 
   DateTime _defaultExpiryDate() =>
@@ -83,27 +99,6 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
     _locationController.dispose();
     _imageUrlController.dispose();
     super.dispose();
-  }
-
-  void _resetToCurlDefaults() {
-    setState(() {
-      _nameController.text = 'Potatoes (Diamant)';
-      _quantityController.text = '1000';
-      _callingPriceController.text = '28';
-      _locationController.text = 'Karwan Bazar, Dhaka';
-      _imageUrl = 'https://cdn.example.com/demands/potato.jpg';
-      _imageUrlController.text = _imageUrl;
-      _selectedImages.clear();
-      _imageSourceType = 'curl_default';
-      _tradeType = TradeType.both;
-      _expiryDate = _defaultExpiryDate();
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Form reset to curl specification defaults.'),
-        duration: Duration(seconds: 2),
-      ),
-    );
   }
 
   /// Picks image(s) from Camera or Gallery for multipart upload
@@ -331,23 +326,76 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
   }
 
   Future<void> _submitDemand() async {
-    if (!_formKey.currentState!.validate()) {
+    if (_isGroupDemand && !_isEditMode) {
+      if (_selectedGroup == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please select a buying group first.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _isSubmitting = true;
+        _submissionStatus = 'Posting group demand...';
+      });
+      try {
+        final authProvider = context.read<AuthProvider>();
+        String? token = authProvider.token;
+        if (token == null || token.isEmpty) {
+          try {
+            token = await StorageService().getAccessToken();
+          } catch (_) {}
+        }
+        if (!mounted) return;
+        final result = await context
+            .read<GroupProvider>()
+            .convertGroupToDemand(_selectedGroup!.id, token: token);
+        if (!mounted) return;
+        await context.read<DemandProvider>().fetchDemands(
+              status: 'active',
+              token: token,
+            );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Group "${_selectedGroup!.name}" posted to Demand Marketplace!',
+            ),
+            backgroundColor: const Color(0xFF2E7D32),
+          ),
+        );
+        Navigator.pop(context, result);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to post group demand: ${e.toString().replaceFirst('Exception: ', '')}',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _submissionStatus = '';
+          });
+        }
+      }
       return;
     }
 
-    if (_isGroupDemand && _selectedGroup == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a buying group first.'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+    if (!_formKey.currentState!.validate()) {
       return;
     }
 
     setState(() {
       _isSubmitting = true;
-      _submissionStatus = 'Preparing demand...';
+      _submissionStatus =
+          _isEditMode ? 'Updating demand...' : 'Preparing demand...';
     });
 
     try {
@@ -363,9 +411,10 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
 
       String effectiveImageUrl = _imageUrl;
 
-      // 1. Upload local images via POST /api/v1/upload if any are selected
+      // 1. Upload local images if any are selected
       if (_selectedImages.isNotEmpty) {
-        setState(() => _submissionStatus = 'Uploading ${_selectedImages.length} image(s)...');
+        setState(() =>
+            _submissionStatus = 'Uploading ${_selectedImages.length} image(s)...');
         try {
           final filesToUpload = List<UploadFileItem>.from(_selectedImages);
           final uploadedUrls = await demandProvider.uploadImages(
@@ -393,10 +442,39 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
         }
       } catch (_) {}
 
-      setState(() => _submissionStatus = 'Publishing demand...');
-
       final qty = double.tryParse(_quantityController.text.trim()) ?? 0;
       final price = double.tryParse(_callingPriceController.text.trim()) ?? 0;
+
+      if (_isEditMode) {
+        setState(() => _submissionStatus = 'Saving changes...');
+        final updateRequest = UpdateDemandRequestModel(
+          productName: _nameController.text.trim(),
+          quantity: qty,
+          callingPrice: price,
+          deliveryLocation: _locationController.text.trim(),
+          expiryTime: _expiryDate,
+          tradeType: _tradeType.name.toLowerCase(),
+          imageUrl: effectiveImageUrl.isNotEmpty
+              ? effectiveImageUrl
+              : widget.existingDemand!.imageUrl,
+        );
+        final updated = await demandProvider.updateDemand(
+          demandId: widget.existingDemand!.id,
+          request: updateRequest,
+          token: token,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Demand "${updated.productName}" updated!'),
+            backgroundColor: const Color(0xFF2E7D32),
+          ),
+        );
+        Navigator.pop(context, updated);
+        return;
+      }
+
+      setState(() => _submissionStatus = 'Publishing demand...');
 
       final request = CreateDemandRequestModel(
         productName: _nameController.text.trim(),
@@ -405,9 +483,7 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
         deliveryLocation: _locationController.text.trim(),
         expiryTime: _expiryDate,
         tradeType: _tradeType.name.toLowerCase(),
-        imageUrl: effectiveImageUrl.isNotEmpty
-            ? effectiveImageUrl
-            : 'https://cdn.example.com/demands/potato.jpg',
+        imageUrl: effectiveImageUrl,
       );
 
       final demand = await demandProvider.createDemand(
@@ -416,13 +492,10 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
       );
 
       if (!mounted) return;
-      final suffix = _isGroupDemand && _selectedGroup != null
-          ? ' via group "${_selectedGroup!.name}"'
-          : '';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Demand for "${demand.productName}" posted$suffix! Farmers will now see your request.',
+            'Demand for "${demand.productName}" posted! Farmers will now see your request.',
           ),
           backgroundColor: const Color(0xFF2E7D32),
         ),
@@ -433,31 +506,13 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
       final errorMsg = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to publish demand: $errorMsg'),
+          content: Text(
+            _isEditMode
+                ? 'Failed to update demand: $errorMsg'
+                : 'Failed to publish demand: $errorMsg',
+          ),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 4),
-          action: SnackBarAction(
-            label: 'Demo Save',
-            textColor: Colors.white,
-            onPressed: () {
-              final offlineDemand = DemandPost(
-                id: 'd_${DateTime.now().millisecondsSinceEpoch}',
-                buyerId: context.read<AuthProvider>().currentUser?.id ?? 'u1',
-                productName: _nameController.text.trim(),
-                quantity: double.tryParse(_quantityController.text.trim()) ?? 0,
-                callingPrice: double.tryParse(_callingPriceController.text.trim()) ?? 0,
-                deliveryLocation: _locationController.text.trim(),
-                expiryTime: _expiryDate,
-                status: DemandStatus.active,
-                tradeType: _tradeType,
-                imageUrl: _imageUrl.isNotEmpty
-                    ? _imageUrl
-                    : 'https://cdn.example.com/demands/potato.jpg',
-              );
-              context.read<DemandProvider>().addDemand(offlineDemand);
-              Navigator.pop(context, offlineDemand);
-            },
-          ),
         ),
       );
     } finally {
@@ -692,14 +747,7 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Post Buying Demand'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.restore),
-            tooltip: 'Reset to Curl Defaults',
-            onPressed: _resetToCurlDefaults,
-          ),
-        ],
+        title: Text(_isEditMode ? 'Edit Buying Demand' : 'Post Buying Demand'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -709,25 +757,27 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildGuidanceCard(),
-              const SizedBox(height: 24),
-              Text(
-                'Demand Type',
-                style: GoogleFonts.outfit(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+              if (!_isEditMode) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Demand Type',
+                  style: GoogleFonts.outfit(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              _buildDemandTypeToggle(),
-              const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                _buildDemandTypeToggle(),
+                const SizedBox(height: 20),
 
-              // Conditional: Individual buyer selection or Group picker
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: _isGroupDemand
-                    ? _buildGroupSelector(context, openGroups, myGroups)
-                    : _buildBuyerSelector(context, buyers),
-              ),
+                // Conditional: Individual buyer selection or Group picker
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: _isGroupDemand
+                      ? _buildGroupSelector(context, openGroups, myGroups)
+                      : _buildBuyerSelector(context, buyers),
+                ),
+              ],
 
               const SizedBox(height: 20),
               Text(
@@ -927,9 +977,13 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
                             ],
                           ],
                         )
-                      : const Text(
-                          'Publish Demand',
-                          style: TextStyle(
+                      : Text(
+                          _isEditMode
+                              ? 'Save Demand Changes'
+                              : (_isGroupDemand
+                                  ? 'Post Group as Demand'
+                                  : 'Publish Demand'),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
@@ -1082,7 +1136,7 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Will be uploaded to POST /api/v1/upload upon publishing.',
+                        'Will be uploaded automatically when you submit.',
                         style: TextStyle(fontSize: 11, color: Colors.green.shade800),
                       ),
                     ],

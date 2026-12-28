@@ -35,6 +35,8 @@ import 'package:chashibhai/main.dart';
 
 class _TestBuyerRepo implements BuyerRepository {
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  @override
   Future<List<DemandPost>> getDemands({
     int? page,
     int? limit,

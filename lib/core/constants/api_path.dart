@@ -37,6 +37,8 @@ class ApiPath {
   static String get userProfile => '$baseUrl/users/profile';
   static String get updateProfile => '$baseUrl/users/profile';
   static String get usersProfile => '$baseUrl/users/profile';
+  static String get usersBuyers => '$baseUrl/users/buyers';
+  static String get usersFarmers => '$baseUrl/users/farmers';
 
   // Products
   static String get products => '$baseUrl/products';
@@ -52,11 +54,25 @@ class ApiPath {
   static String demandOffers(String demandId) => '$baseUrl/demands/$demandId/offers';
   static String acceptDemandOffer(String demandId, String offerId) =>
       '$baseUrl/demands/$demandId/offers/$offerId/accept';
+  static String demandSelectSupplier(String demandId) =>
+      '$baseUrl/demands/$demandId/select-supplier';
+  static String demandConfirm(String demandId) =>
+      '$baseUrl/demands/$demandId/confirm';
 
-  // Bids
+  // Bids & Auctions
   static String get bids => '$baseUrl/bids';
   static String get myBids => '$baseUrl/bids/my';
   static String bidsByProduct(String productId) => '$baseUrl/bids/product/$productId';
+  static String productBidWinner(String productId) =>
+      '$baseUrl/bids/product/${Uri.encodeComponent(productId)}/winner';
+  static String auctionBids(String productId) =>
+      '$baseUrl/auctions/${Uri.encodeComponent(productId)}/bids';
+  static String cancelAuctionBid(String productId) =>
+      '$baseUrl/auctions/${Uri.encodeComponent(productId)}/bids/cancel';
+  static String closeAuction(String productId) =>
+      '$baseUrl/auctions/${Uri.encodeComponent(productId)}/close';
+  static String cancelAuction(String productId) =>
+      '$baseUrl/auctions/${Uri.encodeComponent(productId)}/cancel';
 
   // Negotiations
   static String get negotiations => '$baseUrl/negotiations';
@@ -120,8 +136,16 @@ class ApiPath {
       '$orders/${Uri.encodeComponent(id)}/dispatch';
   static String deliverOrder(String id) =>
       '$orders/${Uri.encodeComponent(id)}/deliver';
+  static String confirmOrderDelivery(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/confirm-delivery';
   static String cancelOrder(String id) =>
       '$orders/${Uri.encodeComponent(id)}/cancel';
+  static String rejectOrder(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/reject';
+  static String disputeOrder(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/dispute';
+  static String orderInvoice(String id) =>
+      '$orders/${Uri.encodeComponent(id)}/invoice';
 
   // Wallet
   static String get wallet => '$baseUrl/wallet';
