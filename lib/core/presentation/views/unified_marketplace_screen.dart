@@ -191,7 +191,10 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
           child: InkWell(
             onTap: () async {
               if (isGuest) {
-                final loggedIn = await AuthDialog.show(context);
+                final loggedIn = await AuthDialog.show(
+                  context,
+                  allowRoleSelection: true,
+                );
                 if (loggedIn && mounted) {
                   _marketplaceKey.currentState?.refreshAll();
                 }
