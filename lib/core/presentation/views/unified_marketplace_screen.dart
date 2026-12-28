@@ -494,13 +494,13 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                       ],
                       const SizedBox(height: 20),
 
-                      // ── Buying Groups Section ──────────────────────────────
-                      _buildGroupsSection(
+                      // ── Products / Supplies Section ────────────────────────
+                      _buildProductsSection(
                         context,
-                        groups,
-                        groupProvider,
+                        products,
+                        productProvider,
+                        authProvider,
                         fmt,
-                        isFullView: false,
                       ),
                       const SizedBox(height: 24),
 
@@ -514,13 +514,13 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                       ),
                       const SizedBox(height: 24),
 
-                      // ── Products / Supplies Section ────────────────────────
-                      _buildProductsSection(
+                      // ── Buying Groups Section ──────────────────────────────
+                      _buildGroupsSection(
                         context,
-                        products,
-                        productProvider,
-                        authProvider,
+                        groups,
+                        groupProvider,
                         fmt,
+                        isFullView: false,
                       ),
                     ],
                   ),
