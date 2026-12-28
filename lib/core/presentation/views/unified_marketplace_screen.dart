@@ -344,7 +344,15 @@ class _MarketplaceTab extends StatefulWidget {
 
 class _MarketplaceTabState extends State<_MarketplaceTab> {
   final TextEditingController _searchController = TextEditingController();
-  UserRole? _lastAdRole;
+  String? _lastAdAuthKey;
+
+  AdvertisementType? _resolveTargetAdType(AuthProvider authProvider) {
+    final user = authProvider.currentUser;
+    if (user == null) return null; // Guest: show all active banners
+    if (user.role == UserRole.farmer) return AdvertisementType.demand;
+    if (user.role == UserRole.buyer) return AdvertisementType.product;
+    return null;
+  }
 
   @override
   void initState() {
@@ -358,12 +366,11 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final authProvider = context.watch<AuthProvider>();
-    final effectiveRole = authProvider.currentUser?.role ?? authProvider.browseRole;
-    if (effectiveRole != _lastAdRole) {
-      _lastAdRole = effectiveRole;
-      final adType = effectiveRole == UserRole.farmer
-          ? AdvertisementType.demand
-          : AdvertisementType.product;
+    final user = authProvider.currentUser;
+    final authKey = user == null ? 'guest' : '${user.role.name}:${user.id}';
+    if (authKey != _lastAdAuthKey) {
+      _lastAdAuthKey = authKey;
+      final adType = _resolveTargetAdType(authProvider);
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         final token = await _resolveToken(authProvider);
@@ -404,10 +411,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     final demandProvider = context.read<DemandProvider>();
     final groupProvider = context.read<GroupProvider>();
     final advertisementProvider = context.read<AdvertisementProvider>();
-    final effectiveRole = authProvider.currentUser?.role ?? authProvider.browseRole;
-    final targetAdType = effectiveRole == UserRole.farmer
-        ? AdvertisementType.demand
-        : AdvertisementType.product;
+    final targetAdType = _resolveTargetAdType(authProvider);
 
     final futures = <Future<dynamic>>[
       advertisementProvider.fetchPublicAdvertisements(
@@ -504,11 +508,8 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
 
     final effectiveRole = authProvider.currentUser?.role ?? authProvider.browseRole;
     final isSellerMode = effectiveRole == UserRole.farmer;
-    final targetAdType = isSellerMode
-        ? AdvertisementType.demand
-        : AdvertisementType.product;
+    final targetAdType = _resolveTargetAdType(authProvider);
     final roleAdvertisements = advertisementProvider.publicAdsForType(targetAdType);
-    final isAdsLoading = advertisementProvider.isLoadingPublicAdsForType(targetAdType);
     final products = _filterProducts(productProvider.products);
     final demands = _filterDemands(demandProvider.demands);
     final groups = _filterGroups(groupProvider.groups);
@@ -523,6 +524,8 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
             context,
             authProvider,
             isSellerMode,
+            languageCode: languageCode,
+            advertisements: roleAdvertisements,
             productsCount: products.length,
             demandsCount: demands.length,
             groupsCount: groups.length,
@@ -542,13 +545,6 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                         const SizedBox(height: 12),
                         _buildQuickHubShortcuts(context, authProvider),
                       ],
-                      if (roleAdvertisements.isNotEmpty || isAdsLoading)
-                        AdvertisementBannerCarousel(
-                          advertisements: roleAdvertisements,
-                          isLoading: isAdsLoading,
-                          padding: const EdgeInsets.only(top: 14),
-                          onAfterNavigate: refreshAll,
-                        ),
                       const SizedBox(height: 20),
 
                       // ── Products / Supplies Section ────────────────────────
@@ -596,17 +592,24 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     BuildContext context,
     AuthProvider authProvider,
     bool isSellerMode, {
+    required String languageCode,
+    required List<AdvertisementModel> advertisements,
     required int productsCount,
     required int demandsCount,
     required int groupsCount,
     required NumberFormat fmt,
   }) {
     final user = authProvider.currentUser;
-    final location = user?.district ?? 'Dhaka, BD';
+    final location = (user?.district != null && user!.district!.trim().isNotEmpty)
+        ? user.district!.trim()
+        : 'Dhaka, BD';
+    final isBn = languageCode == 'bn';
+    final hasBanners = advertisements.isNotEmpty;
+    final topPadding = MediaQuery.paddingOf(context).top;
 
     return SliverAppBar(
       pinned: true,
-      expandedHeight: 158,
+      expandedHeight: hasBanners ? 242 : 216,
       collapsedHeight: kToolbarHeight,
       backgroundColor: AppColors.primaryDark,
       surfaceTintColor: Colors.transparent,
@@ -700,7 +703,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         Padding(
           padding: const EdgeInsets.only(right: 12),
           child: Tooltip(
-            message: user != null ? 'Profile' : 'Sign In / Profile',
+            message: 'Profile',
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () {
@@ -757,132 +760,203 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               colors: [Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF388E3C)],
             ),
           ),
-          alignment: Alignment.bottomCenter,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+          padding: EdgeInsets.fromLTRB(
+            14,
+            topPadding + kToolbarHeight + 6,
+            14,
+            12,
+          ),
+          child: hasBanners
+              ? Align(
+                  alignment: Alignment.bottomCenter,
+                  child: AdvertisementBannerCarousel(
+                    advertisements: advertisements,
+                    compact: true,
+                    onDarkBackground: true,
+                    onAfterNavigate: refreshAll,
+                  ),
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      user != null
-                          ? 'Welcome, ${user.name}'
-                          : 'Agricultural Marketplace',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      user != null
+                                          ? (isBn
+                                                ? 'স্বাগতম, ${user.name}'
+                                                : 'Welcome, ${user.name}')
+                                          : (isBn
+                                                ? 'কৃষি মার্কেটপ্লেস'
+                                                : 'Agricultural Marketplace'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.outfit(
+                                        color: Colors.white,
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (user?.isVerified == true) ...[
+                                          const Icon(
+                                            Icons.verified_rounded,
+                                            size: 11,
+                                            color: Color(0xFFBBF7D0),
+                                          ),
+                                          const SizedBox(width: 3),
+                                        ],
+                                        Text(
+                                          user != null
+                                              ? (user.role == UserRole.farmer
+                                                    ? (isBn ? 'কৃষক' : 'FARMER')
+                                                    : (isBn ? 'ক্রেতা' : 'BUYER'))
+                                              : (isBn ? 'লাইভ বাজার' : 'LIVE B2B'),
+                                          style: GoogleFonts.outfit(
+                                            color: Colors.white,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.4,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.location_on_rounded,
+                                    size: 13,
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      user != null
+                                          ? '$location • ${user.phone.isNotEmpty ? user.phone : (isBn ? 'যাচাইকৃত কৃষি বাজার' : 'Direct B2B Agri Trading')}'
+                                          : (isBn
+                                                ? '$location • সরাসরি কৃষক-ক্রেতা পাইকারি বাজার'
+                                                : '$location • Direct Farm-to-Buyer Wholesale Market'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.outfit(
+                                        color: Colors.white.withValues(alpha: 0.88),
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (user != null) ...[
+                          const SizedBox(width: 10),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const WalletScreen(),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.account_balance_wallet_rounded,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    fmt.format(user.walletBalance),
+                                    style: GoogleFonts.outfit(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(
-                          Icons.location_on_rounded,
-                          size: 13,
-                          color: Colors.white.withValues(alpha: 0.85),
+                        Expanded(
+                          child: _HeaderStatChip(
+                            icon: Icons.storefront_rounded,
+                            value: '$productsCount',
+                            label: isBn ? 'পণ্য' : 'Products',
+                            onTap: widget.onSwitchToProductsTab,
+                          ),
                         ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            '$location • $productsCount Products • $demandsCount Demands • $groupsCount Groups',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              fontSize: 11.5,
-                            ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _HeaderStatChip(
+                            icon: Icons.campaign_rounded,
+                            value: '$demandsCount',
+                            label: isBn ? 'চাহিদা' : 'Demands',
+                            onTap: widget.onSwitchToDemandsTab,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _HeaderStatChip(
+                            icon: Icons.groups_rounded,
+                            value: '$groupsCount',
+                            label: isBn ? 'গ্রুপ' : 'Groups',
+                            onTap: widget.onOpenGroups,
                           ),
                         ),
                       ],
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              if (user != null)
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const WalletScreen()),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.account_balance_wallet_rounded,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          fmt.format(user.walletBalance),
-                          style: GoogleFonts.outfit(
-                            color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => AuthDialog.show(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.login_rounded,
-                          size: 14,
-                          color: AppColors.primaryDark,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Sign In',
-                          style: GoogleFonts.outfit(
-                            color: AppColors.primaryDark,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -1833,6 +1907,81 @@ class _InlineEmptyCard extends StatelessWidget {
             child: Text(actionLabel),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeaderStatChip extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final String label;
+  final VoidCallback onTap;
+
+  const _HeaderStatChip({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 14, color: Colors.white),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                      ),
+                    ),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

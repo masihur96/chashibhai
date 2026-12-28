@@ -19,6 +19,7 @@ class AdvertisementBannerCarousel extends StatefulWidget {
   final List<AdvertisementModel> advertisements;
   final bool isLoading;
   final bool compact;
+  final bool onDarkBackground;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onAfterNavigate;
 
@@ -27,6 +28,7 @@ class AdvertisementBannerCarousel extends StatefulWidget {
     required this.advertisements,
     this.isLoading = false,
     this.compact = false,
+    this.onDarkBackground = false,
     this.padding = EdgeInsets.zero,
     this.onAfterNavigate,
   });
@@ -170,9 +172,11 @@ class _AdvertisementBannerCarouselState
                   height: 6,
                   width: selected ? 20 : 6,
                   decoration: BoxDecoration(
-                    color: selected
-                        ? AppColors.primary
-                        : Colors.grey.shade300,
+                    color: widget.onDarkBackground
+                        ? (selected
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.4))
+                        : (selected ? AppColors.primary : Colors.grey.shade300),
                     borderRadius: BorderRadius.circular(6),
                   ),
                 );
