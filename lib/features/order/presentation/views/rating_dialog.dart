@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../core/constants/api_path.dart';
 import '../../../../core/presentation/widgets/custom_buttons.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../account/presentation/state/review_provider.dart';
@@ -40,7 +39,6 @@ class _RatingDialogState extends State<RatingDialog> {
   bool _isSubmitting = false;
   String? _errorMessage;
   final Set<String> _selectedQuickTags = {};
-  bool _showCurlDetails = false;
 
   /// Default fallback token from cURL specification
   static const String _defaultCurlToken =
@@ -362,119 +360,7 @@ class _RatingDialogState extends State<RatingDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-
-              // cURL Endpoint & Schema Pill
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _showCurlDetails = !_showCurlDetails;
-                  });
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F8F5),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFC8E6C9)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2E7D32),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'POST',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              ApiPath.reviews,
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 11,
-                                color: Colors.grey.shade800,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.green.shade100,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: const [
-                                Icon(Icons.check_circle,
-                                    size: 10, color: Color(0xFF2E7D32)),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Bearer Auth',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF2E7D32),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            _showCurlDetails
-                                ? Icons.keyboard_arrow_up
-                                : Icons.keyboard_arrow_down,
-                            size: 16,
-                            color: Colors.grey.shade700,
-                          ),
-                        ],
-                      ),
-                      if (_showCurlDetails) ...[
-                        const Divider(height: 12),
-                        Text(
-                          'cURL Target Schema:',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey.shade700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '• revieweeId / reviewee_id: $_resolvedRevieweeId\n'
-                          '• orderId / order_id: $_resolvedOrderId\n'
-                          '• rating: ${_rating.toStringAsFixed(1)}\n'
-                          '• comment: "${_reviewController.text.trim()}"',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontFamily: 'monospace',
-                            color: Colors.grey.shade800,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               // Interactive Stars Row
               Row(
@@ -515,12 +401,12 @@ class _RatingDialogState extends State<RatingDialog> {
               ),
               const SizedBox(height: 12),
 
-              // Quick Rating Presets (including 4.5 cURL Default)
+              // Quick Rating Presets
               Wrap(
                 spacing: 8,
                 children: [
-                  _buildPresetChip(4.5, '4.5 (cURL Default)'),
                   _buildPresetChip(5.0, '5.0'),
+                  _buildPresetChip(4.5, '4.5'),
                   _buildPresetChip(4.0, '4.0'),
                   _buildPresetChip(3.5, '3.5'),
                 ],
@@ -578,39 +464,6 @@ class _RatingDialogState extends State<RatingDialog> {
                 ),
                 const SizedBox(height: 14),
               ],
-
-              // Quick cURL Comment Pill
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ActionChip(
-                  avatar: const Icon(Icons.flash_on_rounded,
-                      size: 14, color: Color(0xFF2E7D32)),
-                  label: const Text(
-                    'Use cURL Comment',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF2E7D32),
-                    ),
-                  ),
-                  backgroundColor: const Color(0xFFE8F5E9),
-                  side: const BorderSide(color: Color(0xFFC8E6C9)),
-                  onPressed: _isSubmitting
-                      ? null
-                      : () {
-                          setState(() {
-                            _reviewController.text =
-                                RatingDialog.defaultCurlComment;
-                            _reviewController.selection =
-                                TextSelection.fromPosition(
-                              TextPosition(
-                                  offset: _reviewController.text.length),
-                            );
-                          });
-                        },
-                ),
-              ),
-              const SizedBox(height: 8),
 
               // Review Input Field
               TextField(

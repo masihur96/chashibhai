@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../features/account/presentation/state/app_state_provider.dart';
 import '../../../features/account/presentation/views/profile_screen.dart';
 import '../../../features/auth/presentation/state/auth_provider.dart';
+import '../../../features/auth/presentation/widgets/auth_dialog.dart';
 import '../../../features/buyer/presentation/state/demand_provider.dart';
 import '../../../features/buyer/presentation/state/product_provider.dart';
 import '../../../features/buyer/presentation/views/orders_screen.dart';
@@ -126,16 +127,18 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
+        border: const Border(top: BorderSide(color: Color(0xFFE5EAE6))),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
+            color: Colors.black.withValues(alpha: 0.045),
+            blurRadius: 16,
+            offset: const Offset(0, -3),
           ),
         ],
       ),
       child: NavigationBarTheme(
         data: NavigationBarThemeData(
+          height: 64,
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return GoogleFonts.outfit(
@@ -147,9 +150,10 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
         ),
         child: NavigationBar(
           backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           selectedIndex: _currentIndex,
-          indicatorColor: AppColors.primary.withValues(alpha: 0.12),
+          indicatorColor: AppColors.primary.withValues(alpha: 0.13),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           onDestinationSelected: (index) =>
               setState(() => _currentIndex = index),
@@ -435,18 +439,28 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          _buildSliverHeader(context, authProvider, isSellerMode),
+          _buildSliverHeader(
+            context,
+            authProvider,
+            isSellerMode,
+            productsCount: products.length,
+            demandsCount: demands.length,
+            groupsCount: groups.length,
+            fmt: fmt,
+          ),
           SliverToBoxAdapter(
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 920),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildSearchBar(languageCode),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
+                      _buildPrimaryActionRow(context),
+                      const SizedBox(height: 12),
                       _buildQuickHubShortcuts(context, authProvider),
                       const SizedBox(height: 20),
 
@@ -494,14 +508,18 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
   Widget _buildSliverHeader(
     BuildContext context,
     AuthProvider authProvider,
-    bool isSellerMode,
-  ) {
+    bool isSellerMode, {
+    required int productsCount,
+    required int demandsCount,
+    required int groupsCount,
+    required NumberFormat fmt,
+  }) {
     final user = authProvider.currentUser;
     final location = user?.district ?? 'Dhaka, BD';
 
     return SliverAppBar(
       pinned: true,
-      expandedHeight: 152,
+      expandedHeight: 158,
       collapsedHeight: kToolbarHeight,
       backgroundColor: AppColors.primaryDark,
       surfaceTintColor: Colors.transparent,
@@ -625,23 +643,23 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Row(
                       children: [
                         Icon(
                           Icons.location_on_rounded,
                           size: 13,
-                          color: Colors.white.withValues(alpha: 0.8),
+                          color: Colors.white.withValues(alpha: 0.85),
                         ),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
-                            '$location • Live Demands, Products & Groups',
+                            '$location • $productsCount Products • $demandsCount Demands • $groupsCount Groups',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.outfit(
-                              color: Colors.white.withValues(alpha: 0.82),
-                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 11.5,
                             ),
                           ),
                         ),
@@ -650,10 +668,249 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
+              if (user != null)
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const WalletScreen()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.account_balance_wallet_rounded,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          fmt.format(user.walletBalance),
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => AuthDialog.show(context),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.login_rounded,
+                          size: 14,
+                          color: AppColors.primaryDark,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Sign In',
+                          style: GoogleFonts.outfit(
+                            color: AppColors.primaryDark,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPrimaryActionRow(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Material(
+            color: const Color(0xFFFFF3E0),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () async {
+                final ok = await AuthGuard.ensureAuthenticated(
+                  context,
+                  requiredRole: UserRole.buyer,
+                  actionName: 'post a new demand',
+                );
+                if (!ok || !context.mounted) return;
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PostDemandScreen()),
+                );
+                refreshAll();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFE65100).withValues(alpha: 0.24),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE65100),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(
+                        Icons.campaign_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Post Demand',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFFBF360C),
+                            ),
+                          ),
+                          Text(
+                            'Request crops',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 11,
+                              color: Colors.brown.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Material(
+            color: const Color(0xFFE8F5E9),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () async {
+                final ok = await AuthGuard.ensureAuthenticated(
+                  context,
+                  requiredRole: UserRole.farmer,
+                  actionName: 'add a new product listing',
+                );
+                if (!ok || !context.mounted) return;
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddProductScreen()),
+                );
+                refreshAll();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.24),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(
+                        Icons.add_box_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Add Product',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                          Text(
+                            'Sell harvest',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 11,
+                              color: Colors.green.shade800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

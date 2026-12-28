@@ -153,62 +153,98 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ],
       theme: ThemeData(
         useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF5F7F6),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF2E7D32),
           primary: const Color(0xFF2E7D32),
           secondary: const Color(0xFFFFA000),
-          surface: const Color(0xFFF8F9FA),
+          surface: const Color(0xFFF5F7F6),
         ),
         textTheme: GoogleFonts.outfitTextTheme(
           Theme.of(context).textTheme,
-        ).apply(bodyColor: Colors.black87, displayColor: Colors.black87),
+        ).apply(
+          bodyColor: const Color(0xFF1A1F1C),
+          displayColor: const Color(0xFF1A1F1C),
+        ),
         appBarTheme: AppBarTheme(
           backgroundColor: const Color(0xFF2E7D32),
           foregroundColor: Colors.white,
           elevation: 0,
-          centerTitle: true,
+          scrolledUnderElevation: 1.5,
+          centerTitle: false,
           titleTextStyle: GoogleFonts.outfit(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
+            letterSpacing: 0.2,
           ),
           iconTheme: const IconThemeData(color: Colors.white),
         ),
         cardTheme: CardThemeData(
           elevation: 0,
           color: Colors.white,
+          surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.grey.withOpacity(0.2)),
+            side: const BorderSide(color: Color(0xFFE5EAE6)),
           ),
           margin: EdgeInsets.zero,
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          contentTextStyle: GoogleFonts.outfit(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: Colors.white,
+          ),
+        ),
+        dividerTheme: const DividerThemeData(
+          color: Color(0xFFECEFEF),
+          thickness: 1,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF2E7D32),
             foregroundColor: Colors.white,
             elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
             textStyle: GoogleFonts.outfit(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
             ),
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             foregroundColor: const Color(0xFF2E7D32),
-            side: const BorderSide(color: Color(0xFF2E7D32), width: 1.5),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            side: const BorderSide(color: Color(0xFF2E7D32), width: 1.4),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
             textStyle: GoogleFonts.outfit(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
             ),
           ),
         ),
@@ -217,51 +253,53 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           fillColor: Colors.white,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
-            vertical: 16,
+            vertical: 14,
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade300),
+            borderSide: const BorderSide(color: Color(0xFFDDE3DE)),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade300),
+            borderSide: const BorderSide(color: Color(0xFFDDE3DE)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 2),
+            borderSide: const BorderSide(color: Color(0xFF2E7D32), width: 1.8),
           ),
           errorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
           ),
-          labelStyle: TextStyle(color: Colors.grey.shade700),
-          hintStyle: TextStyle(color: Colors.grey.shade500),
+          labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 14),
+          hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 13.5),
         ),
         navigationBarTheme: NavigationBarThemeData(
+          height: 66,
           backgroundColor: Colors.white,
-          elevation: 8,
-          shadowColor: Colors.black.withOpacity(0.1),
-          indicatorColor: const Color(0xFF2E7D32).withOpacity(0.15),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shadowColor: Colors.black.withValues(alpha: 0.08),
+          indicatorColor: const Color(0xFF2E7D32).withValues(alpha: 0.13),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
-              return const TextStyle(
-                color: Color(0xFF2E7D32),
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
+              return GoogleFonts.outfit(
+                color: const Color(0xFF2E7D32),
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
               );
             }
-            return const TextStyle(
-              color: Colors.grey,
-              fontWeight: FontWeight.normal,
-              fontSize: 12,
+            return GoogleFonts.outfit(
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w500,
+              fontSize: 11,
             );
           }),
           iconTheme: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
-              return const IconThemeData(color: Color(0xFF2E7D32), size: 26);
+              return const IconThemeData(color: Color(0xFF2E7D32), size: 22);
             }
-            return const IconThemeData(color: Colors.grey, size: 24);
+            return IconThemeData(color: Colors.grey.shade600, size: 21);
           }),
         ),
       ),

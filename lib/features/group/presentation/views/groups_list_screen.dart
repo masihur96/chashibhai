@@ -906,20 +906,6 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             return token;
           }
 
-          void populateCurlPreset() {
-            setSheetState(() {
-              nameController.text = 'Dhaka Potato Bulk Buy';
-              productController.text = 'Potatoes (Diamant)';
-              selectedCategory = 'Vegetables';
-              targetQtyController.text = '1000';
-              priceController.text = '25';
-              locationController.text = 'Mirpur-10, Dhaka';
-              initialContribController.text = '100';
-              selectedExpiry = DateTime.utc(2026, 12, 1, 18, 0, 0);
-              groupImageUrl = 'https://cdn.example.com/groups/potato-group.jpg';
-            });
-          }
-
           return Container(
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -985,56 +971,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-
-                    // Quick Preset Banner for cURL Specification
-                    InkWell(
-                      onTap: populateCurlPreset,
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(
-                            0xFF2E7D32,
-                          ).withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(
-                              0xFF2E7D32,
-                            ).withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.flash_on_rounded,
-                              color: Color(0xFF2E7D32),
-                              size: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '⚡ Fill Dhaka Potato Bulk Buy (cURL Sample)',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF2E7D32),
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 12,
-                              color: Color(0xFF2E7D32),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
                     // Group Name
                     _buildTextField(

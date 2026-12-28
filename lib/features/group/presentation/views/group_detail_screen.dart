@@ -196,50 +196,6 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-
-                  // Quick Preset Chip: 150 KG from cURL
-                  InkWell(
-                    onTap: () {
-                      setDialogState(() {
-                        qtyController.text = '150';
-                        qty = 150;
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.flash_on_rounded,
-                            size: 14,
-                            color: Color(0xFF2E7D32),
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Fill 150 KG Quick Preset',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF2E7D32),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 14),
 
                   TextFormField(
@@ -508,39 +464,6 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // cURL Endpoint pill
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E7D32).withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.terminal_rounded,
-                            size: 14,
-                            color: Color(0xFF2E7D32),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'POST /api/v1/groups/${group.id}/post-demand',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF1B5E20),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
                     Text(
                       'This action will bundle your buying group of ${group.members.length} member(s) into an active bulk demand post on চাষী মঞ্চ marketplace.',
                       style: const TextStyle(fontSize: 13, height: 1.4),
@@ -1523,62 +1446,6 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Quick preset message chip
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        setState(() {
-                          _msgController.text =
-                              'Hello everyone! When are we finalizing our bulk order?';
-                        });
-                      },
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(
-                            0xFF2E7D32,
-                          ).withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(
-                              0xFF2E7D32,
-                            ).withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.flash_on_rounded,
-                              size: 12,
-                              color: Color(0xFF2E7D32),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '⚡ "Hello everyone! When are we finalizing our bulk order?" (cURL Sample)',
-                              style: GoogleFonts.outfit(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF2E7D32),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
             Row(
               children: [
                 Expanded(
@@ -1908,40 +1775,6 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 12),
-
-          // cURL Endpoint pill
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2E7D32).withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: const Color(0xFF2E7D32).withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.send_and_archive_rounded,
-                  size: 14,
-                  color: Color(0xFF2E7D32),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'POST /api/v1/groups/${group.id}/post-demand',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF1B5E20),
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 12),
 

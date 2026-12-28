@@ -38,11 +38,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
   late DateTime _endTime;
 
   // Image states
-  String _imageUrl = 'https://cdn.example.com/products/rice.jpg';
+  String _imageUrl = '';
   final List<UploadFileItem> _selectedImages = [];
   int _primaryImageIndex = 0;
   String _imageSourceType =
-      'default'; // 'default', 'camera', 'gallery', 'network', 'preset'
+      'none'; // 'none', 'camera', 'gallery', 'network', 'preset'
 
   bool _isSubmitting = false;
   String _submissionStatus = '';
@@ -59,16 +59,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
   @override
   void initState() {
     super.initState();
-    // Pre-populate with defaults matching the curl request
-    _nameController = TextEditingController(text: 'Boro Rice');
-    _quantityController = TextEditingController(text: '500');
-    _priceController = TextEditingController(text: '45');
+    _nameController = TextEditingController();
+    _quantityController = TextEditingController();
+    _priceController = TextEditingController();
     _customCategoryController = TextEditingController();
 
-    // Default start time: 2026-11-20 08:00 (or current date/time)
     final now = DateTime.now();
-    _startTime = DateTime(now.year, now.month, now.day, 8, 0);
-    _endTime = _startTime.add(const Duration(days: 5, hours: 12));
+    _startTime = DateTime(now.year, now.month, now.day, now.hour, 0);
+    _endTime = _startTime.add(const Duration(days: 5));
   }
 
   @override
