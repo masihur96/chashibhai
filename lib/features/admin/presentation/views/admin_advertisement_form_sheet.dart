@@ -275,205 +275,44 @@ class _AdminAdvertisementFormSheetState
     }
     if (!mounted) return;
 
-    final searchController = TextEditingController();
-    final fmt = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) {
-            final q = searchController.text.trim().toLowerCase();
-            final products = productProvider.products.where((p) {
-              if (q.isEmpty) return true;
-              return p.productName.toLowerCase().contains(q) ||
-                  p.category.toLowerCase().contains(q) ||
-                  p.id.toLowerCase().contains(q);
-            }).toList();
-            final demands = demandProvider.demands.where((d) {
-              if (q.isEmpty) return true;
-              return d.productName.toLowerCase().contains(q) ||
-                  d.deliveryLocation.toLowerCase().contains(q) ||
-                  d.id.toLowerCase().contains(q);
-            }).toList();
-
-            final count = _type == AdvertisementType.product
-                ? products.length
-                : demands.length;
-
-            return DraggableScrollableSheet(
-              initialChildSize: 0.72,
-              minChildSize: 0.45,
-              maxChildSize: 0.92,
-              expand: false,
-              builder: (_, scrollController) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _type == AdvertisementType.product
-                            ? (isBangla ? 'পণ্য নির্বাচন করুন' : 'Select Linked Product')
-                            : (isBangla ? 'চাহিদা নির্বাচন করুন' : 'Select Linked Demand'),
-                        style: GoogleFonts.outfit(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: _inkDark,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: searchController,
-                        onChanged: (_) => setSheetState(() {}),
-                        decoration: InputDecoration(
-                          hintText: isBangla
-                              ? 'নাম বা আইডি দিয়ে খুঁজুন...'
-                              : 'Search by name or UUID...',
-                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                        child: count == 0
-                            ? Center(
-                                child: Text(
-                                  isBangla
-                                      ? 'কোনো আইটেম পাওয়া যায়নি'
-                                      : 'No matching items found',
-                                  style: GoogleFonts.outfit(color: _inkMuted),
-                                ),
-                              )
-                            : ListView.separated(
-                                controller: scrollController,
-                                itemCount: count,
-                                separatorBuilder: (_, __) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (_, idx) {
-                                  if (_type == AdvertisementType.product) {
-                                    final p = products[idx];
-                                    final selected =
-                                        _targetIdController.text.trim() == p.id;
-                                    return ListTile(
-                                      contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      leading: ProductImageView(
-                                        imageUrl: p.imageUrl,
-                                        width: 46,
-                                        height: 46,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      title: Text(
-                                        p.productName,
-                                        style: GoogleFonts.outfit(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        '${fmt.format(p.minimumPrice)}/${p.unit} • ${p.quantity.toStringAsFixed(0)} ${p.unit} • ${p.category}',
-                                        style: GoogleFonts.outfit(fontSize: 12),
-                                      ),
-                                      trailing: selected
-                                          ? const Icon(
-                                              Icons.check_circle_rounded,
-                                              color: _brandGreen,
-                                            )
-                                          : null,
-                                      onTap: () {
-                                        setState(() {
-                                          _targetIdController.text = p.id;
-                                          _selectedTargetLabel = p.productName;
-                                          if (_titleController.text.trim().isEmpty) {
-                                            _titleController.text = p.productName;
-                                          }
-                                          _formError = null;
-                                        });
-                                        Navigator.pop(sheetCtx);
-                                      },
-                                    );
-                                  }
-
-                                  final d = demands[idx];
-                                  final selected =
-                                      _targetIdController.text.trim() == d.id;
-                                  return ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    leading: Container(
-                                      width: 44,
-                                      height: 44,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFFEDD5),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Icon(
-                                        Icons.campaign_rounded,
-                                        color: Color(0xFFEA580C),
-                                      ),
-                                    ),
-                                    title: Text(
-                                      d.productName,
-                                      style: GoogleFonts.outfit(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      '${fmt.format(d.callingPrice)}/kg • ${d.quantity.toStringAsFixed(0)} KG • ${d.deliveryLocation}',
-                                      style: GoogleFonts.outfit(fontSize: 12),
-                                    ),
-                                    trailing: selected
-                                        ? const Icon(
-                                            Icons.check_circle_rounded,
-                                            color: _brandGreen,
-                                          )
-                                        : null,
-                                    onTap: () {
-                                      setState(() {
-                                        _targetIdController.text = d.id;
-                                        _selectedTargetLabel = d.productName;
-                                        if (_titleController.text.trim().isEmpty) {
-                                          _titleController.text = d.productName;
-                                        }
-                                        _formError = null;
-                                      });
-                                      Navigator.pop(sheetCtx);
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
+      builder: (sheetCtx) => _TargetPickerSheet(
+        type: _type,
+        isBangla: isBangla,
+        products: productProvider.products,
+        demands: demandProvider.demands,
+        selectedId: _targetIdController.text.trim(),
+        onSelectProduct: (p) {
+          setState(() {
+            _targetIdController.text = p.id;
+            _selectedTargetLabel = p.productName;
+            if (_titleController.text.trim().isEmpty) {
+              _titleController.text = p.productName;
+            }
+            _formError = null;
+          });
+          Navigator.pop(sheetCtx);
+        },
+        onSelectDemand: (d) {
+          setState(() {
+            _targetIdController.text = d.id;
+            _selectedTargetLabel = d.productName;
+            if (_titleController.text.trim().isEmpty) {
+              _titleController.text = d.productName;
+            }
+            _formError = null;
+          });
+          Navigator.pop(sheetCtx);
+        },
+      ),
     );
-
-    searchController.dispose();
   }
 
   Future<void> _submit() async {
@@ -575,80 +414,82 @@ class _AdminAdvertisementFormSheetState
     final dateFormat = DateFormat('dd MMM yyyy, hh:mm a');
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.9,
-        minChildSize: 0.55,
-        maxChildSize: 0.96,
-        expand: false,
-        builder: (_, scrollController) {
-          return Column(
-            children: [
-              // Drag handle & Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
-                child: Column(
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Drag handle & Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+            child: Column(
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
                   children: [
-                    Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(4),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isEdit
+                                ? (isBangla
+                                      ? 'বিজ্ঞাপন সম্পাদনা করুন'
+                                      : 'Edit Advertisement')
+                                : (isBangla
+                                      ? 'নতুন বিজ্ঞাপন তৈরি করুন'
+                                      : 'Create Advertisement Banner'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: _inkDark,
+                            ),
+                          ),
+                          Text(
+                            isBangla
+                                ? 'পণ্য বা চাহিদার সাথে ব্যানার সংযুক্ত করুন'
+                                : 'Link a promotional banner to a product or demand',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: 12.5,
+                              color: _inkMuted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _isEdit
-                                  ? (isBangla
-                                        ? 'বিজ্ঞাপন সম্পাদনা করুন'
-                                        : 'Edit Advertisement')
-                                  : (isBangla
-                                        ? 'নতুন বিজ্ঞাপন তৈরি করুন'
-                                        : 'Create Advertisement Banner'),
-                              style: GoogleFonts.outfit(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                                color: _inkDark,
-                              ),
-                            ),
-                            Text(
-                              isBangla
-                                  ? 'পণ্য বা চাহিদার সাথে ব্যানার সংযুক্ত করুন'
-                                  : 'Link a promotional banner to a product or demand',
-                              style: GoogleFonts.outfit(
-                                fontSize: 12.5,
-                                color: _inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: isSubmitting
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                        ),
-                      ],
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
-              ),
-              const Divider(height: 1),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
 
-              // Form Body
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Form(
+          // Form Body
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
+              child: Form(
                     key: _formKey,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1003,31 +844,35 @@ class _AdminAdvertisementFormSheetState
                                   ),
                                 ),
                                 child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          isBangla ? 'সক্রিয়' : 'Active',
-                                          style: GoogleFonts.outfit(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13.5,
-                                            color: _inkDark,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            isBangla ? 'সক্রিয়' : 'Active',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.outfit(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5,
+                                              color: _inkDark,
+                                            ),
                                           ),
-                                        ),
-                                        Text(
-                                          _isActive
-                                              ? (isBangla ? 'চালু' : 'Visible')
-                                              : (isBangla ? 'বন্ধ' : 'Hidden'),
-                                          style: GoogleFonts.outfit(
-                                            fontSize: 11,
-                                            color: _inkMuted,
+                                          Text(
+                                            _isActive
+                                                ? (isBangla ? 'চালু' : 'Visible')
+                                                : (isBangla ? 'বন্ধ' : 'Hidden'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 11,
+                                              color: _inkMuted,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                     Switch(
                                       value: _isActive,
@@ -1125,10 +970,8 @@ class _AdminAdvertisementFormSheetState
                 ),
               ),
             ],
-          );
-        },
-      ),
-    );
+          ),
+        );
   }
 
   Widget _buildFieldLabel(String text) {
@@ -1347,6 +1190,232 @@ class _DatePickerTile extends StatelessWidget {
                 color: Color(0xFF64748B),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TargetPickerSheet extends StatefulWidget {
+  final AdvertisementType type;
+  final bool isBangla;
+  final List<Product> products;
+  final List<DemandPost> demands;
+  final String selectedId;
+  final ValueChanged<Product> onSelectProduct;
+  final ValueChanged<DemandPost> onSelectDemand;
+
+  const _TargetPickerSheet({
+    required this.type,
+    required this.isBangla,
+    required this.products,
+    required this.demands,
+    required this.selectedId,
+    required this.onSelectProduct,
+    required this.onSelectDemand,
+  });
+
+  @override
+  State<_TargetPickerSheet> createState() => _TargetPickerSheetState();
+}
+
+class _TargetPickerSheetState extends State<_TargetPickerSheet> {
+  final TextEditingController _searchController = TextEditingController();
+
+  static const Color _brandGreen = Color(0xFF16A34A);
+  static const Color _inkDark = Color(0xFF0F172A);
+  static const Color _inkMuted = Color(0xFF64748B);
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
+    final q = _searchController.text.trim().toLowerCase();
+    final products = widget.products.where((p) {
+      if (q.isEmpty) return true;
+      return p.productName.toLowerCase().contains(q) ||
+          p.category.toLowerCase().contains(q) ||
+          p.id.toLowerCase().contains(q);
+    }).toList();
+    final demands = widget.demands.where((d) {
+      if (q.isEmpty) return true;
+      return d.productName.toLowerCase().contains(q) ||
+          d.deliveryLocation.toLowerCase().contains(q) ||
+          d.id.toLowerCase().contains(q);
+    }).toList();
+
+    final count = widget.type == AdvertisementType.product
+        ? products.length
+        : demands.length;
+
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final maxAllowed = (screenHeight - bottomInset - 56).clamp(220.0, screenHeight * 0.8);
+    final sheetHeight = (screenHeight * 0.72).clamp(220.0, maxAllowed);
+
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 150),
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SizedBox(
+        height: sheetHeight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.type == AdvertisementType.product
+                          ? (widget.isBangla
+                                ? 'পণ্য নির্বাচন করুন'
+                                : 'Select Linked Product')
+                          : (widget.isBangla
+                                ? 'চাহিদা নির্বাচন করুন'
+                                : 'Select Linked Demand'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: _inkDark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: widget.isBangla
+                      ? 'নাম বা আইডি দিয়ে খুঁজুন...'
+                      : 'Search by name or UUID...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: count == 0
+                    ? Center(
+                        child: Text(
+                          widget.isBangla
+                              ? 'কোনো আইটেম পাওয়া যায়নি'
+                              : 'No matching items found',
+                          style: GoogleFonts.outfit(color: _inkMuted),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: count,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, idx) {
+                          if (widget.type == AdvertisementType.product) {
+                            final p = products[idx];
+                            final selected = widget.selectedId == p.id;
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              leading: ProductImageView(
+                                imageUrl: p.imageUrl,
+                                width: 46,
+                                height: 46,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              title: Text(
+                                p.productName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.outfit(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${fmt.format(p.minimumPrice)}/${p.unit} • ${p.quantity.toStringAsFixed(0)} ${p.unit} • ${p.category}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.outfit(fontSize: 12),
+                              ),
+                              trailing: selected
+                                  ? const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: _brandGreen,
+                                    )
+                                  : null,
+                              onTap: () => widget.onSelectProduct(p),
+                            );
+                          }
+
+                          final d = demands[idx];
+                          final selected = widget.selectedId == d.id;
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            leading: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFEDD5),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.campaign_rounded,
+                                color: Color(0xFFEA580C),
+                              ),
+                            ),
+                            title: Text(
+                              d.productName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${fmt.format(d.callingPrice)}/kg • ${d.quantity.toStringAsFixed(0)} KG • ${d.deliveryLocation}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(fontSize: 12),
+                            ),
+                            trailing: selected
+                                ? const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: _brandGreen,
+                                  )
+                                : null,
+                            onTap: () => widget.onSelectDemand(d),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

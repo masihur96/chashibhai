@@ -963,8 +963,11 @@ class _AdminAdvertisementsScreenState extends State<AdminAdvertisementsScreen> {
                   ],
                 ),
                 const Divider(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
                     TextButton.icon(
                       onPressed: () => _openDetailSheet(ad),
@@ -997,6 +1000,7 @@ class _AdminAdvertisementsScreenState extends State<AdminAdvertisementsScreen> {
                     ),
                     IconButton(
                       tooltip: 'Delete',
+                      visualDensity: VisualDensity.compact,
                       onPressed: isDeleting ? null : () => _confirmDelete(ad),
                       icon: isDeleting
                           ? const SizedBox(
