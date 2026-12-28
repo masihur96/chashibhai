@@ -11,6 +11,9 @@ import '../../../../core/presentation/widgets/product_card.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../../../advertisement/data/models/advertisement_model.dart';
+import '../../../advertisement/presentation/providers/advertisement_provider.dart';
+import '../../../advertisement/presentation/widgets/advertisement_banner_carousel.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../farmer/presentation/views/product_detail_screen.dart';
 import '../state/product_provider.dart';
@@ -67,17 +70,27 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
       } catch (_) {}
     }
     if (!mounted) return;
-    await context.read<ProductProvider>().fetchAvailableProducts(
-          page: 1,
-          limit: 40,
-          token: token,
-        );
+    await Future.wait([
+      context.read<ProductProvider>().fetchAvailableProducts(
+            page: 1,
+            limit: 40,
+            token: token,
+          ),
+      context.read<AdvertisementProvider>().fetchPublicAdvertisements(
+            type: AdvertisementType.product,
+            page: 1,
+            limit: 10,
+            token: token,
+          ),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
+    final adProvider = context.watch<AdvertisementProvider>();
     final currentUser = context.watch<AuthProvider>().currentUser;
+    final productAds = adProvider.productAds;
     final categoryProducts =
         productProvider.getProductsByCategory(_selectedCategory);
     final isLoading = productProvider.isAvailableProductsLoading;
@@ -280,64 +293,95 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
                                 ),
                               ],
                             )
-                          : GridView.builder(
+                          : CustomScrollView(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 16, 16, 90),
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                childAspectRatio: 0.65,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 12,
-                              ),
-                              itemCount: filteredProducts.length,
-                              itemBuilder: (context, index) {
-                                final product = filteredProducts[index];
-                                final isOwner = currentUser != null &&
-                                    currentUser.id == product.farmerId;
-                                return ProductCard(
-                                  product: product,
-                                  currencyFormat: currencyFormat,
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => isOwner
-                                            ? ProductDetailScreen(
-                                                productId: product.id,
-                                                initialProduct: product,
-                                              )
-                                            : ProductDetailsScreen(
-                                                product: product,
-                                              ),
+                              slivers: [
+                                if (productAds.isNotEmpty)
+                                  SliverToBoxAdapter(
+                                    child: AdvertisementBannerCarousel(
+                                      advertisements: productAds,
+                                      compact: true,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        4,
                                       ),
-                                    ).then((_) => _refreshProducts());
-                                  },
-                                  onBidTap: !isOwner &&
-                                          product.tradeType !=
-                                              TradeType.negotiation
-                                      ? () async {
-                                          final ok = await AuthGuard
-                                              .ensureAuthenticated(
-                                            context,
-                                            requiredRole: UserRole.buyer,
-                                            actionName: 'place a bid',
-                                          );
-                                          if (!ok || !context.mounted) return;
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) =>
-                                                  ProductDetailsScreen(
-                                                product: product,
+                                      onAfterNavigate: _refreshProducts,
+                                    ),
+                                  ),
+                                SliverPadding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    14,
+                                    16,
+                                    90,
+                                  ),
+                                  sliver: SliverGrid(
+                                    gridDelegate:
+                                        const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 2,
+                                      childAspectRatio: 0.65,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                    ),
+                                    delegate: SliverChildBuilderDelegate(
+                                      (context, index) {
+                                        final product = filteredProducts[index];
+                                        final isOwner = currentUser != null &&
+                                            currentUser.id == product.farmerId;
+                                        return ProductCard(
+                                          product: product,
+                                          currencyFormat: currencyFormat,
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) => isOwner
+                                                    ? ProductDetailScreen(
+                                                        productId: product.id,
+                                                        initialProduct: product,
+                                                      )
+                                                    : ProductDetailsScreen(
+                                                        product: product,
+                                                      ),
                                               ),
-                                            ),
-                                          ).then((_) => _refreshProducts());
-                                        }
-                                      : null,
-                                );
-                              },
+                                            ).then((_) => _refreshProducts());
+                                          },
+                                          onBidTap: !isOwner &&
+                                                  product.tradeType !=
+                                                      TradeType.negotiation
+                                              ? () async {
+                                                  final ok = await AuthGuard
+                                                      .ensureAuthenticated(
+                                                    context,
+                                                    requiredRole:
+                                                        UserRole.buyer,
+                                                    actionName: 'place a bid',
+                                                  );
+                                                  if (!ok || !context.mounted) {
+                                                    return;
+                                                  }
+                                                  Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          ProductDetailsScreen(
+                                                        product: product,
+                                                      ),
+                                                    ),
+                                                  ).then(
+                                                    (_) => _refreshProducts(),
+                                                  );
+                                                }
+                                              : null,
+                                        );
+                                      },
+                                      childCount: filteredProducts.length,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
             ),
           ),

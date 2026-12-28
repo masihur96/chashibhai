@@ -10,6 +10,7 @@ import '../../data/models/admin_dashboard_model.dart';
 import '../../data/models/admin_wallet_model.dart';
 import '../providers/admin_dashboard_provider.dart';
 import '../providers/admin_wallet_provider.dart';
+import 'admin_advertisements_screen.dart';
 import 'admin_wallet_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -662,6 +663,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         icon: Icons.inventory_2_outlined,
         color: const Color(0xFFD97706),
         onTap: () => _navigateToTab(3),
+      ),
+      _QuickActionConfig(
+        label: isBangla ? 'বিজ্ঞাপন' : 'Advertisements',
+        icon: Icons.campaign_outlined,
+        color: const Color(0xFFEA580C),
+        onTap: () => _navigateToTab(
+          10,
+          fallbackScreen: const AdminAdvertisementsScreen(),
+        ),
       ),
       _QuickActionConfig(
         label: isBangla ? 'এসক্রো' : 'Escrow',

@@ -182,4 +182,12 @@ class ApiPath {
       '$baseUrl/admin/wallet/requests/${Uri.encodeComponent(id)}';
   static String adminVerifyWalletRequest(String id) =>
       '$baseUrl/admin/wallet/requests/${Uri.encodeComponent(id)}/verify';
+
+  // Advertisements
+  static String get advertisements => '$baseUrl/advertisements';
+  static String get adminAdvertisements => '$baseUrl/advertisements/admin';
+  static String advertisementById(String id) =>
+      '$baseUrl/advertisements/${Uri.encodeComponent(id)}';
+  static String advertisementBanner(String id) =>
+      '$baseUrl/advertisements/${Uri.encodeComponent(id)}/banner';
 }

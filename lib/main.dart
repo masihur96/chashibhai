@@ -20,6 +20,7 @@ import './features/admin/presentation/providers/admin_dashboard_provider.dart';
 import './features/admin/presentation/providers/admin_user_provider.dart';
 import './features/admin/presentation/providers/admin_wallet_provider.dart';
 import './features/admin/presentation/views/admin_shell.dart';
+import './features/advertisement/presentation/providers/advertisement_provider.dart';
 import './features/auth/presentation/state/auth_provider.dart';
 import './features/auth/presentation/widgets/auth_dialog.dart';
 import './features/buyer/presentation/state/demand_provider.dart';
@@ -66,6 +67,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => AdminDashboardProvider()),
         ChangeNotifierProvider(create: (_) => AdminUserProvider()),
         ChangeNotifierProvider(create: (_) => AdminWalletProvider()),
+        ChangeNotifierProvider(create: (_) => AdvertisementProvider()),
       ],
       child: const MyApp(),
     ),

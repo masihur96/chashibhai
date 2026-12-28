@@ -11,6 +11,9 @@ import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
 import '../../../../core/utils/storage_service.dart';
+import '../../../advertisement/data/models/advertisement_model.dart';
+import '../../../advertisement/presentation/providers/advertisement_provider.dart';
+import '../../../advertisement/presentation/widgets/advertisement_banner_carousel.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/demand_provider.dart';
 import '../../../buyer/presentation/views/my_demands_screen.dart';
@@ -149,12 +152,20 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
       } catch (_) {}
     }
     if (!mounted) return;
-    await context.read<DemandProvider>().fetchDemands(
-          status: 'active',
-          page: 1,
-          limit: 40,
-          token: token,
-        );
+    await Future.wait([
+      context.read<DemandProvider>().fetchDemands(
+            status: 'active',
+            page: 1,
+            limit: 40,
+            token: token,
+          ),
+      context.read<AdvertisementProvider>().fetchPublicAdvertisements(
+            type: AdvertisementType.demand,
+            page: 1,
+            limit: 10,
+            token: token,
+          ),
+    ]);
   }
 
   bool _matchesCategory(DemandPost demand) {
@@ -168,8 +179,10 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
   @override
   Widget build(BuildContext context) {
     final demandProvider = context.watch<DemandProvider>();
+    final adProvider = context.watch<AdvertisementProvider>();
     final authProvider = context.watch<AuthProvider>();
     final currentUser = authProvider.currentUser;
+    final demandAds = adProvider.demandAds;
     final allDemands = demandProvider.demands;
     final isLoading = demandProvider.isDemandsLoading;
     final error = demandProvider.demandsError;
@@ -389,13 +402,25 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
                           : ListView.builder(
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
-                              itemCount: filteredDemands.length,
+                              itemCount:
+                                  filteredDemands.length +
+                                  (demandAds.isNotEmpty ? 1 : 0),
                               itemBuilder: (context, index) {
-                                final demand = filteredDemands[index];
+                                if (demandAds.isNotEmpty && index == 0) {
+                                  return AdvertisementBannerCarousel(
+                                    advertisements: demandAds,
+                                    compact: true,
+                                    padding: const EdgeInsets.only(bottom: 14),
+                                    onAfterNavigate: _refreshDemands,
+                                  );
+                                }
+                                final demandIndex =
+                                    demandAds.isNotEmpty ? index - 1 : index;
+                                final demand = filteredDemands[demandIndex];
                                 final isOwner = currentUser != null &&
                                     currentUser.id == demand.buyerId;
                                 return Semantics(
-                                  label: 'Demand Card ${index + 1}',
+                                  label: 'Demand Card ${demandIndex + 1}',
                                   child: DemandCard(
                                     demand: demand,
                                     currencyFormat: currencyFormat,

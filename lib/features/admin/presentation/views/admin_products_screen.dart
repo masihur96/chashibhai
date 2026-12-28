@@ -6,6 +6,7 @@ import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/status_badge.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../buyer/presentation/state/product_provider.dart';
+import 'admin_advertisement_form_sheet.dart';
 
 class AdminProductsScreen extends StatefulWidget {
   const AdminProductsScreen({super.key});
@@ -140,6 +141,36 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
                                 variant: isActive
                                     ? BadgeVariant.success
                                     : BadgeVariant.error,
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final created =
+                                      await AdminAdvertisementFormSheet.show(
+                                        context,
+                                        initialProduct: product,
+                                      );
+                                  if (created != null && context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Banner created for ${product.productName}',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.campaign_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Promote as Ad'),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                ),
                               ),
                             ],
                           ),

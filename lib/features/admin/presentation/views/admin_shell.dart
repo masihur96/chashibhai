@@ -8,6 +8,7 @@ import '../../../../services/notification_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../../../notification/presentation/state/notification_provider.dart';
 import '../../../notification/presentation/views/notification_screen.dart';
+import './admin_advertisements_screen.dart';
 import './admin_dashboard_screen.dart';
 import './admin_escrow_screen.dart';
 import './admin_orders_screen.dart';
@@ -64,6 +65,7 @@ class _AdminShellState extends State<AdminShell> {
     const AnalyticsScreen(),
     const ReportsScreen(),
     const AdminSettingsScreen(),
+    const AdminAdvertisementsScreen(),
   ];
 
   final List<NavigationRailDestination> _destinations = const [
@@ -116,6 +118,11 @@ class _AdminShellState extends State<AdminShell> {
       icon: Icon(Icons.settings_outlined),
       selectedIcon: Icon(Icons.settings),
       label: Text('Settings'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(Icons.campaign_outlined),
+      selectedIcon: Icon(Icons.campaign),
+      label: Text('Ads'),
     ),
   ];
 
@@ -171,7 +178,7 @@ class _AdminShellState extends State<AdminShell> {
                       });
                     },
                   )
-                else if (_selectedIndex != 4)
+                else if (_selectedIndex != 4 && _selectedIndex != 10)
                   IconButton(
                     icon: const Icon(Icons.search),
                     onPressed: () {
@@ -180,7 +187,9 @@ class _AdminShellState extends State<AdminShell> {
                       });
                     },
                   ),
-                if (!_isSearchExpanded && _selectedIndex != 4)
+                if (!_isSearchExpanded &&
+                    _selectedIndex != 4 &&
+                    _selectedIndex != 10)
                   IconButton(
                     icon: const Icon(Icons.filter_list_rounded),
                     tooltip: 'Filter Options',

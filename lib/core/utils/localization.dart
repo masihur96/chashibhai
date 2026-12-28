@@ -92,6 +92,13 @@ class AppTranslations {
       'or': 'OR',
       'enter_phone_error': 'Please enter your phone number',
       'login_success_biometric': 'Login successful via biometric!',
+
+      // Advertisements
+      'advertisements': 'Advertisements',
+      'create_advertisement': 'Create Advertisement',
+      'edit_advertisement': 'Edit Advertisement',
+      'featured_product': 'Featured Product',
+      'featured_demand': 'Featured Demand',
     },
     'bn': {
       // General & App Title
@@ -183,6 +190,13 @@ class AppTranslations {
       'or': 'অথবা',
       'enter_phone_error': 'অনুগ্রহ করে আপনার ফোন নম্বর লিখুন',
       'login_success_biometric': 'বায়োমেট্রিক দিয়ে সফলভাবে লগইন হয়েছে!',
+
+      // Advertisements
+      'advertisements': 'বিজ্ঞাপনসমূহ',
+      'create_advertisement': 'নতুন বিজ্ঞাপন',
+      'edit_advertisement': 'বিজ্ঞাপন সম্পাদনা',
+      'featured_product': 'বিশেষ পণ্য',
+      'featured_demand': 'বিশেষ চাহিদা',
     },
   };
 

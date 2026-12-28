@@ -8,6 +8,7 @@ import '../features/buyer/presentation/state/demand_provider.dart';
 import '../features/wallet/presentation/state/order_provider.dart';
 import '../features/account/presentation/state/app_state_provider.dart';
 import '../features/account/presentation/state/review_provider.dart';
+import '../features/advertisement/presentation/providers/advertisement_provider.dart';
 
 class AppProviders {
   AppProviders._();
@@ -20,5 +21,6 @@ class AppProviders {
     ChangeNotifierProvider(create: (_) => OrderProvider()),
     ChangeNotifierProvider(create: (_) => AppStateProvider()),
     ChangeNotifierProvider(create: (_) => ReviewProvider()),
+    ChangeNotifierProvider(create: (_) => AdvertisementProvider()),
   ];
 }

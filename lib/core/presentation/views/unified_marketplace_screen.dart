@@ -5,6 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../../../features/account/presentation/state/app_state_provider.dart';
 import '../../../features/account/presentation/views/profile_screen.dart';
+import '../../../features/advertisement/data/models/advertisement_model.dart';
+import '../../../features/advertisement/presentation/providers/advertisement_provider.dart';
+import '../../../features/advertisement/presentation/widgets/advertisement_banner_carousel.dart';
 import '../../../features/auth/presentation/state/auth_provider.dart';
 import '../../../features/auth/presentation/widgets/auth_dialog.dart';
 import '../../../features/buyer/presentation/state/demand_provider.dart';
@@ -338,6 +341,7 @@ class _MarketplaceTab extends StatefulWidget {
 
 class _MarketplaceTabState extends State<_MarketplaceTab> {
   final TextEditingController _searchController = TextEditingController();
+  UserRole? _lastAdRole;
 
   @override
   void initState() {
@@ -345,6 +349,30 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       refreshAll();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final authProvider = context.watch<AuthProvider>();
+    final effectiveRole = authProvider.currentUser?.role ?? authProvider.browseRole;
+    if (effectiveRole != _lastAdRole) {
+      _lastAdRole = effectiveRole;
+      final adType = effectiveRole == UserRole.farmer
+          ? AdvertisementType.demand
+          : AdvertisementType.product;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final token = await _resolveToken(authProvider);
+        if (!mounted) return;
+        await context.read<AdvertisementProvider>().fetchPublicAdvertisements(
+          type: adType,
+          page: 1,
+          limit: 10,
+          token: token,
+        );
+      });
+    }
   }
 
   @override
@@ -372,8 +400,19 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     final productProvider = context.read<ProductProvider>();
     final demandProvider = context.read<DemandProvider>();
     final groupProvider = context.read<GroupProvider>();
+    final advertisementProvider = context.read<AdvertisementProvider>();
+    final effectiveRole = authProvider.currentUser?.role ?? authProvider.browseRole;
+    final targetAdType = effectiveRole == UserRole.farmer
+        ? AdvertisementType.demand
+        : AdvertisementType.product;
 
     final futures = <Future<dynamic>>[
+      advertisementProvider.fetchPublicAdvertisements(
+        type: targetAdType,
+        page: 1,
+        limit: 10,
+        token: token,
+      ),
       productProvider.fetchAvailableProducts(
         page: 1,
         limit: 30,
@@ -456,10 +495,17 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
     final productProvider = context.watch<ProductProvider>();
     final demandProvider = context.watch<DemandProvider>();
     final groupProvider = context.watch<GroupProvider>();
+    final advertisementProvider = context.watch<AdvertisementProvider>();
     final languageCode = context.watch<AppStateProvider>().appLocale;
     final fmt = NumberFormat.currency(symbol: '৳', decimalDigits: 0);
 
-    final isSellerMode = authProvider.browseRole == UserRole.farmer;
+    final effectiveRole = authProvider.currentUser?.role ?? authProvider.browseRole;
+    final isSellerMode = effectiveRole == UserRole.farmer;
+    final targetAdType = isSellerMode
+        ? AdvertisementType.demand
+        : AdvertisementType.product;
+    final roleAdvertisements = advertisementProvider.publicAdsForType(targetAdType);
+    final isAdsLoading = advertisementProvider.isLoadingPublicAdsForType(targetAdType);
     final products = _filterProducts(productProvider.products);
     final demands = _filterDemands(demandProvider.demands);
     final groups = _filterGroups(groupProvider.groups);
@@ -493,6 +539,13 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                         const SizedBox(height: 12),
                         _buildQuickHubShortcuts(context, authProvider),
                       ],
+                      if (roleAdvertisements.isNotEmpty || isAdsLoading)
+                        AdvertisementBannerCarousel(
+                          advertisements: roleAdvertisements,
+                          isLoading: isAdsLoading,
+                          padding: const EdgeInsets.only(top: 14),
+                          onAfterNavigate: refreshAll,
+                        ),
                       const SizedBox(height: 20),
 
                       // ── Products / Supplies Section ────────────────────────
