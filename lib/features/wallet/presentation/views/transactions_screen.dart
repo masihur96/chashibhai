@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/escrow_status_widgets.dart';
 import '../../../../core/presentation/widgets/transaction_card.dart';
@@ -239,8 +240,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               onRefresh: () => _loadTransactions(page: 1),
               color: const Color(0xFF2E7D32),
               child: isLoading && transactions.isEmpty
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+                  ? const TransactionListShimmer(
+                      itemCount: 6,
+                      shrinkWrap: false,
+                      padding: EdgeInsets.all(16),
                     )
                   : transactions.isEmpty
                       ? ListView(

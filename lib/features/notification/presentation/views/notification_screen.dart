@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../services/notification_service.dart';
 import '../../../account/presentation/state/app_state_provider.dart';
@@ -300,21 +301,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
               color: _primaryGreen,
               onRefresh: _loadNotifications,
               child: isLoading && allCount == 0
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const CircularProgressIndicator(color: _primaryGreen),
-                          const SizedBox(height: 12),
-                          Text(
-                            isBangla
-                                ? 'বিজ্ঞপ্তি লোড হচ্ছে...'
-                                : 'Loading notifications...',
-                            style: TextStyle(color: Colors.grey.shade600),
-                          ),
-                        ],
-                      ),
-                    )
+                  ? const NotificationListShimmer(itemCount: 6)
                   : provider.errorMessage != null && allCount == 0
                       ? _buildErrorState(provider, isBangla)
                       : notifications.isEmpty

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:chashibhai/core/models/models.dart';
 import 'package:chashibhai/core/presentation/views/unified_marketplace_screen.dart';
+import 'package:chashibhai/core/presentation/widgets/app_shimmer.dart';
 import 'package:chashibhai/features/account/presentation/state/app_state_provider.dart';
 import 'package:chashibhai/features/account/presentation/state/review_provider.dart';
 import 'package:chashibhai/features/auth/presentation/state/auth_provider.dart';
@@ -384,5 +385,45 @@ void main() {
       );
     await pumpMarketplace(farmerAuth);
     expect(find.byIcon(Icons.add_box_rounded), findsOneWidget);
+  });
+
+  testWidgets('All layout-matched shimmer loaders render cleanly without overflow', (tester) async {
+    final shimmers = <Widget>[
+      const ProductGridShimmer(itemCount: 4, shrinkWrap: true),
+      const ProductGridShimmer(itemCount: 4, shrinkWrap: true, showBidButton: true),
+      const DemandHorizontalShimmer(itemCount: 2),
+      const GroupHorizontalShimmer(itemCount: 2),
+      const BidListShimmer(itemCount: 2),
+      const NegotiationListShimmer(itemCount: 2),
+      const TransactionListShimmer(itemCount: 2),
+      const EscrowListShimmer(itemCount: 2),
+      const DetailPageShimmer(),
+    ];
+
+    for (final widget in shimmers) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: widget),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AppShimmer), findsWidgets);
+    }
+
+    for (final fullList in const <Widget>[
+      DemandListShimmer(itemCount: 2),
+      OrderListShimmer(itemCount: 2),
+      DemandOffersShimmer(),
+      DirectoryListShimmer(itemCount: 3),
+      NotificationListShimmer(itemCount: 3),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: fullList)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AppShimmer), findsWidgets);
+    }
   });
 }

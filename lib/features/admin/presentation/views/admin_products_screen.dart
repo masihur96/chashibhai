@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/status_badge.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -91,10 +92,7 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
                 ),
               )
             else if (isLoading && products.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const ProductGridShimmer(itemCount: 4, shrinkWrap: true)
             else if (products.isEmpty)
               const EmptyStateWidget(
                 icon: Icons.inventory_2_outlined,

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/escrow_status_widgets.dart';
 import '../../../../core/presentation/widgets/transaction_card.dart';
@@ -467,12 +468,7 @@ class _WalletScreenState extends State<WalletScreen> {
         if (orderProvider.transactionsError != null && transactions.isEmpty)
           _buildErrorBanner(orderProvider.transactionsError!)
         else if (orderProvider.isTransactionsLoading && transactions.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 36),
-            child: Center(
-              child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
-            ),
-          )
+          const TransactionListShimmer(itemCount: 4)
         else if (transactions.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 28),
@@ -510,12 +506,7 @@ class _WalletScreenState extends State<WalletScreen> {
       return _buildErrorBanner(orderProvider.escrowError!);
     }
     if (orderProvider.isEscrowsLoading && escrows.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 36),
-        child: Center(
-          child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
-        ),
-      );
+      return const EscrowListShimmer(itemCount: 3);
     }
     if (escrows.isEmpty) {
       return const Padding(
@@ -614,12 +605,7 @@ class _WalletScreenState extends State<WalletScreen> {
         .toList();
 
     if (isLoading && bids.isEmpty && reservationTxs.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 36),
-        child: Center(
-          child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
-        ),
-      );
+      return const BidListShimmer(itemCount: 3);
     }
 
     if (bids.isEmpty && reservationTxs.isEmpty) {

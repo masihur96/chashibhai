@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
@@ -825,39 +826,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
   // ─── Skeleton Loading Card ────────────────────────────────────────────────
 
   Widget _buildSkeletonCard() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(width: 120, height: 16, color: Colors.grey.shade200),
-              Container(width: 60, height: 16, color: Colors.grey.shade200),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            height: 8,
-            color: Colors.grey.shade100,
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(width: 80, height: 22, color: Colors.grey.shade200),
-              const SizedBox(width: 8),
-              Container(width: 80, height: 22, color: Colors.grey.shade200),
-            ],
-          ),
-        ],
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 12),
+      child: AppShimmer(
+        child: GroupCardShimmer(isFullWidth: true),
       ),
     );
   }

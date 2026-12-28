@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/custom_search_bar.dart';
 import '../../../../core/presentation/widgets/demand_card.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
@@ -355,11 +356,7 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
               color: AppColors.primary,
               onRefresh: _refreshDemands,
               child: isLoading && allDemands.isEmpty
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
-                      ),
-                    )
+                  ? const DemandListShimmer(itemCount: 3)
                   : error != null && allDemands.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),

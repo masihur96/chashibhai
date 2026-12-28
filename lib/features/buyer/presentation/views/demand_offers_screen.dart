@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/status_badge.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -1822,34 +1823,7 @@ class _DemandOffersScreenState extends State<DemandOffersScreen> {
   }
 
   Widget _buildLoadingState() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Skeleton Header Card
-        Container(
-          height: 170,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
-          ),
-        ),
-        const SizedBox(height: 16),
-        // Skeleton items
-        for (int i = 0; i < 3; i++) ...[
-          Container(
-            height: 130,
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ],
-      ],
-    );
+    return const DemandOffersShimmer();
   }
 
   // ─── Format Helpers ─────────────────────────────────────────────────────────

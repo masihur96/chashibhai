@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/escrow_status_widgets.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -198,12 +199,7 @@ class _EscrowScreenState extends State<EscrowScreen> {
             if (error != null && escrows.isEmpty)
               _buildErrorCard(error)
             else if (isLoading && escrows.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ),
-              )
+              const EscrowListShimmer(itemCount: 4)
             else if (filteredEscrows.isEmpty)
               _buildEmptyEscrowCard(
                 hasAnyEscrow: escrows.isNotEmpty,

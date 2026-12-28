@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/custom_search_bar.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
@@ -161,11 +162,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
               color: AppColors.primary,
               onRefresh: _loadDirectory,
               child: _isLoading && _users.isEmpty
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
-                      ),
-                    )
+                  ? const DirectoryListShimmer(itemCount: 6)
                   : _error != null && _users.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),

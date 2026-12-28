@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/custom_search_bar.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/product_card.dart';
@@ -241,10 +242,10 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
               color: AppColors.primary,
               onRefresh: _refreshProducts,
               child: isLoading && productProvider.products.isEmpty
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
-                      ),
+                  ? const ProductGridShimmer(
+                      itemCount: 6,
+                      showBidButton: true,
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 90),
                     )
                   : error != null && productProvider.products.isEmpty
                       ? ListView(

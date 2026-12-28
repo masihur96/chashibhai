@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -448,23 +449,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     required String? currentUserId,
   }) {
     if (isLoading && allOrders.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: AppColors.primary),
-            SizedBox(height: 14),
-            Text(
-              'Fetching your orders...',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      );
+      return const OrderListShimmer(itemCount: 4);
     }
 
     if (orders.isEmpty) {

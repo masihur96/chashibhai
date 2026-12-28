@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/transaction_card.dart';
 import '../../../../core/utils/storage_service.dart';
@@ -94,12 +95,7 @@ class _EscrowDetailScreenState extends State<EscrowDetailScreen> {
             _buildEndpointPill(),
             const SizedBox(height: 14),
             if (isLoading && escrow == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(
-                  child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
-                ),
-              )
+              const EscrowListShimmer(itemCount: 2)
             else if (error != null && escrow == null)
               Container(
                 padding: const EdgeInsets.all(12),

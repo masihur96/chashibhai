@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -1217,12 +1218,7 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
     required DemandProvider demandProvider,
   }) {
     if (demandProvider.isOffersLoading && offers.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 20),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
-      );
+      return const BidListShimmer(itemCount: 2);
     }
 
     if (offers.isEmpty) {
@@ -1714,12 +1710,7 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
           const SizedBox(height: 10),
         ],
         if (negotiationProvider?.isLoading == true && negotiations.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            ),
-          )
+          const NegotiationListShimmer(itemCount: 2)
         else if (negotiations.isEmpty)
           Container(
             width: double.infinity,

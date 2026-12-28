@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
@@ -2158,77 +2159,54 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
   // ─── Loading Skeleton ────────────────────────────────────────────────────
 
   Widget _buildSkeletonCard() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                width: 70,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(6),
+    return AppShimmer(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5EAE6)),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                ShimmerBox(width: 74, height: 20, radius: 8),
+                ShimmerBox(width: 86, height: 20, radius: 8),
+              ],
+            ),
+            SizedBox(height: 12),
+            Row(
+              children: [
+                ShimmerBox(width: 76, height: 76, radius: 12),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShimmerBox(width: 145, height: 16, radius: 5),
+                      SizedBox(height: 8),
+                      ShimmerBox(width: 105, height: 14, radius: 5),
+                      SizedBox(height: 8),
+                      ShimmerBox(width: 165, height: 12, radius: 4),
+                    ],
+                  ),
                 ),
-              ),
-              Container(
-                width: 80,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 140,
-                      height: 16,
-                      color: Colors.grey.shade200,
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: 100,
-                      height: 14,
-                      color: Colors.grey.shade200,
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: 160,
-                      height: 12,
-                      color: Colors.grey.shade200,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+            SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(child: ShimmerBox(height: 32, radius: 9)),
+                SizedBox(width: 8),
+                Expanded(child: ShimmerBox(height: 32, radius: 9)),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

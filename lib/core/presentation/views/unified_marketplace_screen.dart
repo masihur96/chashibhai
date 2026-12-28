@@ -35,6 +35,7 @@ import '../../utils/localization.dart';
 import '../../utils/storage_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/language_toggle_button.dart';
+import '../widgets/app_shimmer.dart';
 import '../widgets/demand_card.dart';
 import '../widgets/product_image_view.dart';
 
@@ -905,7 +906,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         ),
         const SizedBox(height: 10),
         if (isLoading && groups.isEmpty)
-          const _InlineLoadingCard(message: 'Loading buying groups...')
+          const GroupHorizontalShimmer(itemCount: 2)
         else if (groups.isEmpty)
           _InlineEmptyCard(
             icon: Icons.groups_outlined,
@@ -978,7 +979,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         ),
         const SizedBox(height: 10),
         if (isLoading && demands.isEmpty)
-          const _InlineLoadingCard(message: 'Loading buyer demands...')
+          const DemandHorizontalShimmer(itemCount: 2)
         else if (error != null && demands.isEmpty)
           _InlineErrorCard(
             message: 'Could not load demands: $error',
@@ -1215,7 +1216,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         ),
         const SizedBox(height: 10),
         if (isLoading && products.isEmpty)
-          const _InlineLoadingCard(message: 'Loading marketplace products...')
+          const ProductGridShimmer(itemCount: 4, shrinkWrap: true)
         else if (error != null && products.isEmpty)
           _InlineErrorCard(
             message: 'Could not load products: $error',
@@ -1674,42 +1675,6 @@ class _MarketplaceProductCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _InlineLoadingCard extends StatelessWidget {
-  final String message;
-  const _InlineLoadingCard({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2.2),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            message,
-            style: GoogleFonts.outfit(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../../../core/presentation/widgets/transaction_card.dart';
 import '../../../../core/utils/bangla_text_renderer.dart';
@@ -862,10 +863,8 @@ class _AdminWalletScreenState extends State<AdminWalletScreen> {
 
           if (provider.isLoadingWallets && provider.wallets.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 64),
-              child: Center(
-                child: CircularProgressIndicator(color: _brandGreen),
-              ),
+              padding: EdgeInsets.all(16),
+              child: TransactionListShimmer(itemCount: 4),
             )
           else if (provider.wallets.isEmpty)
             Padding(
@@ -1565,10 +1564,8 @@ class _AdminWalletScreenState extends State<AdminWalletScreen> {
 
           if (provider.isLoadingRequests && provider.requests.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 64),
-              child: Center(
-                child: CircularProgressIndicator(color: _brandGreen),
-              ),
+              padding: EdgeInsets.all(16),
+              child: TransactionListShimmer(itemCount: 4),
             )
           else if (provider.requests.isEmpty)
             Padding(

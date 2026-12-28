@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
@@ -727,24 +728,7 @@ class _MyBidsScreenState extends State<MyBidsScreen> {
   }
 
   Widget _buildLoadingState() {
-    return Container(
-      height: 180,
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const CircularProgressIndicator(
-            strokeWidth: 2.5,
-            color: Color(0xFF2E7D32),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Fetching your bids from server...',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-          ),
-        ],
-      ),
-    );
+    return const BidListShimmer(itemCount: 3);
   }
 
   Widget _buildEmptyState() {

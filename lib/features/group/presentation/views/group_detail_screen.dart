@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
@@ -633,16 +634,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           backgroundColor: const Color(0xFF2E7D32),
           foregroundColor: Colors.white,
         ),
-        body: const Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(color: Color(0xFF2E7D32)),
-              SizedBox(height: 16),
-              Text('Loading group details...'),
-            ],
-          ),
-        ),
+        body: const DetailPageShimmer(),
       );
     }
 
