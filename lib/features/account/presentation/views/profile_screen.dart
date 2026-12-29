@@ -11,6 +11,7 @@ import '../../../../core/widgets/language_toggle_button.dart';
 import '../../../../main.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/widgets/auth_dialog.dart';
+import '../../../wallet/presentation/state/order_provider.dart';
 import '../state/app_state_provider.dart';
 import '../widgets/kyc_verification_card.dart';
 import './edit_profile_screen.dart';
@@ -23,15 +24,31 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  Future<void> _refreshProfileData(
+    AuthProvider authProvider,
+    OrderProvider orderProvider,
+  ) async {
+    final token = authProvider.token;
+    if (token != null && token.isNotEmpty) {
+      await Future.wait([
+        authProvider.fetchCurrentUser(token),
+        orderProvider.fetchWalletBalance(
+          token: token,
+          authProvider: authProvider,
+        ),
+        orderProvider.fetchEscrows(token: token),
+      ]);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final authProvider = context.read<AuthProvider>();
-      final token = authProvider.token;
-      if (token != null && token.isNotEmpty) {
-        authProvider.fetchCurrentUser(token);
-      }
+      final orderProvider = context.read<OrderProvider>();
+      _refreshProfileData(authProvider, orderProvider);
     });
   }
 
@@ -136,6 +153,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final languageCode = context.watch<AppStateProvider>().appLocale;
     final authProvider = context.watch<AuthProvider>();
+    final orderProvider = context.watch<OrderProvider>();
     final user = authProvider.currentUser;
 
     if (user == null) {
@@ -162,9 +180,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? user.district!
         : (languageCode == 'bn' ? 'বগুড়া' : 'Bogura');
 
+    final double walletBalance =
+        orderProvider.walletBalance?.availableBalance ?? user.walletBalance;
+    final double escrowBalance = orderProvider.totalEscrowAmount;
+
     final String displayBalance = languageCode == 'bn'
-        ? BanglaTextRenderer.formatTaka(user.walletBalance)
-        : '৳${user.walletBalance.toStringAsFixed(2)}';
+        ? BanglaTextRenderer.formatTaka(walletBalance)
+        : '৳${walletBalance.toStringAsFixed(2)}';
+    final String displayEscrowBalance = languageCode == 'bn'
+        ? BanglaTextRenderer.formatTaka(escrowBalance)
+        : '৳${escrowBalance.toStringAsFixed(2)}';
 
     final canPop = ModalRoute.of(context)?.canPop ?? false;
 
@@ -173,12 +198,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: RefreshIndicator(
         color: AppColors.primary,
         displacement: 60,
-        onRefresh: () async {
-          final token = authProvider.token;
-          if (token != null && token.isNotEmpty) {
-            await authProvider.fetchCurrentUser(token);
-          }
-        },
+        onRefresh: () => _refreshProfileData(authProvider, orderProvider),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -202,8 +222,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               sliver: SliverToBoxAdapter(
                 child: Column(
                   children: [
-                    // 1. KPI Metric Summary Cards (Wallet, Rating, Verification)
-                    _buildKpiSummaryRow(user, displayBalance, languageCode),
+                    // 1. KPI Metric Summary Cards (Escrow Balance, Rating, Verification)
+                    _buildKpiSummaryRow(user, displayEscrowBalance, languageCode),
                     const SizedBox(height: 18),
 
                     // 1b. KYC NID Front & Back View + Upload (hidden when verified)
@@ -492,7 +512,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
               displayBalance,
@@ -500,6 +520,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
+              ),
+            ),
+            Text(
+              "Wallet Balance",
+              style: GoogleFonts.outfit(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 10,
               ),
             ),
           ],
@@ -510,7 +538,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // ─── KPI Metrics Summary Row ─────────────────────────────────────────────────
 
-  Widget _buildKpiSummaryRow(AppUser? user, String displayBalance, String languageCode) {
+  Widget _buildKpiSummaryRow(
+    AppUser? user,
+    String displayEscrowBalance,
+    String languageCode,
+  ) {
     final ratingValue = (user?.rating ?? 0.0);
     final ratingStr = languageCode == 'bn'
         ? '${BanglaTextRenderer.toBanglaNumber(ratingValue.toStringAsFixed(1))} / ৫.০'
@@ -520,14 +552,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Row(
       children: [
-        // 1. Wallet Balance Card
+        // 1. Escrow Balance Card
         Expanded(
           child: _buildKpiCard(
-            title: 'wallet_balance'.tr(languageCode),
-            value: displayBalance,
-            icon: Icons.account_balance_wallet_rounded,
-            iconColor: const Color(0xFF2E7D32),
-            iconBg: const Color(0xFFE8F5E9),
+            title: 'escrow_balance'.tr(languageCode),
+            value: displayEscrowBalance,
+            icon: Icons.lock_rounded,
+            iconColor: const Color(0xFF0284C7),
+            iconBg: const Color(0xFFE0F2FE),
           ),
         ),
         const SizedBox(width: 10),
