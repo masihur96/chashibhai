@@ -2930,11 +2930,19 @@ class BuyerRemoteDataSourceImpl implements BuyerRemoteDataSource {
     if (decoded is List) {
       items = decoded;
     } else if (decoded is Map<String, dynamic>) {
-      final candidate = decoded['data'] ??
+      dynamic candidate = decoded['data'] ??
           decoded['users'] ??
           decoded['buyers'] ??
           decoded['farmers'] ??
           decoded['items'];
+      if (candidate is Map) {
+        candidate = candidate['data'] ??
+            candidate['users'] ??
+            candidate['buyers'] ??
+            candidate['farmers'] ??
+            candidate['items'] ??
+            candidate['results'];
+      }
       items = candidate is List ? candidate : const [];
     } else {
       items = const [];

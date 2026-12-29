@@ -14,6 +14,8 @@ import '../../../../core/utils/storage_service.dart';
 import '../../../auth/presentation/state/auth_provider.dart';
 import '../state/demand_provider.dart';
 
+enum _VerificationFilter { all, verified, nonVerified }
+
 class DirectoryScreen extends StatefulWidget {
   final bool showBuyers;
 
@@ -28,7 +30,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   bool _isLoading = true;
   String? _error;
   String _searchQuery = '';
-  bool _verifiedOnly = false;
+  _VerificationFilter _verificationFilter = _VerificationFilter.all;
+  bool _isFilterExpanded = false;
+
+  int get _activeFilterCount =>
+      _verificationFilter != _VerificationFilter.all ? 1 : 0;
 
   @override
   void initState() {
@@ -56,10 +62,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       if (!mounted) return;
 
       final repo = context.read<DemandProvider>().buyerRepository;
+      final bool? isVerifiedParam = switch (_verificationFilter) {
+        _VerificationFilter.all => null,
+        _VerificationFilter.verified => true,
+        _VerificationFilter.nonVerified => false,
+      };
       final fetched = await repo.getDirectoryUsers(
         fetchBuyers: widget.showBuyers,
         search: _searchQuery.trim().isNotEmpty ? _searchQuery.trim() : null,
-        isVerified: _verifiedOnly ? true : null,
+        isVerified: isVerifiedParam,
         page: 1,
         limit: 40,
         token: token,
@@ -87,7 +98,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           u.name.toLowerCase().contains(q) ||
           (u.district?.toLowerCase().contains(q) ?? false) ||
           u.phone.toLowerCase().contains(q);
-      final matchesVerified = !_verifiedOnly || u.isVerified;
+      final matchesVerified = switch (_verificationFilter) {
+        _VerificationFilter.all => true,
+        _VerificationFilter.verified => u.isVerified,
+        _VerificationFilter.nonVerified => !u.isVerified,
+      };
       return matchesSearch && matchesVerified;
     }).toList();
 
@@ -101,58 +116,90 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _isLoading ? null : _loadDirectory,
-          ),
-        ],
       ),
       body: Column(
         children: [
           Container(
-            color: Colors.white,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: Colors.grey.shade200),
+              ),
+            ),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CustomSearchBar(
-                  hintText: widget.showBuyers
-                      ? 'Search buyers by name, district, or phone...'
-                      : 'Search farmers by name, district, or phone...',
-                  onChanged: (v) => setState(() => _searchQuery = v),
-                ),
-                const SizedBox(height: 10),
                 Row(
                   children: [
-                    FilterChip(
-                      label: const Text('Verified Only'),
-                      selected: _verifiedOnly,
-                      onSelected: (v) {
-                        setState(() => _verifiedOnly = v);
-                        _loadDirectory();
-                      },
-                      selectedColor: AppColors.primary.withValues(alpha: 0.14),
-                      checkmarkColor: AppColors.primary,
-                      labelStyle: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _verifiedOnly
-                            ? AppColors.primary
-                            : AppColors.textSecondary,
+                    Expanded(
+                      child: CustomSearchBar(
+                        hintText: widget.showBuyers
+                            ? 'Search buyers by name, district, or phone...'
+                            : 'Search farmers by name, district, or phone...',
+                        onChanged: (v) => setState(() => _searchQuery = v),
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      '${filtered.length} ${widget.showBuyers ? 'buyers' : 'farmers'}',
-                      style: GoogleFonts.outfit(
-                        fontSize: 12.5,
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    const SizedBox(width: 10),
+                    _buildFilterToggleButton(),
                   ],
+                ),
+                AnimatedCrossFade(
+                  firstChild: const SizedBox(width: double.infinity, height: 0),
+                  secondChild: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Verification Status',
+                              style: GoogleFonts.outfit(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            Text(
+                              '${filtered.length} ${widget.showBuyers ? 'buyers' : 'farmers'}',
+                              style: GoogleFonts.outfit(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _buildVerificationChip(
+                              label: 'All',
+                              value: _VerificationFilter.all,
+                            ),
+                            _buildVerificationChip(
+                              label: 'Verified',
+                              value: _VerificationFilter.verified,
+                            ),
+                            _buildVerificationChip(
+                              label: 'Non Verified',
+                              value: _VerificationFilter.nonVerified,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  crossFadeState: _isFilterExpanded
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
+                  duration: const Duration(milliseconds: 220),
+                  sizeCurve: Curves.easeOutCubic,
                 ),
               ],
             ),
@@ -206,6 +253,100 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildVerificationChip({
+    required String label,
+    required _VerificationFilter value,
+  }) {
+    final selected = _verificationFilter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) {
+        if (_verificationFilter == value) return;
+        setState(() => _verificationFilter = value);
+        _loadDirectory();
+      },
+      selectedColor: AppColors.primary,
+      backgroundColor: Colors.grey.shade100,
+      side: BorderSide(
+        color: selected ? AppColors.primary : Colors.grey.shade300,
+      ),
+      labelStyle: GoogleFonts.outfit(
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        color: selected ? Colors.white : AppColors.textPrimary,
+      ),
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildFilterToggleButton() {
+    final activeCount = _activeFilterCount;
+    final highlighted = _isFilterExpanded || activeCount > 0;
+
+    return Tooltip(
+      message: _isFilterExpanded ? 'Hide Filters' : 'Show Filters',
+      child: Material(
+        color: highlighted ? AppColors.primary : const Color(0xFFF4F6F8),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: () => setState(() => _isFilterExpanded = !_isFilterExpanded),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: highlighted ? AppColors.primary : Colors.grey.shade300,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  _isFilterExpanded
+                      ? Icons.filter_list_off_rounded
+                      : Icons.tune_rounded,
+                  size: 21,
+                  color: highlighted ? Colors.white : AppColors.textPrimary,
+                ),
+                if (!_isFilterExpanded && activeCount > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
