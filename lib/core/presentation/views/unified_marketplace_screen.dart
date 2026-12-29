@@ -609,7 +609,8 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
 
     return SliverAppBar(
       pinned: true,
-      expandedHeight: hasBanners ? 242 : 216,
+      stretch: true,
+      expandedHeight: hasBanners ? 268 : 216,
       collapsedHeight: kToolbarHeight,
       backgroundColor: AppColors.primaryDark,
       surfaceTintColor: Colors.transparent,
@@ -751,32 +752,32 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         ),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.pin,
-        background: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF388E3C)],
-            ),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            14,
-            topPadding + kToolbarHeight + 6,
-            14,
-            12,
-          ),
-          child: hasBanners
-              ? Align(
-                  alignment: Alignment.bottomCenter,
-                  child: AdvertisementBannerCarousel(
-                    advertisements: advertisements,
-                    compact: true,
-                    onDarkBackground: true,
-                    onAfterNavigate: refreshAll,
+        collapseMode: hasBanners ? CollapseMode.parallax : CollapseMode.pin,
+        stretchModes: const [StretchMode.zoomBackground],
+        background: hasBanners
+            ? SliverAdvertisementBanner(
+                advertisements: advertisements,
+                onAfterNavigate: refreshAll,
+              )
+            : Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF1B5E20),
+                      Color(0xFF2E7D32),
+                      Color(0xFF388E3C),
+                    ],
                   ),
-                )
-              : Column(
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  14,
+                  topPadding + kToolbarHeight + 6,
+                  14,
+                  12,
+                ),
+                child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
