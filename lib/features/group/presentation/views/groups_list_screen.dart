@@ -177,61 +177,7 @@ class _GroupsListScreenState extends State<GroupsListScreen>
             ),
           ],
         ),
-        actions: [
-          // Live API Status Pill
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF2E7D32),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  'Live Sync',
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF2E7D32),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: isBangla ? 'রিফ্রেশ' : 'Refresh',
-            icon: isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFF2E7D32),
-                    ),
-                  )
-                : const Icon(
-                    Icons.refresh_rounded,
-                    color: AppColors.textPrimary,
-                    size: 22,
-                  ),
-            onPressed: isLoading ? null : _handleRefresh,
-          ),
-          const SizedBox(width: 4),
-        ],
+
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(48),
           child: Container(
