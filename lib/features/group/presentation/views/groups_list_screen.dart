@@ -343,17 +343,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             // ─── Live Endpoint & Sync Info Banner ───
-            SliverToBoxAdapter(child: _buildCurlStatusBanner(isBangla)),
 
-            // ─── KPI Stats Overview ───
-            SliverToBoxAdapter(
-              child: _buildKpiStatsBar(
-                openCount: totalOpenCount,
-                joinedCount: totalJoinedCount,
-                totalPoolQty: totalPoolQty,
-                isBangla: isBangla,
-              ),
-            ),
+
+
+
 
             // ─── Search & Category Filters ───
             SliverToBoxAdapter(child: _buildSearchAndCategoryFilters(isBangla)),
