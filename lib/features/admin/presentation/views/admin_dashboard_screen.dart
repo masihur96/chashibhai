@@ -10,6 +10,7 @@ import '../../data/models/admin_dashboard_model.dart';
 import '../../data/models/admin_wallet_model.dart';
 import '../providers/admin_dashboard_provider.dart';
 import '../providers/admin_wallet_provider.dart';
+import '../widgets/admin_dashboard_charts.dart';
 import 'admin_advertisements_screen.dart';
 import 'admin_wallet_screen.dart';
 
@@ -166,17 +167,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           _buildQuickActionsStrip(isBangla: isBangla),
                           const SizedBox(height: 22),
 
-                          // Core Operational Metrics Grid
+                          // Core Operational Metrics Grid & Visual KPI Charts
                           _buildSectionTitle(
                             title: isBangla
                                 ? 'মূল কার্যক্রম ও পরিসংখ্যান'
                                 : 'Key Performance Indicators',
                             subtitle: isBangla
-                                ? 'বিস্তারিত দেখতে যেকোনো কার্ডে ট্যাপ করুন'
-                                : 'Tap any metric card to open its management view',
+                                ? 'চার্ট বিশ্লেষণ ও বিস্তারিত দেখতে যেকোনো কার্ডে ট্যাপ করুন'
+                                : 'Interactive KPI analytics — tap any bar or card to open its management view',
                           ),
-                          const SizedBox(height: 12),
-                          _buildMetricsGrid(data, isBangla),
+                          const SizedBox(height: 14),
+                          _buildKpiAnalyticsSection(
+                            data: data,
+                            walletProvider: walletProvider,
+                            isBangla: isBangla,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildMetricsGrid(data, walletProvider, isBangla),
                           const SizedBox(height: 22),
 
                           // Dedicated Treasury & Wallet Intelligence Section
@@ -401,238 +408,54 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final activeEscrow = (data?.activeEscrow ?? 0.0) > 0
         ? data!.activeEscrow
         : walletProvider.walletsSummary.totalLockedBalance;
+    final availableFloat = walletProvider.walletsSummary.totalAvailableBalance;
     final combinedPool = walletProvider.walletsSummary.totalBalance > 0
         ? walletProvider.walletsSummary.totalBalance
-        : (walletProvider.walletsSummary.totalAvailableBalance + activeEscrow);
+        : (availableFloat + activeEscrow);
     final pendingTotal =
         walletProvider.pendingRequestsCount + (data?.pendingKyc ?? 0);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0F172A),
-            Color(0xFF1E293B),
-            Color(0xFF134E4A),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.14),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+    return PlatformFinancialSnapshotCard(
+      totalRevenue: totalRevenue,
+      activeEscrow: activeEscrow,
+      availableFloat: availableFloat,
+      combinedPool: combinedPool,
+      walletsTotal: walletProvider.walletsTotal,
+      activeWalletsCount: walletProvider.walletsSummary.activeCount,
+      frozenWalletsCount: walletProvider.walletsSummary.frozenCount,
+      pendingTotal: pendingTotal,
+      isBangla: isBangla,
+      onTapWallet: () => _navigateToTab(
+        5,
+        fallbackScreen: const AdminWalletScreen(),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.insights_rounded,
-                      color: Color(0xFF4ADE80),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    isBangla
-                        ? 'আর্থিক ও প্ল্যাটফর্ম সারসংক্ষেপ'
-                        : 'Platform Financial Snapshot',
-                    style: GoogleFonts.outfit(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white.withValues(alpha: 0.92),
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: pendingTotal > 0
-                      ? const Color(0xFFF59E0B).withValues(alpha: 0.18)
-                      : const Color(0xFF22C55E).withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: pendingTotal > 0
-                        ? const Color(0xFFFBBF24).withValues(alpha: 0.4)
-                        : const Color(0xFF4ADE80).withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Text(
-                  pendingTotal > 0
-                      ? (isBangla
-                            ? '${_formatCount(pendingTotal, true)}টি অনুমোদন বাকি'
-                            : '$pendingTotal Pending Reviews')
-                      : (isBangla ? 'সব কার্যক্রম স্বাভাবিক' : 'All Queues Clear'),
-                  style: GoogleFonts.outfit(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: pendingTotal > 0
-                        ? const Color(0xFFFDE68A)
-                        : const Color(0xFF86EFAC),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 700;
-              final items = [
-                _buildHeroStat(
-                  label: isBangla ? 'মোট প্ল্যাটফর্ম আয়' : 'Gross Platform Revenue',
-                  value: _formatAmount(totalRevenue, isBangla),
-                  sub: isBangla
-                      ? 'কমিশন ও সার্ভিস চার্জ'
-                      : 'Commissions & service fees',
-                  accentColor: const Color(0xFF4ADE80),
-                ),
-                _buildHeroStat(
-                  label: isBangla ? 'সক্রিয় এসক্রো তহবিল' : 'Active Escrow Pool',
-                  value: _formatAmount(activeEscrow, isBangla),
-                  sub: isBangla
-                      ? 'চলমান অর্ডারে সুরক্ষিত'
-                      : 'Protected in active orders',
-                  accentColor: const Color(0xFF60A5FA),
-                ),
-                _buildHeroStat(
-                  label: isBangla ? 'মোট ওয়ালেট পুল' : 'Total User Liquidity',
-                  value: _formatAmount(combinedPool, isBangla),
-                  sub: isBangla
-                      ? '${_formatCount(walletProvider.walletsTotal, true)}টি ওয়ালেটে সংরক্ষিত'
-                      : 'Across ${walletProvider.walletsTotal} user wallets',
-                  accentColor: const Color(0xFF2DD4BF),
-                ),
-              ];
-
-              if (isWide) {
-                return Row(
-                  children: [
-                    Expanded(child: items[0]),
-                    Container(
-                      width: 1,
-                      height: 54,
-                      margin: const EdgeInsets.symmetric(horizontal: 20),
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
-                    Expanded(child: items[1]),
-                    Container(
-                      width: 1,
-                      height: 54,
-                      margin: const EdgeInsets.symmetric(horizontal: 20),
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
-                    Expanded(child: items[2]),
-                  ],
-                );
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  items[0],
-                  Divider(
-                    height: 24,
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                  items[1],
-                  Divider(
-                    height: 24,
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                  items[2],
-                ],
-              );
-            },
-          ),
-        ],
-      ),
+      onTapEscrow: () => _navigateToTab(6),
     );
   }
 
-  Widget _buildHeroStat({
-    required String label,
-    required String value,
-    required String sub,
-    required Color accentColor,
+  Widget _buildKpiAnalyticsSection({
+    required AdminDashboardModel? data,
+    required AdminWalletProvider walletProvider,
+    required bool isBangla,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: accentColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.white.withValues(alpha: 0.72),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.outfit(
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-            letterSpacing: -0.6,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          sub,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.outfit(
-            fontSize: 11.5,
-            color: Colors.white.withValues(alpha: 0.58),
-          ),
-        ),
-      ],
+    final activeEscrow = (data?.activeEscrow ?? 0.0) > 0
+        ? data!.activeEscrow
+        : walletProvider.walletsSummary.totalLockedBalance;
+    final combinedPool = walletProvider.walletsSummary.totalBalance > 0
+        ? walletProvider.walletsSummary.totalBalance
+        : (walletProvider.walletsSummary.totalAvailableBalance + activeEscrow);
+
+    return KpiAnalyticsPanel(
+      totalUsers: data?.totalUsers ?? 0,
+      totalFarmers: data?.totalFarmers ?? 0,
+      totalBuyers: data?.totalBuyers ?? 0,
+      activeProducts: data?.activeProducts ?? 0,
+      activeOrders: data?.activeOrders ?? 0,
+      pendingKyc: data?.pendingKyc ?? 0,
+      activeEscrow: activeEscrow,
+      combinedPool: combinedPool,
+      isBangla: isBangla,
+      onNavigateToTab: (tabIndex) => _navigateToTab(tabIndex),
     );
   }
 
@@ -939,15 +762,60 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // ─── Core 8 Metrics Grid ────────────────────────────────────────────────────
 
-  Widget _buildMetricsGrid(AdminDashboardModel? data, bool isBangla) {
+  Widget _buildMetricsGrid(
+    AdminDashboardModel? data,
+    AdminWalletProvider walletProvider,
+    bool isBangla,
+  ) {
     final totalUsers = data?.totalUsers ?? 0;
     final totalFarmers = data?.totalFarmers ?? 0;
     final totalBuyers = data?.totalBuyers ?? 0;
+    final totalStaff = (totalUsers - (totalFarmers + totalBuyers)).clamp(
+      0,
+      999999,
+    );
     final activeProducts = data?.activeProducts ?? 0;
     final activeOrders = data?.activeOrders ?? 0;
     final totalRevenue = data?.totalRevenue ?? 0.0;
     final pendingKyc = data?.pendingKyc ?? 0;
-    final activeEscrow = data?.activeEscrow ?? 0.0;
+    final activeEscrow = (data?.activeEscrow ?? 0.0) > 0
+        ? data!.activeEscrow
+        : walletProvider.walletsSummary.totalLockedBalance;
+    final availableFloat = walletProvider.walletsSummary.totalAvailableBalance;
+    final combinedPool = walletProvider.walletsSummary.totalBalance > 0
+        ? walletProvider.walletsSummary.totalBalance
+        : (availableFloat + activeEscrow);
+    final totalCapital = totalRevenue + activeEscrow + availableFloat;
+
+    final farmerShare = totalUsers > 0
+        ? (totalFarmers / totalUsers).clamp(0.0, 1.0)
+        : 0.0;
+    final buyerShare = totalUsers > 0
+        ? (totalBuyers / totalUsers).clamp(0.0, 1.0)
+        : 0.0;
+    final staffShare = totalUsers > 0
+        ? (totalStaff / totalUsers).clamp(0.0, 1.0)
+        : 0.0;
+    final kycClearance = totalUsers > 0
+        ? ((totalUsers - pendingKyc) / totalUsers).clamp(0.0, 1.0)
+        : (pendingKyc == 0 ? 1.0 : 0.0);
+    final escrowShare = combinedPool > 0
+        ? (activeEscrow / combinedPool).clamp(0.0, 1.0)
+        : 0.0;
+    final revenueShare = totalCapital > 0
+        ? (totalRevenue / totalCapital).clamp(0.0, 1.0)
+        : 0.0;
+    final orderActivity = activeProducts > 0
+        ? (activeOrders / activeProducts).clamp(0.0, 1.0)
+        : (activeOrders > 0 ? 1.0 : 0.0);
+    final productDensity = totalFarmers > 0
+        ? (activeProducts / (totalFarmers * 2.0)).clamp(0.0, 1.0)
+        : (activeProducts > 0 ? 0.5 : 0.0);
+
+    String pctLabel(double r) {
+      final s = '${(r.clamp(0.0, 1.0) * 100).round()}%';
+      return isBangla ? BanglaTextRenderer.toBanglaNumber(s) : s;
+    }
 
     final cards = [
       _MetricConfig(
@@ -958,30 +826,45 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         icon: Icons.people_alt_rounded,
         color: const Color(0xFF4F46E5),
         bgColor: const Color(0xFFEEF2FF),
+        bottomVisual: MiniSegmentedBar(
+          segments: [
+            MiniBarSegment(fraction: farmerShare, color: const Color(0xFF16A34A)),
+            MiniBarSegment(fraction: buyerShare, color: const Color(0xFF0284C7)),
+            MiniBarSegment(fraction: staffShare, color: const Color(0xFF4F46E5)),
+          ],
+        ),
         onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
         title: isBangla ? 'নিবন্ধিত কৃষক' : 'Total Farmers',
         value: _formatCount(totalFarmers, isBangla),
         subtitle: isBangla ? 'উৎপাদনকারী ও বিক্রেতা' : 'Producers & sellers',
-        badgeText: totalUsers > 0
-            ? '${((totalFarmers / totalUsers) * 100).toStringAsFixed(0)}%'
-            : '0%',
+        badgeText: pctLabel(farmerShare),
         icon: Icons.agriculture_rounded,
         color: const Color(0xFF16A34A),
         bgColor: const Color(0xFFDCFCE7),
+        trailingGauge: MiniRingGauge(
+          ratio: farmerShare,
+          color: const Color(0xFF16A34A),
+          trackColor: const Color(0xFFDCFCE7),
+          centerLabel: pctLabel(farmerShare),
+        ),
         onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
         title: isBangla ? 'নিবন্ধিত ক্রেতা' : 'Total Buyers',
         value: _formatCount(totalBuyers, isBangla),
         subtitle: isBangla ? 'পাইকারি ও খুচরা ক্রেতা' : 'Wholesale & retail buyers',
-        badgeText: totalUsers > 0
-            ? '${((totalBuyers / totalUsers) * 100).toStringAsFixed(0)}%'
-            : '0%',
+        badgeText: pctLabel(buyerShare),
         icon: Icons.storefront_rounded,
         color: const Color(0xFF0284C7),
         bgColor: const Color(0xFFE0F2FE),
+        trailingGauge: MiniRingGauge(
+          ratio: buyerShare,
+          color: const Color(0xFF0284C7),
+          trackColor: const Color(0xFFE0F2FE),
+          centerLabel: pctLabel(buyerShare),
+        ),
         onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
@@ -992,6 +875,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         icon: Icons.inventory_2_rounded,
         color: const Color(0xFFD97706),
         bgColor: const Color(0xFFFEF3C7),
+        bottomVisual: MiniSegmentedBar(
+          trackColor: const Color(0xFFFEF3C7),
+          segments: [
+            MiniBarSegment(
+              fraction: productDensity,
+              color: const Color(0xFFD97706),
+            ),
+          ],
+        ),
         onTap: () => _navigateToTab(3),
       ),
       _MetricConfig(
@@ -1004,16 +896,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         icon: Icons.local_shipping_rounded,
         color: const Color(0xFF0D9488),
         bgColor: const Color(0xFFCCFBF1),
+        bottomVisual: MiniSegmentedBar(
+          trackColor: const Color(0xFFCCFBF1),
+          segments: [
+            MiniBarSegment(
+              fraction: orderActivity,
+              color: const Color(0xFF0D9488),
+            ),
+          ],
+        ),
         onTap: () => _navigateToTab(2),
       ),
       _MetricConfig(
         title: isBangla ? 'প্ল্যাটফর্ম আয়' : 'Total Revenue',
         value: _formatAmount(totalRevenue, isBangla),
         subtitle: isBangla ? 'কমিশন ও পরিষেবা ফি' : 'Commissions & fees',
-        badgeText: isBangla ? 'আয়' : 'Earnings',
+        badgeText: pctLabel(revenueShare),
         icon: Icons.monetization_on_rounded,
         color: const Color(0xFF9333EA),
         bgColor: const Color(0xFFF3E8FF),
+        bottomVisual: MiniSegmentedBar(
+          trackColor: const Color(0xFFF3E8FF),
+          segments: [
+            MiniBarSegment(
+              fraction: revenueShare,
+              color: const Color(0xFF9333EA),
+            ),
+          ],
+        ),
         onTap: () => _navigateToTab(
           5,
           fallbackScreen: const AdminWalletScreen(),
@@ -1033,6 +943,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         bgColor: pendingKyc > 0
             ? const Color(0xFFFFE4E6)
             : const Color(0xFFD1FAE5),
+        trailingGauge: MiniRingGauge(
+          ratio: kycClearance,
+          color: pendingKyc > 0
+              ? const Color(0xFFE11D48)
+              : const Color(0xFF059669),
+          trackColor: pendingKyc > 0
+              ? const Color(0xFFFFE4E6)
+              : const Color(0xFFD1FAE5),
+          centerLabel: pctLabel(kycClearance),
+        ),
         onTap: () => _navigateToTab(1),
       ),
       _MetricConfig(
@@ -1043,6 +963,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         icon: Icons.shield_rounded,
         color: const Color(0xFF2563EB),
         bgColor: const Color(0xFFDBEAFE),
+        trailingGauge: MiniRingGauge(
+          ratio: escrowShare,
+          color: const Color(0xFF2563EB),
+          trackColor: const Color(0xFFDBEAFE),
+          centerLabel: pctLabel(escrowShare),
+        ),
         onTap: () => _navigateToTab(6),
       ),
     ];
@@ -1106,21 +1032,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
                 child: Icon(config.icon, color: config.color, size: 20),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: config.bgColor,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  config.badgeText,
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: config.color,
+              if (config.trailingGauge != null)
+                config.trailingGauge!
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: config.bgColor,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    config.badgeText,
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: config.color,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -1169,6 +1101,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
             ],
           ),
+          if (config.bottomVisual != null) ...[
+            const SizedBox(height: 11),
+            config.bottomVisual!,
+          ],
         ],
       ),
     );
@@ -2270,6 +2206,8 @@ class _MetricConfig {
   final IconData icon;
   final Color color;
   final Color bgColor;
+  final Widget? trailingGauge;
+  final Widget? bottomVisual;
   final VoidCallback? onTap;
 
   const _MetricConfig({
@@ -2280,6 +2218,8 @@ class _MetricConfig {
     required this.icon,
     required this.color,
     required this.bgColor,
+    this.trailingGauge,
+    this.bottomVisual,
     this.onTap,
   });
 }
