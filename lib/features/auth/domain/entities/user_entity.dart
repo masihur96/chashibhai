@@ -8,6 +8,9 @@ class UserEntity {
   final String? refreshToken;
   final String? avatarUrl;
   final String? district;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
   final bool isVerified;
   final double walletBalance;
   final double rating;
@@ -22,6 +25,9 @@ class UserEntity {
     this.refreshToken,
     this.avatarUrl,
     this.district,
+    this.address,
+    this.latitude,
+    this.longitude,
     this.isVerified = false,
     this.walletBalance = 0.0,
     this.rating = 0.0,

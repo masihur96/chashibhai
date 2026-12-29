@@ -939,6 +939,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             title: languageCode == 'bn' ? 'জেলা / অঞ্চল' : 'District / Region',
             value: displayDistrict,
           ),
+          if (user?.address != null && user!.address!.trim().isNotEmpty) ...[
+            _buildTileDivider(),
+            _buildDetailTile(
+              icon: Icons.home_outlined,
+              title: languageCode == 'bn' ? 'ঠিকানা' : 'Address',
+              value: user.address!.trim(),
+            ),
+          ],
           _buildTileDivider(),
 
           // 5. Account Role

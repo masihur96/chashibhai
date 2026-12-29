@@ -536,14 +536,31 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         if (decodedJson is Map<String, dynamic>) {
           return UserModel.fromJson(decodedJson, token);
         } else {
+          double? toDouble(dynamic v) =>
+              v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '');
           return UserModel(
             name: data['name']?.toString() ?? '',
             phone: '',
-            role: 'farmer',
+            role: 'buyer',
             avatarUrl: data['avatarUrl']?.toString(),
             district: data['district']?.toString(),
+            address: data['address']?.toString(),
+            latitude: toDouble(data['latitude'] ?? data['lat']),
+            longitude: toDouble(data['longitude'] ?? data['lng'] ?? data['long']),
           );
         }
+      } else if (httpResponse.statusCode == 401) {
+        ApiLogger.logError(
+          method: 'PATCH',
+          uri: uri,
+          statusCode: 401,
+          duration: stopwatch.elapsed,
+          error: 'Access token expired or unauthorized (HTTP 401)',
+          body: decodedJson ?? responseBody,
+        );
+        throw TokenExpiredException(
+          'Access token expired or unauthorized (HTTP 401)',
+        );
       } else {
         final errorMessage = _extractErrorMessage(
           decodedJson,

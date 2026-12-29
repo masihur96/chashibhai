@@ -11,6 +11,9 @@ class UserModel extends UserEntity {
     super.refreshToken,
     super.avatarUrl,
     super.district,
+    super.address,
+    super.latitude,
+    super.longitude,
     super.isVerified,
     super.walletBalance,
     super.rating,
@@ -80,10 +83,58 @@ class UserModel extends UserEntity {
     final role = (userMap['role'] ?? 'buyer').toString();
     final district = userMap['district']?.toString();
 
+    final locationMap = userMap['location'] is Map
+        ? Map<String, dynamic>.from(userMap['location'] as Map)
+        : null;
+
+    String? parseOptionalString(dynamic val) {
+      if (val == null) return null;
+      final s = val.toString().trim();
+      if (s.isEmpty || s.toLowerCase() == 'null') return null;
+      return s;
+    }
+
     double parseDouble(dynamic val) {
       if (val == null) return 0.0;
       if (val is num) return val.toDouble();
       return double.tryParse(val.toString()) ?? 0.0;
+    }
+
+    double? parseNullableDouble(dynamic val) {
+      if (val == null) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString().trim());
+    }
+
+    final address = parseOptionalString(
+      userMap['address'] ??
+          userMap['fullAddress'] ??
+          userMap['full_address'] ??
+          locationMap?['address'],
+    );
+
+    double? latitude = parseNullableDouble(
+      userMap['latitude'] ??
+          userMap['lat'] ??
+          locationMap?['latitude'] ??
+          locationMap?['lat'],
+    );
+    double? longitude = parseNullableDouble(
+      userMap['longitude'] ??
+          userMap['lng'] ??
+          userMap['long'] ??
+          locationMap?['longitude'] ??
+          locationMap?['lng'] ??
+          locationMap?['long'],
+    );
+
+    // Support GeoJSON coordinates: [lng, lat]
+    final coords = locationMap?['coordinates'];
+    if ((latitude == null || longitude == null) &&
+        coords is List &&
+        coords.length >= 2) {
+      longitude ??= parseNullableDouble(coords[0]);
+      latitude ??= parseNullableDouble(coords[1]);
     }
 
     return UserModel(
@@ -91,11 +142,16 @@ class UserModel extends UserEntity {
       name: name,
       phone: (userMap['phone'] ?? userMap['phoneNumber'] ?? '').toString(),
       role: role,
-      email: userMap['email']?.toString(),
+      email: parseOptionalString(userMap['email']),
       token: token,
       refreshToken: refreshToken,
-      avatarUrl: (userMap['avatarUrl'] ?? userMap['avatar_url'] ?? userMap['avatar'])?.toString(),
-      district: district,
+      avatarUrl: parseOptionalString(
+        userMap['avatarUrl'] ?? userMap['avatar_url'] ?? userMap['avatar'],
+      ),
+      district: parseOptionalString(district),
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
       isVerified: userMap['isVerified'] == true || userMap['is_verified'] == true,
       walletBalance: parseDouble(userMap['walletBalance'] ?? userMap['wallet_balance']),
       rating: parseDouble(userMap['rating']),
@@ -113,6 +169,9 @@ class UserModel extends UserEntity {
       if (refreshToken != null) 'refreshToken': refreshToken,
       if (avatarUrl != null) 'avatarUrl': avatarUrl,
       if (district != null) 'district': district,
+      if (address != null) 'address': address,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
       'isVerified': isVerified,
     };
   }

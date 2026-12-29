@@ -168,6 +168,9 @@ class AuthProvider extends ChangeNotifier {
       email: user.email ?? _currentUser?.email,
       avatarUrl: user.avatarUrl ?? _currentUser?.avatarUrl,
       district: user.district ?? _currentUser?.district,
+      address: user.address ?? _currentUser?.address,
+      latitude: user.latitude ?? _currentUser?.latitude,
+      longitude: user.longitude ?? _currentUser?.longitude,
       isVerified: user.isVerified,
     );
   }
@@ -525,63 +528,113 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Updates user profile on the server via PATCH /api/v1/users/me matching curl:
+  /// Updates user profile on the server via PATCH /api/v1/users/profile matching curl:
   /// {
   ///   "name": "Rafiq Ahmed",
   ///   "avatarUrl": "https://cdn.example.com/avatar.jpg",
-  ///   "district": "Bogura",
-  ///   "file": "string"
+  ///   "avatar_url": "https://cdn.example.com/avatar.jpg",
+  ///   "avatar": "https://cdn.example.com/avatar.jpg",
+  ///   "district": "Gazipur",
+  ///   "address": "Bogra, Basoh Sorok , National Univercity Gazipur",
+  ///   "latitude": 24.8465,
+  ///   "lat": 24.8465,
+  ///   "longitude": 89.3773,
+  ///   "lng": 89.3773,
+  ///   "long": 89.3773
   /// }
   Future<bool> updateProfile({
     required String name,
     String? avatarUrl,
     String? district,
+    String? address,
+    double? latitude,
+    double? longitude,
     String? file,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
-    final token = _token ?? await _storageService.getAccessToken();
-    if (token == null || token.isEmpty) {
+    String? activeToken = _token ?? await _storageService.getAccessToken();
+    if (activeToken == null || activeToken.isEmpty) {
       _errorMessage = 'User not authenticated.';
       _isLoading = false;
       notifyListeners();
       return false;
     }
 
+    final trimmedName = name.trim();
+    final trimmedAvatar = avatarUrl?.trim();
+    final trimmedDistrict = district?.trim();
+    final trimmedAddress = address?.trim();
+    final trimmedFile = file?.trim();
+
     final payload = <String, dynamic>{
-      'name': name.trim(),
-      if (avatarUrl != null && avatarUrl.trim().isNotEmpty) ...{
-        'avatarUrl': avatarUrl.trim(),
-        'avatar_url': avatarUrl.trim(),
-        'avatar': avatarUrl.trim(),
+      'name': trimmedName,
+      if (trimmedAvatar != null && trimmedAvatar.isNotEmpty) ...{
+        'avatarUrl': trimmedAvatar,
+        'avatar_url': trimmedAvatar,
+        'avatar': trimmedAvatar,
       },
-      if (district != null && district.trim().isNotEmpty)
-        'district': district.trim(),
-      if (file != null && file.trim().isNotEmpty)
-        'file': file.trim(),
+      if (trimmedDistrict != null && trimmedDistrict.isNotEmpty)
+        'district': trimmedDistrict,
+      if (trimmedAddress != null && trimmedAddress.isNotEmpty)
+        'address': trimmedAddress,
+      if (latitude != null) ...{
+        'latitude': latitude,
+        'lat': latitude,
+      },
+      if (longitude != null) ...{
+        'longitude': longitude,
+        'lng': longitude,
+        'long': longitude,
+      },
+      if (trimmedFile != null && trimmedFile.isNotEmpty)
+        'file': trimmedFile,
     };
 
     try {
-      final updatedUserEntity =
-          await _updateProfileUseCase(token: token, data: payload);
-      _currentUser = _mapUserEntityToAppUser(updatedUserEntity);
-      _currentUser = _currentUser?.copyWith(
-        name: name.trim(),
-        avatarUrl: (avatarUrl != null && avatarUrl.trim().isNotEmpty)
-            ? avatarUrl.trim()
+      UserEntity updatedUserEntity;
+      try {
+        updatedUserEntity = await _updateProfileUseCase(
+          token: activeToken,
+          data: payload,
+        );
+      } on TokenExpiredException catch (_) {
+        debugPrint(
+          '🔄 [AUTH] Token expired on PATCH /users/profile. Refreshing token...',
+        );
+        final refreshedToken = await refreshAccessToken();
+        if (refreshedToken == null || refreshedToken.isEmpty) {
+          rethrow;
+        }
+        activeToken = refreshedToken;
+        updatedUserEntity = await _updateProfileUseCase(
+          token: activeToken,
+          data: payload,
+        );
+      }
+
+      _currentUser = _mapUserEntityToAppUser(updatedUserEntity).copyWith(
+        name: trimmedName,
+        avatarUrl: (trimmedAvatar != null && trimmedAvatar.isNotEmpty)
+            ? trimmedAvatar
             : _currentUser?.avatarUrl,
-        district: (district != null && district.trim().isNotEmpty)
-            ? district.trim()
+        district: (trimmedDistrict != null && trimmedDistrict.isNotEmpty)
+            ? trimmedDistrict
             : _currentUser?.district,
+        address: (trimmedAddress != null && trimmedAddress.isNotEmpty)
+            ? trimmedAddress
+            : _currentUser?.address,
+        latitude: latitude ?? _currentUser?.latitude,
+        longitude: longitude ?? _currentUser?.longitude,
       );
       debugPrint(
-        '✅ [AUTH] Profile updated on server: ${_currentUser?.name} | Avatar: ${_currentUser?.avatarUrl} | District: ${_currentUser?.district}',
+        '✅ [AUTH] Profile updated on server: ${_currentUser?.name} | District: ${_currentUser?.district} | Address: ${_currentUser?.address} | (${_currentUser?.latitude}, ${_currentUser?.longitude})',
       );
       _isLoading = false;
       notifyListeners();
-      _syncNotificationsForCurrentUser(token);
+      _syncNotificationsForCurrentUser(activeToken);
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');

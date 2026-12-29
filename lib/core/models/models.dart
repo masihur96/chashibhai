@@ -102,6 +102,9 @@ class AppUser {
   final String? email;
   final String? avatarUrl;
   final String? district;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
 
   AppUser({
     required this.id,
@@ -114,6 +117,9 @@ class AppUser {
     this.email,
     this.avatarUrl,
     this.district,
+    this.address,
+    this.latitude,
+    this.longitude,
   });
 
   AppUser copyWith({
@@ -127,6 +133,9 @@ class AppUser {
     String? email,
     String? avatarUrl,
     String? district,
+    String? address,
+    double? latitude,
+    double? longitude,
   }) {
     return AppUser(
       id: id ?? this.id,
@@ -139,6 +148,9 @@ class AppUser {
       email: email ?? this.email,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       district: district ?? this.district,
+      address: address ?? this.address,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
     );
   }
 }
