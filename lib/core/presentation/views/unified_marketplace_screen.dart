@@ -540,12 +540,12 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildSearchBar(languageCode),
-                      if (authProvider.isAuthenticated) ...[
-                        const SizedBox(height: 12),
-                        _buildQuickHubShortcuts(context, authProvider),
-                      ],
-                      const SizedBox(height: 20),
+                      // _buildSearchBar(languageCode),
+                      // if (authProvider.isAuthenticated) ...[
+                      //   const SizedBox(height: 12),
+                      //   _buildQuickHubShortcuts(context, authProvider),
+                      // ],
+                      // const SizedBox(height: 20),
 
                       // ── Products / Supplies Section ────────────────────────
                       _buildProductsSection(
