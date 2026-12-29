@@ -11,15 +11,8 @@ import '../../../../core/widgets/language_toggle_button.dart';
 import '../../../../main.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/widgets/auth_dialog.dart';
-import '../../../buyer/presentation/views/directory_screen.dart';
-import '../../../buyer/presentation/views/my_bids_screen.dart';
-import '../../../buyer/presentation/views/my_demands_screen.dart';
-import '../../../buyer/presentation/views/negotiations_list_screen.dart';
-import '../../../buyer/presentation/views/orders_screen.dart';
-import '../../../farmer/presentation/views/add_product_screen.dart';
-import '../../../farmer/presentation/views/farmer_earnings_escrow_screen.dart';
-import '../../../wallet/presentation/views/wallet_screen.dart';
 import '../state/app_state_provider.dart';
+import '../widgets/kyc_verification_card.dart';
 import './edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -214,8 +207,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _buildKpiSummaryRow(user, displayBalance, languageCode),
                     const SizedBox(height: 18),
 
-                    // 1b. Quick Actions Hub (1-tap access to core workflows)
-                    _buildQuickActionsHub(context, user, languageCode),
+                    // 1b. KYC NID Front & Back View + Upload
+                    KycVerificationCard(
+                      user: user,
+                      languageCode: languageCode,
+                    ),
                     const SizedBox(height: 18),
 
                     // 2. Personal & Account Details Card
@@ -244,185 +240,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildQuickActionsHub(
-    BuildContext context,
-    AppUser user,
-    String languageCode,
-  ) {
-    final isFarmer = user.role == UserRole.farmer;
-    final items = [
-      (
-        icon: Icons.account_balance_wallet_outlined,
-        label: languageCode == 'bn' ? 'ওয়ালেট' : 'Wallet',
-        color: AppColors.primary,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const WalletScreen()),
-        ),
-      ),
-      (
-        icon: Icons.receipt_long_outlined,
-        label: languageCode == 'bn' ? 'অর্ডার' : 'Orders',
-        color: const Color(0xFF1565C0),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const OrdersScreen()),
-        ),
-      ),
-      (
-        icon: Icons.handshake_outlined,
-        label: languageCode == 'bn' ? 'আলোচনা' : 'Negotiations',
-        color: const Color(0xFF00695C),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const NegotiationsListScreen()),
-        ),
-      ),
-      if (isFarmer)
-        (
-          icon: Icons.add_box_outlined,
-          label: languageCode == 'bn' ? 'পণ্য যোগ' : 'Add Product',
-          color: const Color(0xFF2E7D32),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AddProductScreen()),
-          ),
-        )
-      else
-        (
-          icon: Icons.assignment_outlined,
-          label: languageCode == 'bn' ? 'আমার চাহিদা' : 'My Demands',
-          color: const Color(0xFFE65100),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const MyDemandsScreen()),
-          ),
-        ),
-      if (isFarmer)
-        (
-          icon: Icons.payments_outlined,
-          label: languageCode == 'bn' ? 'আয় ও এসক্রো' : 'Earnings',
-          color: const Color(0xFF5E35B1),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const FarmerEarningsEscrowScreen(),
-            ),
-          ),
-        )
-      else
-        (
-          icon: Icons.gavel_outlined,
-          label: languageCode == 'bn' ? 'আমার বিড' : 'My Bids',
-          color: const Color(0xFFEF6C00),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const MyBidsScreen()),
-          ),
-        ),
-      (
-        icon: Icons.people_outline_rounded,
-        label: isFarmer
-            ? (languageCode == 'bn' ? 'ক্রেতারা' : 'Buyers')
-            : (languageCode == 'bn' ? 'কৃষকরা' : 'Farmers'),
-        color: const Color(0xFF6A1B9A),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => DirectoryScreen(showBuyers: isFarmer),
-          ),
-        ),
-      ),
-    ];
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5EAE6)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            languageCode == 'bn' ? 'দ্রুত অ্যাক্সেস' : 'Quick Actions',
-            style: GoogleFonts.outfit(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 1.25,
-            ),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final item = items[index];
-              return Material(
-                color: const Color(0xFFF8FAF8),
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: item.onTap,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFEAEEEA)),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: item.color.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Icon(item.icon, size: 19, color: item.color),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.outfit(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
       ),
     );
   }

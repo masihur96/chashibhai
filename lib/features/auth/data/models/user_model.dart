@@ -14,6 +14,10 @@ class UserModel extends UserEntity {
     super.address,
     super.latitude,
     super.longitude,
+    super.nidNumber,
+    super.nidFrontUrl,
+    super.nidBackUrl,
+    super.kycStatus,
     super.isVerified,
     super.walletBalance,
     super.rating,
@@ -137,6 +141,43 @@ class UserModel extends UserEntity {
       latitude ??= parseNullableDouble(coords[1]);
     }
 
+    final kycMap = userMap['kyc'] is Map
+        ? Map<String, dynamic>.from(userMap['kyc'] as Map)
+        : null;
+
+    final nidNumber = parseOptionalString(
+      userMap['nidNumber'] ??
+          userMap['nid_number'] ??
+          userMap['nid'] ??
+          kycMap?['nidNumber'] ??
+          kycMap?['nid_number'],
+    );
+    final nidFrontUrl = parseOptionalString(
+      userMap['nidFront'] ??
+          userMap['nidFrontUrl'] ??
+          userMap['nid_front'] ??
+          userMap['nid_front_url'] ??
+          kycMap?['nidFront'] ??
+          kycMap?['nidFrontUrl'] ??
+          kycMap?['nid_front'] ??
+          kycMap?['nid_front_url'],
+    );
+    final nidBackUrl = parseOptionalString(
+      userMap['nidBack'] ??
+          userMap['nidBackUrl'] ??
+          userMap['nid_back'] ??
+          userMap['nid_back_url'] ??
+          kycMap?['nidBack'] ??
+          kycMap?['nidBackUrl'] ??
+          kycMap?['nid_back'] ??
+          kycMap?['nid_back_url'],
+    );
+    final kycStatus = parseOptionalString(
+      userMap['kycStatus'] ??
+          userMap['kyc_status'] ??
+          kycMap?['status'],
+    );
+
     return UserModel(
       id: (userMap['id'] ?? userMap['_id'] ?? userMap['sub'] ?? userMap['supabaseId'])?.toString(),
       name: name,
@@ -152,6 +193,10 @@ class UserModel extends UserEntity {
       address: address,
       latitude: latitude,
       longitude: longitude,
+      nidNumber: nidNumber,
+      nidFrontUrl: nidFrontUrl,
+      nidBackUrl: nidBackUrl,
+      kycStatus: kycStatus,
       isVerified: userMap['isVerified'] == true || userMap['is_verified'] == true,
       walletBalance: parseDouble(userMap['walletBalance'] ?? userMap['wallet_balance']),
       rating: parseDouble(userMap['rating']),
@@ -172,6 +217,10 @@ class UserModel extends UserEntity {
       if (address != null) 'address': address,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
+      if (nidNumber != null) 'nidNumber': nidNumber,
+      if (nidFrontUrl != null) 'nidFront': nidFrontUrl,
+      if (nidBackUrl != null) 'nidBack': nidBackUrl,
+      if (kycStatus != null) 'kycStatus': kycStatus,
       'isVerified': isVerified,
     };
   }

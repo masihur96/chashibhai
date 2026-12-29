@@ -770,7 +770,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ── Screen Header ──
-                  _buildHeader(context, userProvider, isBangla),
+                  // _buildHeader(context, userProvider, isBangla),
                   const SizedBox(height: 20),
 
                   // ── Search & Filter Controls ──

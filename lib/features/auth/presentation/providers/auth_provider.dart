@@ -3,6 +3,7 @@ import 'package:local_auth/local_auth.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/services/token_refresh_service.dart';
+import '../../../../core/services/upload_service.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../../services/notification_service.dart';
 import '../../data/datasources/auth_remote_data_source.dart';
@@ -171,6 +172,10 @@ class AuthProvider extends ChangeNotifier {
       address: user.address ?? _currentUser?.address,
       latitude: user.latitude ?? _currentUser?.latitude,
       longitude: user.longitude ?? _currentUser?.longitude,
+      nidNumber: user.nidNumber ?? _currentUser?.nidNumber,
+      nidFrontUrl: user.nidFrontUrl ?? _currentUser?.nidFrontUrl,
+      nidBackUrl: user.nidBackUrl ?? _currentUser?.nidBackUrl,
+      kycStatus: user.kycStatus ?? _currentUser?.kycStatus,
       isVerified: user.isVerified,
     );
   }
@@ -635,6 +640,74 @@ class AuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       _syncNotificationsForCurrentUser(activeToken);
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Submits KYC documents (NID front, NID back, NID number) to POST /api/v1/auth/kyc/submit.
+  Future<bool> submitKyc({
+    required String nidNumber,
+    required UploadFileItem nidFront,
+    required UploadFileItem nidBack,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    String? activeToken = _token ?? await _storageService.getAccessToken();
+    if (activeToken == null || activeToken.isEmpty) {
+      _errorMessage = 'User not authenticated.';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
+    final trimmedNid = nidNumber.trim();
+    final repo = _authRepository ?? AuthRepositoryImpl();
+
+    try {
+      UserEntity kycResult;
+      try {
+        kycResult = await repo.submitKyc(
+          token: activeToken,
+          nidNumber: trimmedNid,
+          nidFront: nidFront,
+          nidBack: nidBack,
+        );
+      } on TokenExpiredException catch (_) {
+        final refreshedToken = await refreshAccessToken();
+        if (refreshedToken == null || refreshedToken.isEmpty) {
+          rethrow;
+        }
+        activeToken = refreshedToken;
+        kycResult = await repo.submitKyc(
+          token: activeToken,
+          nidNumber: trimmedNid,
+          nidFront: nidFront,
+          nidBack: nidBack,
+        );
+      }
+
+      if (_currentUser != null) {
+        _currentUser = _currentUser!.copyWith(
+          nidNumber: kycResult.nidNumber ?? trimmedNid,
+          nidFrontUrl: kycResult.nidFrontUrl ?? _currentUser?.nidFrontUrl,
+          nidBackUrl: kycResult.nidBackUrl ?? _currentUser?.nidBackUrl,
+          kycStatus: kycResult.kycStatus ?? 'pending',
+          isVerified: kycResult.isVerified || _currentUser!.isVerified,
+        );
+      }
+
+      // Refresh full profile from /users/me to sync server-stored URLs & status
+      await fetchCurrentUser(activeToken);
+
+      _isLoading = false;
+      notifyListeners();
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');

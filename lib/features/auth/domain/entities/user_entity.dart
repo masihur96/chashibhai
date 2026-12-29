@@ -11,6 +11,10 @@ class UserEntity {
   final String? address;
   final double? latitude;
   final double? longitude;
+  final String? nidNumber;
+  final String? nidFrontUrl;
+  final String? nidBackUrl;
+  final String? kycStatus;
   final bool isVerified;
   final double walletBalance;
   final double rating;
@@ -28,6 +32,10 @@ class UserEntity {
     this.address,
     this.latitude,
     this.longitude,
+    this.nidNumber,
+    this.nidFrontUrl,
+    this.nidBackUrl,
+    this.kycStatus,
     this.isVerified = false,
     this.walletBalance = 0.0,
     this.rating = 0.0,

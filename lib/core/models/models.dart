@@ -105,6 +105,10 @@ class AppUser {
   final String? address;
   final double? latitude;
   final double? longitude;
+  final String? nidNumber;
+  final String? nidFrontUrl;
+  final String? nidBackUrl;
+  final String? kycStatus;
 
   AppUser({
     required this.id,
@@ -120,6 +124,10 @@ class AppUser {
     this.address,
     this.latitude,
     this.longitude,
+    this.nidNumber,
+    this.nidFrontUrl,
+    this.nidBackUrl,
+    this.kycStatus,
   });
 
   AppUser copyWith({
@@ -136,6 +144,10 @@ class AppUser {
     String? address,
     double? latitude,
     double? longitude,
+    String? nidNumber,
+    String? nidFrontUrl,
+    String? nidBackUrl,
+    String? kycStatus,
   }) {
     return AppUser(
       id: id ?? this.id,
@@ -151,6 +163,10 @@ class AppUser {
       address: address ?? this.address,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
+      nidNumber: nidNumber ?? this.nidNumber,
+      nidFrontUrl: nidFrontUrl ?? this.nidFrontUrl,
+      nidBackUrl: nidBackUrl ?? this.nidBackUrl,
+      kycStatus: kycStatus ?? this.kycStatus,
     );
   }
 }

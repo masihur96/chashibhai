@@ -1,3 +1,4 @@
+import '../../../../core/services/upload_service.dart';
 import '../../domain/entities/auth_flow_result.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -96,5 +97,20 @@ class AuthRepositoryImpl implements AuthRepository {
     required Map<String, dynamic> data,
   }) async {
     return await remoteDataSource.updateProfile(token: token, data: data);
+  }
+
+  @override
+  Future<UserEntity> submitKyc({
+    required String token,
+    required String nidNumber,
+    required UploadFileItem nidFront,
+    required UploadFileItem nidBack,
+  }) async {
+    return await remoteDataSource.submitKyc(
+      token: token,
+      nidNumber: nidNumber,
+      nidFront: nidFront,
+      nidBack: nidBack,
+    );
   }
 }

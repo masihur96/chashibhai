@@ -32,6 +32,7 @@ class ApiPath {
   static String get refresh => '$baseUrl/auth/refresh';
   static String get sendOtp => '$baseUrl/auth/send-otp';
   static String get verifyOtp => '$baseUrl/auth/verify-otp';
+  static String get kycSubmit => '$baseUrl/auth/kyc/submit';
 
   // User & Profile
   static String get userProfile => '$baseUrl/users/profile';

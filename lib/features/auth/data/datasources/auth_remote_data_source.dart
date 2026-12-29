@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import '../../../../configs/network/api_logger.dart';
 import '../../../../core/constants/api_path.dart';
+import '../../../../core/services/upload_service.dart';
 import '../models/login_or_register_response_model.dart';
 import '../models/login_request_model.dart';
 import '../models/refresh_token_request_model.dart';
@@ -47,6 +48,12 @@ abstract class AuthRemoteDataSource {
   Future<UserModel> updateProfile({
     required String token,
     required Map<String, dynamic> data,
+  });
+  Future<UserModel> submitKyc({
+    required String token,
+    required String nidNumber,
+    required UploadFileItem nidFront,
+    required UploadFileItem nidBack,
   });
 }
 
@@ -596,6 +603,158 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       stopwatch.stop();
       if (e is! Exception) {
         ApiLogger.logError(method: 'PATCH', uri: uri, duration: stopwatch.elapsed, error: e);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<UserModel> submitKyc({
+    required String token,
+    required String nidNumber,
+    required UploadFileItem nidFront,
+    required UploadFileItem nidBack,
+  }) async {
+    final endpoint = ApiPath.kycSubmit;
+    final uri = Uri.parse(endpoint);
+    final stopwatch = Stopwatch()..start();
+    final boundary = '----ChashiBhaiKyc${DateTime.now().millisecondsSinceEpoch}';
+
+    final headers = {
+      'accept': '*/*',
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'multipart/form-data; boundary=$boundary',
+    };
+
+    ApiLogger.logRequest(
+      method: 'POST',
+      uri: uri,
+      headers: headers,
+      body: {
+        'nidNumber': nidNumber,
+        'nidFront': '${nidFront.name} (${nidFront.bytes.length} bytes, ${nidFront.mimeType})',
+        'nidBack': '${nidBack.name} (${nidBack.bytes.length} bytes, ${nidBack.mimeType})',
+      },
+    );
+
+    try {
+      final httpRequest = await _client.postUrl(uri).timeout(_requestTimeout);
+      headers.forEach((key, value) => httpRequest.headers.set(key, value));
+
+      List<int> filePartHeader(String fieldName, UploadFileItem item) => utf8.encode(
+            '--$boundary\r\n'
+            'Content-Disposition: form-data; name="$fieldName"; filename="${item.name}"\r\n'
+            'Content-Type: ${item.mimeType}\r\n\r\n',
+          );
+
+      final frontHeader = filePartHeader('nidFront', nidFront);
+      final backHeader = filePartHeader('nidBack', nidBack);
+      final crlf = utf8.encode('\r\n');
+      final nidNumberPart = utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="nidNumber"\r\n\r\n'
+        '$nidNumber\r\n',
+      );
+      final closing = utf8.encode('--$boundary--\r\n');
+
+      httpRequest.contentLength = frontHeader.length +
+          nidFront.bytes.length +
+          crlf.length +
+          backHeader.length +
+          nidBack.bytes.length +
+          crlf.length +
+          nidNumberPart.length +
+          closing.length;
+
+      httpRequest.add(frontHeader);
+      httpRequest.add(nidFront.bytes);
+      httpRequest.add(crlf);
+      httpRequest.add(backHeader);
+      httpRequest.add(nidBack.bytes);
+      httpRequest.add(crlf);
+      httpRequest.add(nidNumberPart);
+      httpRequest.add(closing);
+
+      final httpResponse = await httpRequest.close().timeout(_requestTimeout);
+      stopwatch.stop();
+
+      final responseBody = await httpResponse
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_requestTimeout);
+
+      dynamic decodedJson;
+      try {
+        decodedJson = jsonDecode(responseBody);
+      } catch (_) {
+        decodedJson = null;
+      }
+
+      if (httpResponse.statusCode == 200 || httpResponse.statusCode == 201) {
+        ApiLogger.logResponse(
+          method: 'POST',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          body: decodedJson ?? responseBody,
+        );
+
+        if (decodedJson is Map<String, dynamic>) {
+          return UserModel.fromJson(decodedJson, token);
+        }
+        return UserModel(
+          name: '',
+          phone: '',
+          role: 'buyer',
+          nidNumber: nidNumber,
+          kycStatus: 'pending',
+        );
+      } else if (httpResponse.statusCode == 401) {
+        ApiLogger.logError(
+          method: 'POST',
+          uri: uri,
+          statusCode: 401,
+          duration: stopwatch.elapsed,
+          error: 'Access token expired or unauthorized (HTTP 401)',
+          body: decodedJson ?? responseBody,
+        );
+        throw TokenExpiredException(
+          'Access token expired or unauthorized (HTTP 401)',
+        );
+      } else {
+        final errorMessage = _extractErrorMessage(
+          decodedJson,
+          responseBody,
+          'Failed to submit KYC with status ${httpResponse.statusCode}',
+        );
+        ApiLogger.logError(
+          method: 'POST',
+          uri: uri,
+          statusCode: httpResponse.statusCode,
+          duration: stopwatch.elapsed,
+          error: errorMessage,
+          body: decodedJson ?? responseBody,
+        );
+        throw AuthApiException(
+          errorMessage,
+          statusCode: httpResponse.statusCode,
+        );
+      }
+    } on SocketException catch (e) {
+      stopwatch.stop();
+      final err =
+          'Cannot connect to server at ${uri.host}${uri.hasPort ? ':${uri.port}' : ''} ($e). Please check your internet connection.';
+      ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: err);
+      throw AuthApiException(err, isNetworkError: true);
+    } on TimeoutException catch (_) {
+      stopwatch.stop();
+      const err = 'Connection timed out while submitting KYC documents.';
+      ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: err);
+      throw const AuthApiException(err, isNetworkError: true);
+    } catch (e) {
+      stopwatch.stop();
+      if (e is! Exception) {
+        ApiLogger.logError(method: 'POST', uri: uri, duration: stopwatch.elapsed, error: e);
       }
       rethrow;
     }

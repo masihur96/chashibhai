@@ -1,3 +1,4 @@
+import '../../../../core/services/upload_service.dart';
 import '../../data/models/token_model.dart';
 import '../entities/auth_flow_result.dart';
 import '../entities/user_entity.dart';
@@ -28,5 +29,11 @@ abstract class AuthRepository {
   Future<UserEntity> updateProfile({
     required String token,
     required Map<String, dynamic> data,
+  });
+  Future<UserEntity> submitKyc({
+    required String token,
+    required String nidNumber,
+    required UploadFileItem nidFront,
+    required UploadFileItem nidBack,
   });
 }
