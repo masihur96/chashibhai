@@ -132,14 +132,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildHeader(
-                    isBangla: isBangla,
-                    lastUpdated:
-                        dashboardProvider.lastUpdated ??
-                        walletProvider.lastUpdated,
-                    isRefreshing: isRefreshing,
-                  ),
-                  const SizedBox(height: 18),
+
+
 
                   if (errorMessage != null) ...[
                     _buildErrorBanner(errorMessage, isBangla),
