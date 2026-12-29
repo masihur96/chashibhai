@@ -30,7 +30,10 @@ class _GroupsListScreenState extends State<GroupsListScreen>
 
   String _searchQuery = '';
   String _selectedCategory = 'All';
+  bool _isFilterExpanded = false;
   DateTime? _lastSyncedTime;
+
+  int get _activeFilterCount => _selectedCategory != 'All' ? 1 : 0;
 
   final List<String> _categories = [
     'All',
@@ -137,21 +140,12 @@ class _GroupsListScreenState extends State<GroupsListScreen>
     final filteredOpenGroups = _filterGroups(openGroupsRaw);
     final filteredMyGroups = _filterGroups(myGroupsRaw);
 
-    final isLoading =
-        groupProvider.isLoadingMyGroups || groupProvider.isLoadingGroups;
 
-    // KPI Metrics calculation
-    final totalPoolQty = myGroupsRaw.fold<double>(
-      0,
-      (sum, g) => sum + g.targetQuantity,
-    );
-    final totalJoinedCount = myGroupsRaw.length;
-    final totalOpenCount = openGroupsRaw.length;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+
         elevation: 0,
         scrolledUnderElevation: 1,
         title: Column(
@@ -159,24 +153,17 @@ class _GroupsListScreenState extends State<GroupsListScreen>
           children: [
             Text(
               isBangla ? 'দলগত ক্রয় (Buying Groups)' : 'Buying Groups',
-              style: GoogleFonts.outfit(
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-                color: AppColors.textPrimary,
-              ),
+
             ),
             Text(
               isBangla
                   ? '${filteredOpenGroups.length} টি উন্মুক্ত গ্রুপ পাওয়া গেছে'
                   : '${filteredOpenGroups.length} open groups available',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w400,
-              ),
+
             ),
           ],
         ),
+
 
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(48),
@@ -524,98 +511,227 @@ class _GroupsListScreenState extends State<GroupsListScreen>
 
   Widget _buildSearchAndCategoryFilters(bool isBangla) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Search TextField
-          Container(
-            height: 44,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: TextField(
-              controller: _searchController,
-              style: GoogleFonts.outfit(fontSize: 13),
-              decoration: InputDecoration(
-                hintText: isBangla
-                    ? 'গ্রুপের নাম, পণ্য বা ডেলিভারি এলাকা দিয়ে খুঁজুন...'
-                    : 'Search by group name, product, or location...',
-                hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: Colors.grey,
-                  size: 20,
-                ),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(
-                          Icons.cancel_rounded,
-                          size: 18,
-                          color: Colors.grey,
-                        ),
-                        onPressed: () {
-                          _searchController.clear();
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Horizontal Category Chips
-          SizedBox(
-            height: 34,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: _categories.length,
-              itemBuilder: (context, index) {
-                final cat = _categories[index];
-                final isSelected = cat == _selectedCategory;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: FilterChip(
-                    label: Text(cat),
-                    selected: isSelected,
-                    onSelected: (selected) {
-                      setState(() {
-                        _selectedCategory = cat;
-                      });
-                    },
-                    selectedColor: const Color(
-                      0xFF2E7D32,
-                    ).withValues(alpha: 0.15),
-                    checkmarkColor: const Color(0xFF2E7D32),
-                    backgroundColor: Colors.white,
-                    side: BorderSide(
-                      color: isSelected
-                          ? const Color(0xFF2E7D32)
-                          : Colors.grey.shade300,
-                    ),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: isSelected
-                          ? const Color(0xFF2E7D32)
-                          : Colors.grey.shade700,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 0,
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    style: GoogleFonts.outfit(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: isBangla
+                          ? 'গ্রুপের নাম, পণ্য বা ডেলিভারি এলাকা দিয়ে খুঁজুন...'
+                          : 'Search by group name, product, or location...',
+                      hintStyle: TextStyle(
+                        color: Colors.grey.shade400,
+                        fontSize: 13,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: Colors.grey,
+                        size: 20,
+                      ),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(
+                                Icons.cancel_rounded,
+                                size: 18,
+                                color: Colors.grey,
+                              ),
+                              onPressed: () {
+                                _searchController.clear();
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
-                );
-              },
+                ),
+              ),
+              const SizedBox(width: 10),
+              _buildFilterToggleButton(isBangla),
+            ],
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        isBangla ? 'বিভাগ' : 'Category',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      if (_activeFilterCount > 0)
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _selectedCategory = 'All'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF2E7D32),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            isBangla ? 'সব সাফ করুন' : 'Clear',
+                            style: GoogleFonts.outfit(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 34,
+                    child: ListView.builder(
+                      padding: EdgeInsets.zero,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _categories.length,
+                      itemBuilder: (context, index) {
+                        final cat = _categories[index];
+                        final isSelected = cat == _selectedCategory;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8.0),
+                          child: FilterChip(
+                            label: Text(cat),
+                            selected: isSelected,
+                            onSelected: (selected) {
+                              setState(() {
+                                _selectedCategory = cat;
+                              });
+                            },
+                            selectedColor: const Color(
+                              0xFF2E7D32,
+                            ).withValues(alpha: 0.15),
+                            checkmarkColor: const Color(0xFF2E7D32),
+                            backgroundColor: Colors.white,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? const Color(0xFF2E7D32)
+                                  : Colors.grey.shade300,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? const Color(0xFF2E7D32)
+                                  : Colors.grey.shade700,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 0,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            crossFadeState: _isFilterExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 220),
+            sizeCurve: Curves.easeOutCubic,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterToggleButton(bool isBangla) {
+    final activeCount = _activeFilterCount;
+    final highlighted = _isFilterExpanded || activeCount > 0;
+
+    return Tooltip(
+      message: _isFilterExpanded
+          ? (isBangla ? 'ফিল্টার লুকান' : 'Hide Filters')
+          : (isBangla ? 'ফিল্টার দেখান' : 'Show Filters'),
+      child: Material(
+        color: highlighted ? const Color(0xFF2E7D32) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: () => setState(() => _isFilterExpanded = !_isFilterExpanded),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: highlighted
+                    ? const Color(0xFF2E7D32)
+                    : Colors.grey.shade300,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  _isFilterExpanded
+                      ? Icons.filter_list_off_rounded
+                      : Icons.tune_rounded,
+                  size: 21,
+                  color: highlighted ? Colors.white : AppColors.textPrimary,
+                ),
+                if (!_isFilterExpanded && activeCount > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-        ],
+        ),
       ),
     );
   }
@@ -735,26 +851,6 @@ class _GroupsListScreenState extends State<GroupsListScreen>
                 height: 1.4,
               ),
               textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () => _showCreateGroupSheet(context),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(
-                isBangla ? 'নতুন গ্রুপ তৈরি করুন' : 'Create Buying Group',
-                style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2E7D32),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
             ),
           ],
         ),
