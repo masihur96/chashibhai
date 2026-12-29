@@ -162,6 +162,21 @@ class GeocodingService {
     return null;
   }
 
+  /// Nearest known Bangladesh district centre to a coordinate.
+  String? nearestDistrict(double latitude, double longitude) {
+    String? nearest;
+    double best = double.infinity;
+    bangladeshDistricts.forEach((name, c) {
+      final d = (c.lat - latitude) * (c.lat - latitude) +
+          (c.lng - longitude) * (c.lng - longitude);
+      if (d < best) {
+        best = d;
+        nearest = name;
+      }
+    });
+    return nearest;
+  }
+
   /// Reverse geocodes a map point into a readable address and a matched district.
   Future<({String? address, String? district})> reverseGeocode(
     double latitude,

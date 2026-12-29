@@ -55,21 +55,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   LatLng? _pin;
   bool _syncingCoords = false;
 
-  static const List<String> _featuredDistricts = [
-    'Dhaka',
-    'Gazipur',
-    'Bogura',
-    'Rajshahi',
-    'Chattogram',
-    'Sylhet',
-    'Khulna',
-    'Rangpur',
-    'Mymensingh',
-    'Cumilla',
-    'Jashore',
-    'Dinajpur',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -548,176 +533,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  // ─── Searchable District Picker ──────────────────────────────────────────────
-
-  void _showDistrictPicker(bool isBn) {
-    final searchController = TextEditingController();
-    final allDistricts = GeocodingService.bangladeshDistricts.keys.toList()..sort();
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final query = searchController.text.trim().toLowerCase();
-            final filtered = query.isEmpty
-                ? allDistricts
-                : allDistricts
-                    .where((d) => d.toLowerCase().contains(query))
-                    .toList();
-
-            return DraggableScrollableSheet(
-              initialChildSize: 0.7,
-              minChildSize: 0.45,
-              maxChildSize: 0.9,
-              expand: false,
-              builder: (_, scrollController) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        isBn ? 'জেলা নির্বাচন করুন' : 'Select District',
-                        style: GoogleFonts.outfit(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: searchController,
-                        onChanged: (_) => setSheetState(() {}),
-                        style: GoogleFonts.outfit(fontSize: 14),
-                        decoration: InputDecoration(
-                          hintText: isBn ? 'জেলা খুঁজুন...' : 'Search districts...',
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
-                            color: AppColors.textSecondary,
-                            size: 20,
-                          ),
-                          suffixIcon: query.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.close_rounded, size: 18),
-                                  onPressed: () {
-                                    searchController.clear();
-                                    setSheetState(() {});
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: const Color(0xFFF5F7F6),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                        child: filtered.isEmpty
-                            ? Center(
-                                child: Text(
-                                  isBn ? 'কোনো জেলা পাওয়া যায়নি' : 'No district found',
-                                  style: GoogleFonts.outfit(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              )
-                            : ListView.separated(
-                                controller: scrollController,
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, __) => const Divider(
-                                  height: 1,
-                                  color: Color(0xFFF0F2F1),
-                                ),
-                                itemBuilder: (_, index) {
-                                  final district = filtered[index];
-                                  final isSelected =
-                                      _districtController.text.trim().toLowerCase() ==
-                                          district.toLowerCase();
-                                  return ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    leading: Icon(
-                                      Icons.location_on_outlined,
-                                      size: 20,
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : AppColors.textSecondary,
-                                    ),
-                                    title: Text(
-                                      district,
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 15,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: isSelected
-                                            ? AppColors.primary
-                                            : AppColors.textPrimary,
-                                      ),
-                                    ),
-                                    trailing: isSelected
-                                        ? const Icon(
-                                            Icons.check_circle_rounded,
-                                            color: AppColors.primary,
-                                            size: 20,
-                                          )
-                                        : null,
-                                    onTap: () {
-                                      Navigator.pop(ctx);
-                                      _selectDistrict(district);
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _selectDistrict(String district) {
-    setState(() => _districtController.text = district);
-    final coords = GeocodingService().getDistrictCoordinates(district);
-    if (coords != null) {
-      _setPin(
-        LatLng(coords['latitude']!, coords['longitude']!),
-        reverse: false,
-      );
-    }
-  }
-
   // ─── Map Picker & Current Location ───────────────────────────────────────────
 
   void _onCoordsTyped() {
@@ -875,13 +690,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final double? latitude = latText.isNotEmpty ? double.tryParse(latText) : null;
     final double? longitude = lngText.isNotEmpty ? double.tryParse(lngText) : null;
 
+    // District is derived from the delivery address / map point.
+    final geo = GeocodingService();
+    String district = _districtController.text.trim();
+    final fromText = geo.matchDistrict(_addressController.text);
+    if (fromText != null) {
+      district = fromText;
+    } else if (latitude != null && longitude != null) {
+      district = geo.nearestDistrict(latitude, longitude) ?? district;
+    }
+    _districtController.text = district;
+
     setState(() => _isSaving = true);
 
     final authProvider = context.read<AuthProvider>();
     final success = await authProvider.updateProfile(
       name: _nameController.text.trim(),
       avatarUrl: _avatarUrl.trim(),
-      district: _districtController.text.trim(),
+      district: district,
       address: _addressController.text.trim(),
       latitude: latitude,
       longitude: longitude,
@@ -1384,93 +1210,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. District Field + Searchable 64-District Picker
-          _buildTextField(
-            controller: _districtController,
-            label: isBn ? 'জেলা *' : 'District *',
-            hintText: isBn ? 'ম্যাপ থেকে স্বয়ংক্রিয় বা তালিকা থেকে বাছুন' : 'Auto-filled from map or pick from list',
-            icon: Icons.location_city_rounded,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.map_outlined, color: AppColors.primary, size: 22),
-                  tooltip: isBn ? 'ম্যাপ থেকে বাছুন' : 'Pick on map',
-                  onPressed: () => _openMapPicker(isBn),
-                ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: AppColors.primary,
-                    size: 24,
-                  ),
-                  tooltip: isBn ? 'জেলা তালিকা দেখুন' : 'Browse districts',
-                  onPressed: () => _showDistrictPicker(isBn),
-                ),
-              ],
-            ),
-            validator: (v) => (v == null || v.trim().isEmpty)
-                ? (isBn ? 'অনুগ্রহ করে আপনার জেলা নির্বাচন করুন' : 'Please enter or select your district')
-                : null,
-          ),
-          const SizedBox(height: 10),
-
-          // Quick Popular District Chips
-          SizedBox(
-            height: 32,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _featuredDistricts.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, index) {
-                final district = _featuredDistricts[index];
-                final isSelected =
-                    _districtController.text.trim().toLowerCase() ==
-                        district.toLowerCase();
-                return InkWell(
-                  onTap: () => _selectDistrict(district),
-                  borderRadius: BorderRadius.circular(16),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary
-                          : const Color(0xFFF2F5F3),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : const Color(0xFFE1E8E4),
-                      ),
-                    ),
-                    child: Text(
-                      district,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
-                        color: isSelected
-                            ? Colors.white
-                            : AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 2. Full Address
+          // Delivery Address (typed or picked from map)
           _buildTextField(
             controller: _addressController,
-            label: isBn ? 'ডেলিভারি ঠিকানা' : 'Delivery Address',
+            label: isBn ? 'ডেলিভারি ঠিকানা *' : 'Delivery Address *',
             suffixIcon: IconButton(
               icon: const Icon(Icons.map_outlined, color: AppColors.primary, size: 22),
               tooltip: isBn ? 'ম্যাপ থেকে বাছুন' : 'Pick on map',
@@ -1484,6 +1227,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             maxLines: 3,
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.next,
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? (isBn ? 'ডেলিভারি ঠিকানা লিখুন বা ম্যাপ থেকে বাছুন' : 'Enter your delivery address or pick it on the map')
+                : null,
           ),
           const SizedBox(height: 18),
 
