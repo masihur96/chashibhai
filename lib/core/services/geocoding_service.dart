@@ -150,6 +150,40 @@ class GeocodingService {
     }
   }
 
+  /// Finds a Bangladesh district name inside free text (e.g. "Gazipur District").
+  String? matchDistrict(String text) {
+    final lower = text.toLowerCase();
+    for (final name in bangladeshDistricts.keys) {
+      if (lower.contains(name.toLowerCase())) return name;
+    }
+    for (final entry in _districtAliases.entries) {
+      if (lower.contains(entry.key)) return entry.value;
+    }
+    return null;
+  }
+
+  /// Reverse geocodes a map point into a readable address and a matched district.
+  Future<({String? address, String? district})> reverseGeocode(
+    double latitude,
+    double longitude,
+  ) async {
+    final address = await getAddressFromCoordinates(latitude, longitude);
+    String? district = address != null ? matchDistrict(address) : null;
+    if (district == null) {
+      // Fall back to the nearest known district centre.
+      double best = double.infinity;
+      bangladeshDistricts.forEach((name, c) {
+        final d = (c.lat - latitude) * (c.lat - latitude) +
+            (c.lng - longitude) * (c.lng - longitude);
+        if (d < best) {
+          best = d;
+          district = name;
+        }
+      });
+    }
+    return (address: address, district: district);
+  }
+
   /// Convert address + optional district string to coordinates via OpenStreetMap Nominatim,
   /// falling back to the Bangladesh district center if online lookup yields no result.
   Future<Map<String, double>?> getCoordinatesFromAddress(

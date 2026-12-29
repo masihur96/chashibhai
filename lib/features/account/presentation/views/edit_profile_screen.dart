@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -47,6 +50,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _isUploadingAvatar = false;
   bool _isResolvingCoordinates = false;
   bool _isSaving = false;
+
+  // Map state
+  final MapController _mapController = MapController();
+  static const LatLng _defaultCenter = LatLng(23.8103, 90.4125); // Dhaka
+  LatLng? _pin;
+  bool _mapReady = false;
+  bool _syncingCoords = false;
+  bool _isLocating = false;
+  bool _isReverseGeocoding = false;
+  int _reverseToken = 0;
 
   static const List<String> _featuredDistricts = [
     'Dhaka',
@@ -94,6 +107,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _addressController.addListener(onFieldChanged);
     _latitudeController.addListener(onFieldChanged);
     _longitudeController.addListener(onFieldChanged);
+    _latitudeController.addListener(_onCoordsTyped);
+    _longitudeController.addListener(_onCoordsTyped);
+
+    final savedLat = double.tryParse(_initialLatitude);
+    final savedLng = double.tryParse(_initialLongitude);
+    if (savedLat != null && savedLng != null) {
+      _pin = LatLng(savedLat, savedLng);
+    } else {
+      // No saved position: start at the device's current location.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _locateCurrent(initial: true);
+      });
+    }
   }
 
   @override
@@ -103,6 +129,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _addressController.dispose();
     _latitudeController.dispose();
     _longitudeController.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -688,17 +715,263 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   void _selectDistrict(String district) {
+    setState(() => _districtController.text = district);
+    final coords = GeocodingService().getDistrictCoordinates(district);
+    if (coords != null) {
+      _setPin(
+        LatLng(coords['latitude']!, coords['longitude']!),
+        reverse: false,
+        zoom: 11,
+      );
+    }
+  }
+
+  // ─── Map & Current Location ──────────────────────────────────────────────────
+
+  void _onCoordsTyped() {
+    if (_syncingCoords) return;
+    final lat = _parsedLatitude;
+    final lng = _parsedLongitude;
+    if (lat == null || lng == null) return;
+    final point = LatLng(lat, lng);
+    setState(() => _pin = point);
+    if (_mapReady) {
+      _mapController.move(point, _mapController.camera.zoom);
+    }
+  }
+
+  /// Places the pin, syncs lat/lng fields and optionally fills district/address.
+  Future<void> _setPin(
+    LatLng point, {
+    bool reverse = true,
+    bool overwrite = true,
+    double zoom = 15,
+  }) async {
+    _syncingCoords = true;
     setState(() {
-      _districtController.text = district;
-      if (_latitudeController.text.trim().isEmpty &&
-          _longitudeController.text.trim().isEmpty) {
-        final coords = GeocodingService().getDistrictCoordinates(district);
-        if (coords != null) {
-          _latitudeController.text = coords['latitude']!.toStringAsFixed(4);
-          _longitudeController.text = coords['longitude']!.toStringAsFixed(4);
-        }
+      _pin = point;
+      _latitudeController.text = point.latitude.toStringAsFixed(6);
+      _longitudeController.text = point.longitude.toStringAsFixed(6);
+    });
+    _syncingCoords = false;
+
+    if (_mapReady) _mapController.move(point, zoom);
+    if (!reverse) return;
+
+    final token = ++_reverseToken;
+    setState(() => _isReverseGeocoding = true);
+    final result = await GeocodingService()
+        .reverseGeocode(point.latitude, point.longitude);
+    if (!mounted || token != _reverseToken) return;
+
+    setState(() {
+      _isReverseGeocoding = false;
+      if (result.district != null &&
+          (overwrite || _districtController.text.trim().isEmpty)) {
+        _districtController.text = result.district!;
+      }
+      if (result.address != null &&
+          (overwrite || _addressController.text.trim().isEmpty)) {
+        _addressController.text = result.address!;
       }
     });
+  }
+
+  Future<void> _locateCurrent({bool initial = false}) async {
+    final isBn = context.read<AppStateProvider>().appLocale == 'bn';
+    setState(() => _isLocating = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (!initial) {
+          _showSnackBar(
+            message: isBn ? 'লোকেশন সার্ভিস চালু করুন' : 'Please turn on location services',
+            icon: Icons.location_off_outlined,
+            color: AppColors.warning,
+          );
+        }
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        if (!initial) {
+          _showSnackBar(
+            message: isBn
+                ? 'লোকেশন অনুমতি দেওয়া হয়নি। সেটিংস থেকে অনুমতি দিন।'
+                : 'Location permission denied. Enable it in app settings.',
+            icon: Icons.location_disabled_outlined,
+            color: AppColors.warning,
+          );
+        }
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
+      // On first open only fill empty fields; on button press overwrite.
+      await _setPin(
+        LatLng(position.latitude, position.longitude),
+        overwrite: !initial,
+      );
+    } catch (_) {
+      if (mounted && !initial) {
+        _showSnackBar(
+          message: isBn
+              ? 'বর্তমান অবস্থান পাওয়া যায়নি'
+              : 'Could not get your current location',
+          icon: Icons.error_outline_rounded,
+          color: AppColors.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLocating = false);
+    }
+  }
+
+  Widget _buildMap(bool isBn) {
+    final center = _pin ?? _defaultCenter;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: 240,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8E4)),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(15),
+            child: Stack(
+              children: [
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: center,
+                    initialZoom: _pin != null ? 15 : 7,
+                    minZoom: 4,
+                    maxZoom: 18,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    ),
+                    onMapReady: () => _mapReady = true,
+                    onTap: (_, point) => _setPin(point),
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.example.chashibhai',
+                    ),
+                    if (_pin != null)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _pin!,
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.topCenter,
+                            child: const Icon(
+                              Icons.location_on_rounded,
+                              color: AppColors.error,
+                              size: 44,
+                            ),
+                          ),
+                        ],
+                      ),
+                    SimpleAttributionLayer(
+                      builder: (_) => const Text('© OpenStreetMap contributors'),
+                    ),
+                  ],
+                ),
+                if (_isLocating || _isReverseGeocoding)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.15),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _isLocating
+                                ? (isBn ? 'অবস্থান খোঁজা হচ্ছে...' : 'Locating...')
+                                : (isBn ? 'ঠিকানা খোঁজা হচ্ছে...' : 'Finding address...'),
+                            style: GoogleFonts.outfit(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  right: 10,
+                  bottom: 26,
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 3,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _isLocating ? null : () => _locateCurrent(),
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: Icon(
+                          Icons.my_location_rounded,
+                          color: AppColors.primary,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            const Icon(Icons.touch_app_outlined, size: 14, color: AppColors.textSecondary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                isBn
+                    ? 'মানচিত্রে ট্যাপ করে অবস্থান বেছে নিন — জেলা, ঠিকানা ও স্থানাঙ্ক স্বয়ংক্রিয়ভাবে পূরণ হবে'
+                    : 'Tap the map to set your location — district, address and coordinates fill in automatically',
+                style: GoogleFonts.outfit(fontSize: 11.5, color: AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
   }
 
   // ─── Coordinate Auto-fill from Address / District ────────────────────────────
@@ -729,10 +1002,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isResolvingCoordinates = false);
 
     if (coords != null) {
-      setState(() {
-        _latitudeController.text = coords['latitude']!.toStringAsFixed(4);
-        _longitudeController.text = coords['longitude']!.toStringAsFixed(4);
-      });
+      await _setPin(
+        LatLng(coords['latitude']!, coords['longitude']!),
+        reverse: false,
+      );
+      if (!mounted) return;
       _showSnackBar(
         message: isBn
             ? 'অবস্থানের স্থানাঙ্ক সফলভাবে যুক্ত হয়েছে'
@@ -1285,11 +1559,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildMap(isBn),
+
           // 1. District Field + Searchable 64-District Picker
           _buildTextField(
             controller: _districtController,
             label: isBn ? 'জেলা *' : 'District *',
-            hintText: isBn ? 'যেমন: Gazipur' : 'e.g. Gazipur',
+            hintText: isBn ? 'ম্যাপ থেকে স্বয়ংক্রিয় বা তালিকা থেকে বাছুন' : 'Auto-filled from map or pick from list',
             icon: Icons.location_city_rounded,
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
@@ -1432,7 +1708,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       )
                     : const Icon(Icons.my_location_rounded, size: 14),
                 label: Text(
-                  isBn ? 'স্বয়ংক্রিয়' : 'Auto-fill',
+                  isBn ? 'ম্যাপে খুঁজুন' : 'Find on map',
                   style: GoogleFonts.outfit(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
