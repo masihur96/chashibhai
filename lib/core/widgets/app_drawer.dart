@@ -153,22 +153,22 @@ class AppDrawer extends StatelessWidget {
                   title: Text('home'.tr(languageCode)),
                   onTap: () => Navigator.pop(context),
                 ),
-                ListTile(
-                  leading: const Icon(
-                    Icons.bar_chart_rounded,
-                    color: AppColors.primary,
-                  ),
-                  title: const Text('Analytics'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AnalyticsScreen(),
-                      ),
-                    );
-                  },
-                ),
+                // ListTile(
+                //   leading: const Icon(
+                //     Icons.bar_chart_rounded,
+                //     color: AppColors.primary,
+                //   ),
+                //   title: const Text('Analytics'),
+                //   onTap: () {
+                //     Navigator.pop(context);
+                //     Navigator.push(
+                //       context,
+                //       MaterialPageRoute(
+                //         builder: (_) => const AnalyticsScreen(),
+                //       ),
+                //     );
+                //   },
+                // ),
                 ListTile(
                   leading: const Icon(Icons.groups_outlined),
                   title: const Text('Buying Groups'),
