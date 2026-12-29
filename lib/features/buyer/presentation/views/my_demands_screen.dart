@@ -72,6 +72,7 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
   DemandTradeTypeFilter _selectedTradeType = DemandTradeTypeFilter.all;
   DemandSortOption _selectedSort = DemandSortOption.newest;
   bool _onlyWithOffers = false;
+  bool _isFilterExpanded = false;
   double? _minPrice;
   double? _maxPrice;
   String _selectedDistrict = 'All';
@@ -690,360 +691,454 @@ class _MyDemandsScreenState extends State<MyDemandsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Search input field
-          Container(
-            height: 46,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: TextField(
-              controller: _searchController,
-              style: GoogleFonts.outfit(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: isBangla
-                    ? 'পণ্য, অবস্থান বা চাহিদা আইডি দিয়ে খুঁজুন...'
-                    : 'Search by product, location, or ID...',
-                hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 13),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: Colors.grey,
-                  size: 20,
-                ),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(
-                          Icons.cancel_rounded,
-                          size: 18,
-                          color: Colors.grey,
-                        ),
-                        onPressed: () {
-                          _searchController.clear();
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Horizontal scrollable quick chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                // Filter bottom sheet button
-                InkWell(
-                  onTap: () => _showFilterBottomSheet(
-                    context,
-                    availableDistricts,
-                    myDemands,
-                    demandProvider,
-                    isBangla,
+          // Search input field + Filter toggle button
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F4F6),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade300),
                   ),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                  child: TextField(
+                    controller: _searchController,
+                    style: GoogleFonts.outfit(fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: isBangla
+                          ? 'পণ্য, অবস্থান বা চাহিদা আইডি দিয়ে খুঁজুন...'
+                          : 'Search by product, location, or ID...',
+                      hintStyle: TextStyle(
+                        color: Colors.grey.shade500,
+                        fontSize: 13,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: Colors.grey,
+                        size: 20,
+                      ),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(
+                                Icons.cancel_rounded,
+                                size: 18,
+                                color: Colors.grey,
+                              ),
+                              onPressed: () {
+                                _searchController.clear();
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    decoration: BoxDecoration(
-                      color: _activeFiltersCount > 0
-                          ? AppColors.primary.withValues(alpha: 0.1)
-                          : Colors.grey.shade100,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _buildFilterToggleButton(isBangla),
+            ],
+          ),
+
+          // Expandable horizontal scrollable quick chips
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    // Filter bottom sheet button
+                    InkWell(
+                      onTap: () => _showFilterBottomSheet(
+                        context,
+                        availableDistricts,
+                        myDemands,
+                        demandProvider,
+                        isBangla,
+                      ),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: _activeFiltersCount > 0
-                            ? AppColors.primary
-                            : Colors.grey.shade300,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _activeFiltersCount > 0
+                              ? AppColors.primary.withValues(alpha: 0.1)
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _activeFiltersCount > 0
+                                ? AppColors.primary
+                                : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.tune_rounded,
+                              size: 14,
+                              color: _activeFiltersCount > 0
+                                  ? AppColors.primary
+                                  : Colors.grey.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              isBangla ? 'ফিল্টার' : 'Filter',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _activeFiltersCount > 0
+                                    ? AppColors.primary
+                                    : Colors.grey.shade800,
+                              ),
+                            ),
+                            if (_activeFiltersCount > 0) ...[
+                              const SizedBox(width: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '$_activeFiltersCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.tune_rounded,
-                          size: 14,
-                          color: _activeFiltersCount > 0
-                              ? AppColors.primary
-                              : Colors.grey.shade700,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          isBangla ? 'ফিল্টার' : 'Filter',
-                          style: TextStyle(
+                    const SizedBox(width: 8),
+
+                    // Status Chips
+                    ...DemandStatusFilter.values.map((status) {
+                      final isSelected = _selectedStatus == status;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          label: Text(status.label),
+                          selected: isSelected,
+                          selectedColor:
+                              AppColors.primary.withValues(alpha: 0.15),
+                          checkmarkColor: AppColors.primary,
+                          backgroundColor: Colors.grey.shade100,
+                          labelStyle: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: _activeFiltersCount > 0
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                            color: isSelected
                                 ? AppColors.primary
                                 : Colors.grey.shade800,
                           ),
-                        ),
-                        if (_activeFiltersCount > 0) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1,
-                            ),
-                            decoration: const BoxDecoration(
-                              color: AppColors.primary,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              '$_activeFiltersCount',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                          side: BorderSide(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.grey.shade300,
+                          ),
+                          onSelected: (val) {
+                            setState(() {
+                              _selectedStatus = status;
+                            });
+                          },
+                        ),
+                      );
+                    }),
 
-                // Status Chips
-                ...DemandStatusFilter.values.map((status) {
-                  final isSelected = _selectedStatus == status;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(status.label),
-                      selected: isSelected,
-                      selectedColor: AppColors.primary.withValues(alpha: 0.15),
-                      checkmarkColor: AppColors.primary,
-                      backgroundColor: Colors.grey.shade100,
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: isSelected
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? AppColors.primary
-                            : Colors.grey.shade800,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      side: BorderSide(
-                        color: isSelected
-                            ? AppColors.primary
-                            : Colors.grey.shade300,
-                      ),
-                      onSelected: (val) {
-                        setState(() {
-                          _selectedStatus = status;
-                        });
-                      },
-                    ),
-                  );
-                }),
-
-                // Quick Toggle: With Offers
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    avatar: Icon(
-                      Icons.local_offer,
-                      size: 14,
-                      color: _onlyWithOffers
-                          ? const Color(0xFFE65100)
-                          : Colors.grey.shade600,
-                    ),
-                    label: Text(isBangla ? 'অফার আছে' : 'With Offers'),
-                    selected: _onlyWithOffers,
-                    selectedColor: const Color(0xFFFFF3E0),
-                    checkmarkColor: const Color(0xFFE65100),
-                    backgroundColor: Colors.grey.shade100,
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: _onlyWithOffers
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: _onlyWithOffers
-                          ? const Color(0xFFE65100)
-                          : Colors.grey.shade800,
-                    ),
-                    side: BorderSide(
-                      color: _onlyWithOffers
-                          ? const Color(0xFFE65100)
-                          : Colors.grey.shade300,
-                    ),
-                    onSelected: (val) {
-                      setState(() {
-                        _onlyWithOffers = val;
-                      });
-                    },
-                  ),
-                ),
-
-                // Quick Trade Type Chip
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: PopupMenuButton<DemandTradeTypeFilter>(
-                    initialValue: _selectedTradeType,
-                    onSelected: (tradeType) {
-                      setState(() {
-                        _selectedTradeType = tradeType;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _selectedTradeType != DemandTradeTypeFilter.all
-                            ? Colors.blue.shade50
-                            : Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: _selectedTradeType != DemandTradeTypeFilter.all
-                              ? Colors.blue.shade300
+                    // Quick Toggle: With Offers
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        avatar: Icon(
+                          Icons.local_offer,
+                          size: 14,
+                          color: _onlyWithOffers
+                              ? const Color(0xFFE65100)
+                              : Colors.grey.shade600,
+                        ),
+                        label: Text(isBangla ? 'অফার আছে' : 'With Offers'),
+                        selected: _onlyWithOffers,
+                        selectedColor: const Color(0xFFFFF3E0),
+                        checkmarkColor: const Color(0xFFE65100),
+                        backgroundColor: Colors.grey.shade100,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: _onlyWithOffers
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: _onlyWithOffers
+                              ? const Color(0xFFE65100)
+                              : Colors.grey.shade800,
+                        ),
+                        side: BorderSide(
+                          color: _onlyWithOffers
+                              ? const Color(0xFFE65100)
                               : Colors.grey.shade300,
                         ),
+                        onSelected: (val) {
+                          setState(() {
+                            _onlyWithOffers = val;
+                          });
+                        },
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.category_outlined,
-                            size: 13,
+                    ),
+
+                    // Quick Trade Type Chip
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: PopupMenuButton<DemandTradeTypeFilter>(
+                        initialValue: _selectedTradeType,
+                        onSelected: (tradeType) {
+                          setState(() {
+                            _selectedTradeType = tradeType;
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
                             color:
                                 _selectedTradeType != DemandTradeTypeFilter.all
-                                ? Colors.blue.shade800
-                                : Colors.grey.shade700,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _selectedTradeType == DemandTradeTypeFilter.all
-                                ? (isBangla ? 'বাণিজ্য ধরন' : 'Trade Type')
-                                : _selectedTradeType.label,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                                ? Colors.blue.shade50
+                                : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
                               color:
                                   _selectedTradeType !=
                                       DemandTradeTypeFilter.all
-                                  ? Colors.blue.shade800
-                                  : Colors.grey.shade800,
+                                  ? Colors.blue.shade300
+                                  : Colors.grey.shade300,
                             ),
                           ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            Icons.arrow_drop_down,
-                            size: 16,
-                            color: Colors.grey.shade600,
-                          ),
-                        ],
-                      ),
-                    ),
-                    itemBuilder: (context) => DemandTradeTypeFilter.values
-                        .map(
-                          (t) => PopupMenuItem(
-                            value: t,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  t.icon,
-                                  size: 16,
-                                  color: Colors.grey.shade700,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(t.label),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ),
-
-                // Quick Sort Chip
-                PopupMenuButton<DemandSortOption>(
-                  initialValue: _selectedSort,
-                  onSelected: (sortOption) {
-                    setState(() {
-                      _selectedSort = sortOption;
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _selectedSort != DemandSortOption.newest
-                          ? Colors.purple.shade50
-                          : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: _selectedSort != DemandSortOption.newest
-                            ? Colors.purple.shade300
-                            : Colors.grey.shade300,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _selectedSort.icon,
-                          size: 13,
-                          color: _selectedSort != DemandSortOption.newest
-                              ? Colors.purple.shade800
-                              : Colors.grey.shade700,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _selectedSort.label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: _selectedSort != DemandSortOption.newest
-                                ? Colors.purple.shade800
-                                : Colors.grey.shade800,
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.arrow_drop_down,
-                          size: 16,
-                          color: Colors.grey.shade600,
-                        ),
-                      ],
-                    ),
-                  ),
-                  itemBuilder: (context) => DemandSortOption.values
-                      .map(
-                        (s) => PopupMenuItem(
-                          value: s,
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                s.icon,
-                                size: 16,
-                                color: Colors.grey.shade700,
+                                Icons.category_outlined,
+                                size: 13,
+                                color:
+                                    _selectedTradeType !=
+                                        DemandTradeTypeFilter.all
+                                    ? Colors.blue.shade800
+                                    : Colors.grey.shade700,
                               ),
-                              const SizedBox(width: 8),
-                              Text(s.label),
+                              const SizedBox(width: 4),
+                              Text(
+                                _selectedTradeType == DemandTradeTypeFilter.all
+                                    ? (isBangla ? 'বাণিজ্য ধরন' : 'Trade Type')
+                                    : _selectedTradeType.label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color:
+                                      _selectedTradeType !=
+                                          DemandTradeTypeFilter.all
+                                      ? Colors.blue.shade800
+                                      : Colors.grey.shade800,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.arrow_drop_down,
+                                size: 16,
+                                color: Colors.grey.shade600,
+                              ),
                             ],
                           ),
                         ),
-                      )
-                      .toList(),
+                        itemBuilder: (context) => DemandTradeTypeFilter.values
+                            .map(
+                              (t) => PopupMenuItem(
+                                value: t,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      t.icon,
+                                      size: 16,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(t.label),
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+
+                    // Quick Sort Chip
+                    PopupMenuButton<DemandSortOption>(
+                      initialValue: _selectedSort,
+                      onSelected: (sortOption) {
+                        setState(() {
+                          _selectedSort = sortOption;
+                        });
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selectedSort != DemandSortOption.newest
+                              ? Colors.purple.shade50
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _selectedSort != DemandSortOption.newest
+                                ? Colors.purple.shade300
+                                : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _selectedSort.icon,
+                              size: 13,
+                              color: _selectedSort != DemandSortOption.newest
+                                  ? Colors.purple.shade800
+                                  : Colors.grey.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _selectedSort.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _selectedSort != DemandSortOption.newest
+                                    ? Colors.purple.shade800
+                                    : Colors.grey.shade800,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.arrow_drop_down,
+                              size: 16,
+                              color: Colors.grey.shade600,
+                            ),
+                          ],
+                        ),
+                      ),
+                      itemBuilder: (context) => DemandSortOption.values
+                          .map(
+                            (s) => PopupMenuItem(
+                              value: s,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    s.icon,
+                                    size: 16,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(s.label),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
                 ),
+              ),
+            ),
+            crossFadeState: _isFilterExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 220),
+            sizeCurve: Curves.easeOutCubic,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterToggleButton(bool isBangla) {
+    final activeCount = _activeFiltersCount;
+    final highlighted = _isFilterExpanded || activeCount > 0;
+
+    return Tooltip(
+      message: _isFilterExpanded
+          ? (isBangla ? 'ফিল্টার লুকান' : 'Hide Filters')
+          : (isBangla ? 'ফিল্টার দেখান' : 'Show Filters'),
+      child: Material(
+        color: highlighted ? AppColors.primary : const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: () => setState(() => _isFilterExpanded = !_isFilterExpanded),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: highlighted ? AppColors.primary : Colors.grey.shade300,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  _isFilterExpanded
+                      ? Icons.filter_list_off_rounded
+                      : Icons.tune_rounded,
+                  size: 21,
+                  color: highlighted ? Colors.white : AppColors.textPrimary,
+                ),
+                if (!_isFilterExpanded && activeCount > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
