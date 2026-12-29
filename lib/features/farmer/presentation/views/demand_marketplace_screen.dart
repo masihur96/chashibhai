@@ -33,6 +33,11 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
   String _selectedCategory = 'All';
   String _selectedTradeType = 'All';
   String _selectedSort = 'Newest';
+  bool _isFilterExpanded = false;
+
+  int get _activeFilterCount =>
+      (_selectedCategory != 'All' ? 1 : 0) +
+      (_selectedTradeType != 'All' ? 1 : 0);
 
   static const List<String> _categories = [
     'All',
@@ -266,100 +271,177 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
       body: Column(
         children: [
           Container(
-            color: Colors.white,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: Colors.grey.shade200),
+              ),
+            ),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(
-                  label: 'Search Demands',
-                  child: CustomSearchBar(
-                    hintText: 'Search by crop, buyer, or location...',
-                    onChanged: (value) => setState(() => _searchQuery = value),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 34,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _categories.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final cat = _categories[index];
-                      final selected = _selectedCategory == cat;
-                      return ChoiceChip(
-                        label: Text(cat),
-                        selected: selected,
-                        onSelected: (_) =>
-                            setState(() => _selectedCategory = cat),
-                        selectedColor: AppColors.primary,
-                        backgroundColor: Colors.grey.shade100,
-                        side: BorderSide(
-                          color: selected
-                              ? AppColors.primary
-                              : Colors.grey.shade300,
-                        ),
-                        labelStyle: GoogleFonts.outfit(
-                          fontSize: 12,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: selected
-                              ? Colors.white
-                              : AppColors.textPrimary,
-                        ),
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 8),
                 Row(
                   children: [
-                    Text(
-                      'Type:',
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+                    Expanded(
+                      child: Semantics(
+                        label: 'Search Demands',
+                        child: CustomSearchBar(
+                          hintText: 'Search by crop, buyer, or location...',
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    ..._tradeTypes.map((type) {
-                      final selected = _selectedTradeType == type;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text(type),
-                          selected: selected,
-                          onSelected: (_) =>
-                              setState(() => _selectedTradeType = type),
-                          selectedColor: const Color(
-                            0xFFE65100,
-                          ).withValues(alpha: 0.14),
-                          backgroundColor: Colors.white,
-                          side: BorderSide(
-                            color: selected
-                                ? const Color(0xFFE65100)
-                                : Colors.grey.shade300,
-                          ),
-                          labelStyle: GoogleFonts.outfit(
-                            fontSize: 11.5,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: selected
-                                ? const Color(0xFFE65100)
-                                : AppColors.textSecondary,
-                          ),
-                          showCheckmark: false,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      );
-                    }),
+                    const SizedBox(width: 10),
+                    _buildFilterToggleButton(),
                   ],
+                ),
+                AnimatedCrossFade(
+                  firstChild: const SizedBox(width: double.infinity, height: 0),
+                  secondChild: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Category',
+                              style: GoogleFonts.outfit(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            if (_activeFilterCount > 0)
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _selectedCategory = 'All';
+                                  _selectedTradeType = 'All';
+                                }),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.primary,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: Text(
+                                  'Clear all',
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 34,
+                          child: ListView.separated(
+                            padding: EdgeInsets.zero,
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _categories.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, index) {
+                              final cat = _categories[index];
+                              final selected = _selectedCategory == cat;
+                              return ChoiceChip(
+                                label: Text(cat),
+                                selected: selected,
+                                onSelected: (_) =>
+                                    setState(() => _selectedCategory = cat),
+                                selectedColor: AppColors.primary,
+                                backgroundColor: Colors.grey.shade100,
+                                side: BorderSide(
+                                  color: selected
+                                      ? AppColors.primary
+                                      : Colors.grey.shade300,
+                                ),
+                                labelStyle: GoogleFonts.outfit(
+                                  fontSize: 12,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: selected
+                                      ? Colors.white
+                                      : AppColors.textPrimary,
+                                ),
+                                showCheckmark: false,
+                                visualDensity: VisualDensity.compact,
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Text(
+                              'Type:',
+                              style: GoogleFonts.outfit(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: _tradeTypes.map((type) {
+                                    final selected = _selectedTradeType == type;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: FilterChip(
+                                        label: Text(type),
+                                        selected: selected,
+                                        onSelected: (_) => setState(
+                                          () => _selectedTradeType = type,
+                                        ),
+                                        selectedColor: const Color(
+                                          0xFFE65100,
+                                        ).withValues(alpha: 0.14),
+                                        backgroundColor: Colors.white,
+                                        side: BorderSide(
+                                          color: selected
+                                              ? const Color(0xFFE65100)
+                                              : Colors.grey.shade300,
+                                        ),
+                                        labelStyle: GoogleFonts.outfit(
+                                          fontSize: 11.5,
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: selected
+                                              ? const Color(0xFFE65100)
+                                              : AppColors.textSecondary,
+                                        ),
+                                        showCheckmark: false,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  crossFadeState: _isFilterExpanded
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
+                  duration: const Duration(milliseconds: 220),
+                  sizeCurve: Curves.easeOutCubic,
                 ),
               ],
             ),
@@ -471,6 +553,72 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFilterToggleButton() {
+    final activeCount = _activeFilterCount;
+    final highlighted = _isFilterExpanded || activeCount > 0;
+
+    return Tooltip(
+      message: _isFilterExpanded ? 'Hide Filters' : 'Show Filters',
+      child: Material(
+        color: highlighted ? AppColors.primary : const Color(0xFFF4F6F8),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: () => setState(() => _isFilterExpanded = !_isFilterExpanded),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: highlighted ? AppColors.primary : Colors.grey.shade300,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  _isFilterExpanded
+                      ? Icons.filter_list_off_rounded
+                      : Icons.tune_rounded,
+                  size: 21,
+                  color: highlighted ? Colors.white : AppColors.textPrimary,
+                ),
+                if (!_isFilterExpanded && activeCount > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
