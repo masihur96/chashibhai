@@ -158,7 +158,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String displayPhone = user.phone.isNotEmpty
         ? (languageCode == 'bn' ? BanglaTextRenderer.toBanglaNumber(user.phone) : user.phone)
         : 'N/A';
-    final String displayId = user.id.isNotEmpty ? user.id : 'N/A';
     final String displayDistrict = user.district?.isNotEmpty == true
         ? user.district!
         : (languageCode == 'bn' ? 'বগুড়া' : 'Bogura');
@@ -207,22 +206,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _buildKpiSummaryRow(user, displayBalance, languageCode),
                     const SizedBox(height: 18),
 
-                    // 1b. KYC NID Front & Back View + Upload
-                    KycVerificationCard(
-                      user: user,
-                      languageCode: languageCode,
-                    ),
-                    const SizedBox(height: 18),
+                    // 1b. KYC NID Front & Back View + Upload (hidden when verified)
+                    if (!user.isVerified) ...[
+                      KycVerificationCard(
+                        user: user,
+                        languageCode: languageCode,
+                      ),
+                      const SizedBox(height: 18),
+                    ],
 
                     // 2. Personal & Account Details Card
                     _buildAccountDetailsCard(
                       user: user,
-                      displayName: displayName,
                       displayPhone: displayPhone,
-                      displayId: displayId,
                       displayDistrict: displayDistrict,
-                      roleName: roleName,
-                      roleIcon: roleIcon,
                       languageCode: languageCode,
                     ),
                     const SizedBox(height: 18),
@@ -661,18 +658,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildAccountDetailsCard({
     required AppUser? user,
-    required String displayName,
     required String displayPhone,
-    required String displayId,
     required String displayDistrict,
-    required String roleName,
-    required IconData roleIcon,
     required String languageCode,
   }) {
-    final email = user?.email?.isNotEmpty == true
-        ? user!.email!
-        : (languageCode == 'bn' ? 'সংযুক্ত করা হয়নি' : 'Not linked');
-
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -729,28 +718,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           _buildTileDivider(),
 
-          // 2. Email Address
-          _buildDetailTile(
-            icon: Icons.alternate_email_rounded,
-            title: 'Email Address',
-            value: email,
-          ),
-          _buildTileDivider(),
-
-          // 3. User ID with copy button
-          _buildDetailTile(
-            icon: Icons.fingerprint_rounded,
-            title: 'user_id'.tr(languageCode),
-            value: displayId.length > 18 ? '${displayId.substring(0, 8)}...${displayId.substring(displayId.length - 6)}' : displayId,
-            action: IconButton(
-              icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.primary),
-              tooltip: 'Copy User ID',
-              onPressed: () => _copyToClipboard(displayId, 'user_id'.tr(languageCode)),
-            ),
-          ),
-          _buildTileDivider(),
-
-          // 4. District / Location
+          // 2. District / Location
           _buildDetailTile(
             icon: Icons.location_city_rounded,
             title: languageCode == 'bn' ? 'জেলা / অঞ্চল' : 'District / Region',
@@ -764,14 +732,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               value: user.address!.trim(),
             ),
           ],
-          _buildTileDivider(),
-
-          // 5. Account Role
-          _buildDetailTile(
-            icon: roleIcon,
-            title: 'account_role'.tr(languageCode),
-            value: roleName,
-          ),
         ],
       ),
     );
@@ -919,21 +879,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: GoogleFonts.outfit(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
             ),
             subtitle: Text(
-              languageCode == 'bn' ? 'সহায়তা ও সেবা কেন্দ্র' : 'FAQs, hotline & assistance',
+              languageCode == 'bn'
+                  ? 'সহায়তা হটলাইন: ${BanglaTextRenderer.toBanglaNumber('01740719204')}'
+                  : 'Hotline: 01740719204',
               style: GoogleFonts.outfit(fontSize: 12, color: AppColors.textSecondary),
             ),
-            trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey, size: 20),
+            trailing: const Icon(Icons.copy_rounded, color: Colors.grey, size: 18),
             onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    languageCode == 'bn' ? 'সহায়তা হটলাইন: ১৬১২৩' : 'Support Hotline: 16123',
-                    style: GoogleFonts.outfit(),
-                  ),
-                  duration: const Duration(seconds: 2),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
+              _copyToClipboard('01740719204', 'help_support'.tr(languageCode));
             },
           ),
         ],
