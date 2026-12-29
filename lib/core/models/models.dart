@@ -1219,12 +1219,16 @@ class DirectoryUser {
   final String phone;
   final UserRole role;
   final double rating;
+  final int ratingCount;
   final bool isVerified;
+  final bool nidVerified;
   final String? district;
+  final String? address;
   final String? avatarUrl;
   final String? email;
   final int? totalOrders;
   final int? totalListings;
+  final DateTime? createdAt;
 
   const DirectoryUser({
     required this.id,
@@ -1232,12 +1236,16 @@ class DirectoryUser {
     required this.phone,
     required this.role,
     this.rating = 0.0,
+    this.ratingCount = 0,
     this.isVerified = false,
+    this.nidVerified = false,
     this.district,
+    this.address,
     this.avatarUrl,
     this.email,
     this.totalOrders,
     this.totalListings,
+    this.createdAt,
   });
 
   factory DirectoryUser.fromJson(
@@ -1248,6 +1256,13 @@ class DirectoryUser {
       if (v == null) return 0.0;
       if (v is num) return v.toDouble();
       return double.tryParse(v.toString()) ?? 0.0;
+    }
+
+    int parseInt(dynamic v) {
+      if (v == null) return 0;
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      return int.tryParse(v.toString()) ?? 0;
     }
 
     String? parseOpt(dynamic v) {
@@ -1263,20 +1278,26 @@ class DirectoryUser {
             ? UserRole.farmer
             : (roleStr == 'admin' ? UserRole.admin : fallbackRole));
 
+    final createdRaw = json['createdAt'] ?? json['created_at'];
+
     return DirectoryUser(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
       name: parseOpt(json['name'] ?? json['fullName']) ?? 'User',
       phone: (json['phone'] ?? '').toString(),
       role: role,
       rating: parseDouble(json['rating']),
+      ratingCount: parseInt(json['ratingCount'] ?? json['rating_count']),
       isVerified: json['isVerified'] == true || json['is_verified'] == true,
+      nidVerified: json['nidVerified'] == true || json['nid_verified'] == true,
       district: parseOpt(json['district']),
+      address: parseOpt(json['address']),
       avatarUrl: parseOpt(json['avatarUrl'] ?? json['avatar_url'] ?? json['avatar']),
       email: parseOpt(json['email']),
       totalOrders: json['totalOrders'] is num ? (json['totalOrders'] as num).toInt() : null,
       totalListings: json['totalProducts'] is num
           ? (json['totalProducts'] as num).toInt()
           : (json['totalDemands'] is num ? (json['totalDemands'] as num).toInt() : null),
+      createdAt: createdRaw != null ? DateTime.tryParse(createdRaw.toString()) : null,
     );
   }
 }
