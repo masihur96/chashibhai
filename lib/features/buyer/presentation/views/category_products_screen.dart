@@ -18,8 +18,13 @@ import './product_details.dart';
 
 class CategoryProductsScreen extends StatefulWidget {
   final String category;
+  final VoidCallback? onOpenDrawer;
 
-  const CategoryProductsScreen({super.key, required this.category});
+  const CategoryProductsScreen({
+    super.key,
+    required this.category,
+    this.onOpenDrawer,
+  });
 
   @override
   State<CategoryProductsScreen> createState() => _CategoryProductsScreenState();
@@ -121,6 +126,13 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F8),
       appBar: AppBar(
+        leading: widget.onOpenDrawer != null
+            ? IconButton(
+                icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                tooltip: 'Menu',
+                onPressed: widget.onOpenDrawer,
+              )
+            : null,
         title: Text(
           _selectedCategory == 'All'
               ? 'All Products'

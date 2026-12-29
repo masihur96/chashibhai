@@ -17,7 +17,9 @@ import '../../../wallet/data/datasources/wallet_remote_data_source.dart';
 import '../../../wallet/presentation/state/order_provider.dart';
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  final VoidCallback? onOpenDrawer;
+
+  const OrdersScreen({super.key, this.onOpenDrawer});
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -121,6 +123,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F8),
       appBar: AppBar(
+        leading: widget.onOpenDrawer != null
+            ? IconButton(
+                icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                tooltip: 'Menu',
+                onPressed: widget.onOpenDrawer,
+              )
+            : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

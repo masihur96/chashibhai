@@ -114,9 +114,9 @@ class _UnifiedMarketplaceScreenState extends State<UnifiedMarketplaceScreen> {
               ).then((_) => _marketplaceKey.currentState?.refreshAll());
             },
           ),
-          const DemandMarketplaceScreen(),
-          const CategoryProductsScreen(category: 'All'),
-          const OrdersScreen(),
+          DemandMarketplaceScreen(onOpenDrawer: _openDrawer),
+          CategoryProductsScreen(category: 'All', onOpenDrawer: _openDrawer),
+          OrdersScreen(onOpenDrawer: _openDrawer),
         ],
       ),
       floatingActionButton: _buildCenterActionFab(context, authProvider),

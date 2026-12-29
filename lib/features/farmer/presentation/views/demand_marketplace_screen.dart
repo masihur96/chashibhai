@@ -21,7 +21,9 @@ import './demand_details_screen.dart';
 import './widgets/submit_demand_offer_sheet.dart';
 
 class DemandMarketplaceScreen extends StatefulWidget {
-  const DemandMarketplaceScreen({super.key});
+  final VoidCallback? onOpenDrawer;
+
+  const DemandMarketplaceScreen({super.key, this.onOpenDrawer});
 
   @override
   State<DemandMarketplaceScreen> createState() =>
@@ -230,6 +232,13 @@ class _DemandMarketplaceScreenState extends State<DemandMarketplaceScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F8),
       appBar: AppBar(
+        leading: widget.onOpenDrawer != null
+            ? IconButton(
+                icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                tooltip: 'Menu',
+                onPressed: widget.onOpenDrawer,
+              )
+            : null,
         title: Text(
           'Demand Marketplace',
           style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
