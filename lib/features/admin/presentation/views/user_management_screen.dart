@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/utils/bangla_text_renderer.dart';
@@ -9,6 +8,7 @@ import '../../../account/presentation/state/app_state_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/models/admin_user_model.dart';
 import '../providers/admin_user_provider.dart';
+import 'admin_user_details_screen.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -523,224 +523,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     );
   }
 
-  void _showUserDetailsDialog(
-    BuildContext context,
-    AdminUserModel user,
-    bool isBangla,
-  ) {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 24,
-          vertical: 12,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-        title: Row(
-          children: [
-            _buildAvatar(user, size: 48),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.name,
-                    style: GoogleFonts.outfit(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0F172A),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'ID: ${user.id}',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => Navigator.pop(dialogCtx),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 500,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Divider(),
-                const SizedBox(height: 8),
-                _buildModalDetailRow(
-                  Icons.phone_android_rounded,
-                  isBangla ? 'ফোন নম্বর' : 'Phone',
-                  user.phone,
-                  onCopy: () => _copyToClipboard(user.phone, 'Phone'),
-                ),
-                if (user.email != null && user.email!.isNotEmpty)
-                  _buildModalDetailRow(
-                    Icons.email_outlined,
-                    isBangla ? 'ইমেইল' : 'Email',
-                    user.email!,
-                    onCopy: () => _copyToClipboard(user.email!, 'Email'),
-                  ),
-                if (user.district != null && user.district!.isNotEmpty)
-                  _buildModalDetailRow(
-                    Icons.location_on_outlined,
-                    isBangla ? 'জেলা' : 'District',
-                    user.district!,
-                  ),
-                if (user.nid != null && user.nid!.isNotEmpty)
-                  _buildModalDetailRow(
-                    Icons.badge_outlined,
-                    isBangla ? 'এনআইডি নম্বর' : 'National ID',
-                    user.nid!,
-                  ),
-                _buildModalDetailRow(
-                  Icons.account_balance_wallet_outlined,
-                  isBangla ? 'ব্যালেন্স' : 'Wallet Balance',
-                  isBangla
-                      ? BanglaTextRenderer.formatTaka(user.walletBalance)
-                      : '৳${user.walletBalance.toStringAsFixed(2)}',
-                ),
-                _buildModalDetailRow(
-                  Icons.star_rounded,
-                  isBangla ? 'রেটিং' : 'Rating',
-                  '${user.rating.toStringAsFixed(1)} / 5.0',
-                ),
-                _buildModalDetailRow(
-                  Icons.calendar_today_rounded,
-                  isBangla ? 'যোগদানের তারিখ' : 'Member Since',
-                  user.createdAt != null
-                      ? DateFormat(
-                          'dd MMM yyyy, hh:mm a',
-                        ).format(user.createdAt!)
-                      : 'N/A',
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _buildRoleBadge(user.role, isBangla),
-                    const SizedBox(width: 8),
-                    _buildVerificationBadge(user.isVerified, isBangla),
-                    const SizedBox(width: 8),
-                    _buildBanBadge(user.isBanned, isBangla),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          ElevatedButton.icon(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              _showVerifyDialog(context, user, isBangla);
-            },
-            icon: Icon(
-              user.isVerified
-                  ? Icons.pending_actions_rounded
-                  : Icons.check_circle_outline,
-              size: 18,
-            ),
-            label: Text(
-              user.isVerified
-                  ? (isBangla ? 'যাচাইকরণ প্রত্যাহার' : 'Revoke Verification')
-                  : (isBangla ? 'কেওয়াইসি অনুমোদন করুন' : 'Approve KYC'),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: user.isVerified
-                  ? Colors.amber.shade800
-                  : const Color(0xFF2E7D32),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-          OutlinedButton.icon(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              _showBanDialog(context, user, isBangla);
-            },
-            icon: Icon(
-              user.isBanned ? Icons.lock_open_rounded : Icons.block_rounded,
-              size: 18,
-            ),
-            label: Text(
-              user.isBanned
-                  ? (isBangla ? 'স্থগিতাদেশ প্রত্যাহার' : 'Unban Account')
-                  : (isBangla ? 'অ্যাকাউন্ট স্থগিত করুন' : 'Suspend Account'),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: user.isBanned
-                  ? const Color(0xFF2E7D32)
-                  : Colors.red.shade700,
-              side: BorderSide(
-                color: user.isBanned
-                    ? const Color(0xFF2E7D32)
-                    : Colors.red.shade300,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildModalDetailRow(
-    IconData icon,
-    String label,
-    String value, {
-    VoidCallback? onCopy,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: Colors.grey.shade600),
-          const SizedBox(width: 12),
-          Text(
-            '$label: ',
-            style: GoogleFonts.outfit(
-              fontSize: 13,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: GoogleFonts.outfit(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF0F172A),
-              ),
-            ),
-          ),
-          if (onCopy != null)
-            IconButton(
-              icon: Icon(
-                Icons.copy_rounded,
-                size: 16,
-                color: Colors.grey.shade600,
-              ),
-              constraints: const BoxConstraints(),
-              padding: const EdgeInsets.all(4),
-              onPressed: onCopy,
-            ),
-        ],
+  void _openUserDetails(BuildContext context, AdminUserModel user) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AdminUserDetailsScreen(user: user),
       ),
     );
   }
@@ -1305,7 +1091,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         ],
       ),
       child: InkWell(
-        onTap: () => _showUserDetailsDialog(context, user, isBangla),
+        onTap: () => _openUserDetails(context, user),
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -1337,6 +1123,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                             ),
                             _buildRoleBadge(user.role, isBangla),
                             _buildVerificationBadge(user.isVerified, isBangla),
+                            if (!user.isVerified && user.hasAnyKycData)
+                              _buildKycSubmittedBadge(isBangla),
                             if (user.isBanned)
                               _buildBanBadge(user.isBanned, isBangla),
                           ],
@@ -1360,7 +1148,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                               ),
                             _buildDetailChip(
                               Icons.star_rounded,
-                              '${user.rating.toStringAsFixed(1)} ★',
+                              '${user.rating.toStringAsFixed(1)} ★ (${user.ratingCount})',
                               color: const Color(0xFFD97706),
                             ),
                             _buildDetailChip(
@@ -1419,7 +1207,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                     onSelected: (val) {
                       switch (val) {
                         case 'view':
-                          _showUserDetailsDialog(context, user, isBangla);
+                          _openUserDetails(context, user);
                           break;
                         case 'verify':
                           _showVerifyDialog(context, user, isBangla);
@@ -1690,6 +1478,35 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               color: isVerified
                   ? const Color(0xFF2E7D32)
                   : const Color(0xFFD97706),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKycSubmittedBadge(bool isBangla) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE0F2FE),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.badge_outlined,
+            size: 12,
+            color: Color(0xFF0284C7),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isBangla ? 'কেওয়াইসি জমা' : 'KYC SUBMITTED',
+            style: GoogleFonts.outfit(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: const Color(0xFF0284C7),
             ),
           ),
         ],

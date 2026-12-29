@@ -29,6 +29,11 @@ class AdminUserProvider extends ChangeNotifier {
 
   // Getters
   List<AdminUserModel> get users => _users;
+  AdminUserModel? getUserByIdLocal(String userId) {
+    final idx = _users.indexWhere((u) => u.id == userId);
+    return idx != -1 ? _users[idx] : null;
+  }
+
   int get total => _total;
   int get page => _page;
   int get limit => _limit;
@@ -155,6 +160,28 @@ class AdminUserProvider extends ChangeNotifier {
     fetchUsers();
   }
 
+  Future<AdminUserModel?> refreshUser(String userId, {String? token}) async {
+    try {
+      final updated = await _dataSource.getUserById(
+        userId: userId,
+        token: token,
+      );
+      if (updated != null) {
+        final idx = _users.indexWhere((u) => u.id == userId);
+        if (idx != -1) {
+          _users[idx] = updated;
+          notifyListeners();
+        }
+        return updated;
+      }
+    } catch (_) {
+      // Fallback to refreshing the user list if single-user endpoint is unavailable
+    }
+
+    await fetchUsers(token: token, isRefresh: true);
+    return getUserByIdLocal(userId);
+  }
+
   Future<bool> verifyUser({
     required String userId,
     required bool isVerified,
@@ -180,6 +207,7 @@ class AdminUserProvider extends ChangeNotifier {
         notifyListeners();
       }
       if (success && userId.isNotEmpty) {
+        refreshUser(userId, token: token).then((_) {}, onError: (_) {});
         final cleanReason = reason?.trim() ?? '';
         final reasonSuffix =
             cleanReason.isNotEmpty ? ' Reason: $cleanReason' : '';
@@ -233,6 +261,7 @@ class AdminUserProvider extends ChangeNotifier {
         notifyListeners();
       }
       if (success && userId.isNotEmpty) {
+        refreshUser(userId, token: token).then((_) {}, onError: (_) {});
         final cleanReason = reason?.trim() ?? '';
         final reasonSuffix =
             cleanReason.isNotEmpty ? ' Reason: $cleanReason' : '';

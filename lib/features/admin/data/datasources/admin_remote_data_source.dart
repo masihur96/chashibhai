@@ -24,6 +24,11 @@ abstract class AdminRemoteDataSource {
     String? token,
   });
 
+  Future<AdminUserModel?> getUserById({
+    required String userId,
+    String? token,
+  });
+
   Future<bool> verifyUser({
     required String userId,
     required bool isVerified,
@@ -305,6 +310,35 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
         client: _client,
       );
     } catch (_) {}
+    return null;
+  }
+
+  // ─── Get User By ID (GET /api/v1/admin/users/:userId) ──────────────────────
+
+  @override
+  Future<AdminUserModel?> getUserById({
+    required String userId,
+    String? token,
+  }) async {
+    final uri = Uri.parse(ApiPath.adminUserById(userId));
+
+    final decoded = await _sendJsonRequest(
+      method: 'GET',
+      uri: uri,
+      token: token,
+      defaultErrorMessage: 'Failed to load user details',
+    );
+
+    if (decoded is Map<String, dynamic>) {
+      final rawData = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : (decoded['user'] is Map<String, dynamic>
+                ? decoded['user'] as Map<String, dynamic>
+                : decoded);
+      if (rawData.containsKey('id')) {
+        return AdminUserModel.fromJson(rawData);
+      }
+    }
     return null;
   }
 
