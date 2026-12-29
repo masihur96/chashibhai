@@ -536,17 +536,10 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 920),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // _buildSearchBar(languageCode),
-                      // if (authProvider.isAuthenticated) ...[
-                      //   const SizedBox(height: 12),
-                      //   _buildQuickHubShortcuts(context, authProvider),
-                      // ],
-                      // const SizedBox(height: 20),
-
                       // ── Products / Supplies Section ────────────────────────
                       _buildProductsSection(
                         context,
@@ -555,7 +548,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                         authProvider,
                         fmt,
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
 
                       // ── Buyer Demands Section ──────────────────────────────
                       _buildDemandsSection(
@@ -565,7 +558,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
                         authProvider,
                         fmt,
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
 
                       // ── Buying Groups Section ──────────────────────────────
                       _buildGroupsSection(
@@ -1049,6 +1042,7 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
         else if (isFullView)
           ListView.separated(
             shrinkWrap: true,
+            padding: EdgeInsets.zero,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: groups.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -1060,18 +1054,23 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
             ),
           )
         else
-          SizedBox(
-            height: 168,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: groups.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, index) => _GroupCard(
-                group: groups[index],
-                fmt: fmt,
-                isFullWidth: false,
-                onTap: () => _openGroupDetail(context, groups[index]),
-              ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.zero,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int index = 0; index < groups.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 12),
+                  _GroupCard(
+                    group: groups[index],
+                    fmt: fmt,
+                    isFullWidth: false,
+                    onTap: () => _openGroupDetail(context, groups[index]),
+                  ),
+                ],
+              ],
             ),
           ),
       ],
@@ -1136,32 +1135,35 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
             },
           )
         else
-          SizedBox(
-            height: 396,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: demands.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, index) {
-                final demand = demands[index];
-                return SizedBox(
-                  width: 304,
-                  child: DemandCard(
-                    demand: demand,
-                    currencyFormat: fmt,
-                    compact: true,
-                    margin: const EdgeInsets.only(bottom: 6),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DemandDetailsScreen(demand: demand),
-                        ),
-                      ).then((_) => refreshAll());
-                    },
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.zero,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int index = 0; index < demands.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 12),
+                  SizedBox(
+                    width: 304,
+                    child: DemandCard(
+                      demand: demands[index],
+                      currencyFormat: fmt,
+                      compact: true,
+                      margin: EdgeInsets.zero,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                DemandDetailsScreen(demand: demands[index]),
+                          ),
+                        ).then((_) => refreshAll());
+                      },
+                    ),
                   ),
-                );
-              },
+                ],
+              ],
             ),
           ),
       ],
@@ -1367,12 +1369,13 @@ class _MarketplaceTabState extends State<_MarketplaceTab> {
               final crossAxisCount = constraints.maxWidth >= 700 ? 3 : 2;
               return GridView.builder(
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: crossAxisCount,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  childAspectRatio: 0.72,
+                  childAspectRatio: 0.76,
                 ),
                 itemCount: products.length,
                 itemBuilder: (context, index) {
@@ -1474,6 +1477,9 @@ class _SectionHeader extends StatelessWidget {
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
             foregroundColor: AppColors.primary,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1534,7 +1540,7 @@ class _GroupCard extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
