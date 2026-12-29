@@ -186,8 +186,8 @@ class AppDrawer extends StatelessWidget {
                   leading: const Icon(Icons.people_outline_rounded),
                   title: Text(
                     user?.role == UserRole.farmer
-                        ? 'Verified Buyers'
-                        : 'Verified Farmers',
+                        ? 'Buyers'
+                        : 'Farmers',
                   ),
                   onTap: () async {
                     Navigator.pop(context);
