@@ -26,6 +26,7 @@ class OrdersScreen extends StatefulWidget {
 class _OrdersScreenState extends State<OrdersScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _isFilterExpanded = false;
 
   static const Map<String, String> _statusFilters = {
     'all': 'All',
@@ -309,88 +310,224 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Widget _buildSearchAndFilters(String selectedStatus, bool isLoading) {
+    final hasStatusFilter = selectedStatus != 'all';
+
     return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          bottom: BorderSide(color: Colors.grey.shade200),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _searchController,
-            onChanged: (val) => setState(() => _searchQuery = val),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Search product, order ID, buyer, farmer, district...',
-              hintStyle: TextStyle(
-                color: Colors.grey.shade500,
-                fontSize: 13.5,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (val) => setState(() => _searchQuery = val),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search product, order ID, buyer, farmer, district...',
+                    hintStyle: TextStyle(
+                      color: Colors.grey.shade500,
+                      fontSize: 13.5,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      color: Colors.grey.shade600,
+                      size: 20,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: const Color(0xFFF4F6F8),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
               ),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: Colors.grey.shade600,
-                size: 20,
-              ),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                  : null,
-              filled: true,
-              fillColor: const Color(0xFFF4F6F8),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 10,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
+              const SizedBox(width: 10),
+              _buildFilterToggleButton(hasStatusFilter ? 1 : 0),
+            ],
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _statusFilters.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final entry = _statusFilters.entries.elementAt(index);
-                final isSelected = selectedStatus == entry.key;
-                return FilterChip(
-                  label: Text(entry.value),
-                  selected: isSelected,
-                  onSelected: isLoading
-                      ? null
-                      : (_) => _loadOrders(status: entry.key, page: 1),
-                  selectedColor: AppColors.primary.withValues(alpha: 0.14),
-                  checkmarkColor: AppColors.primary,
-                  backgroundColor: const Color(0xFFF4F6F8),
-                  side: BorderSide(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.45)
-                        : Colors.transparent,
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Status',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      if (hasStatusFilter)
+                        TextButton(
+                          onPressed: isLoading
+                              ? null
+                              : () => _loadOrders(status: 'all', page: 1),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            'Clear',
+                            style: GoogleFonts.outfit(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _statusFilters.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final entry = _statusFilters.entries.elementAt(index);
+                        final isSelected = selectedStatus == entry.key;
+                        return FilterChip(
+                          label: Text(entry.value),
+                          selected: isSelected,
+                          onSelected: isLoading
+                              ? null
+                              : (_) => _loadOrders(status: entry.key, page: 1),
+                          selectedColor:
+                              AppColors.primary.withValues(alpha: 0.14),
+                          checkmarkColor: AppColors.primary,
+                          backgroundColor: const Color(0xFFF4F6F8),
+                          side: BorderSide(
+                            color: isSelected
+                                ? AppColors.primary.withValues(alpha: 0.45)
+                                : Colors.transparent,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected
+                                ? AppColors.primaryDark
+                                : Colors.grey.shade700,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? AppColors.primaryDark
-                        : Colors.grey.shade700,
-                  ),
-                );
-              },
+                ],
+              ),
             ),
+            crossFadeState: _isFilterExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 220),
+            sizeCurve: Curves.easeOutCubic,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFilterToggleButton(int activeCount) {
+    final highlighted = _isFilterExpanded || activeCount > 0;
+
+    return Tooltip(
+      message: _isFilterExpanded ? 'Hide Filters' : 'Show Filters',
+      child: Material(
+        color: highlighted ? AppColors.primary : const Color(0xFFF4F6F8),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: () => setState(() => _isFilterExpanded = !_isFilterExpanded),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: highlighted ? AppColors.primary : Colors.grey.shade300,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  _isFilterExpanded
+                      ? Icons.filter_list_off_rounded
+                      : Icons.tune_rounded,
+                  size: 21,
+                  color: highlighted ? Colors.white : AppColors.textPrimary,
+                ),
+                if (!_isFilterExpanded && activeCount > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.outfit(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
