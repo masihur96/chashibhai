@@ -229,8 +229,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 24),
 
                     // 4. Action Buttons (Edit Profile + Logout)
-                    _buildActionButtons(context, languageCode),
-                    const SizedBox(height: 28),
+
                   ],
                 ),
               ),
@@ -286,45 +285,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
       actions: [
-        // Refresh profile button
-        if (authProvider.token != null && authProvider.token!.isNotEmpty)
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 22),
-            tooltip: 'Refresh Profile',
-            onPressed: () async {
-              final token = authProvider.token!;
-              await authProvider.fetchCurrentUser(token);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Row(
-                      children: [
-                        const Icon(Icons.check_circle_outline, color: Colors.white, size: 18),
-                        const SizedBox(width: 8),
-                        Text(
-                          languageCode == 'bn' ? 'প্রোফাইল আপডেট হয়েছে' : 'Profile refreshed successfully',
-                          style: GoogleFonts.outfit(fontWeight: FontWeight.w500),
-                        ),
-                      ],
-                    ),
-                    duration: const Duration(seconds: 1),
-                    backgroundColor: AppColors.primary,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                );
-              }
-            },
-          ),
-        const Padding(
-          padding: EdgeInsets.only(right: 12),
-          child: LanguageToggleButton(
-            compact: true,
-            activeColor: Colors.white,
-            backgroundColor: Colors.white24,
-            inactiveColor: Colors.white70,
-          ),
+        IconButton(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const EditProfileScreen()),
+            );
+          },
+          icon: const Icon(Icons.edit_outlined, size: 18),
+
         ),
+        IconButton(
+          onPressed: () => _confirmLogout(context, languageCode),
+          icon: const Icon(Icons.logout_rounded, size: 18, color: Colors.redAccent),
+
+
+        ),
+
+        const SizedBox(height: 28),
+
       ],
       flexibleSpace: FlexibleSpaceBar(
         collapseMode: CollapseMode.pin,
@@ -515,21 +494,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.edit_rounded, color: Colors.white70, size: 10),
-                const SizedBox(width: 3),
-                Text(
-                  'edit_profile'.tr(languageCode),
-                  style: GoogleFonts.outfit(
-                    color: Colors.white.withValues(alpha: 0.75),
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
             Text(
               displayBalance,
               style: GoogleFonts.outfit(
@@ -897,60 +861,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // ─── Action Buttons (Edit Profile + Logout) ───────────────────────────────────
 
-  Widget _buildActionButtons(BuildContext context, String languageCode) {
-    return Column(
-      children: [
-        // Primary: Edit Profile
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: ElevatedButton.icon(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const EditProfileScreen()),
-              );
-            },
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: Text(
-              'edit_profile'.tr(languageCode),
-              style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              elevation: 1,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Secondary: Logout with Confirmation
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: OutlinedButton.icon(
-            onPressed: () => _confirmLogout(context, languageCode),
-            icon: const Icon(Icons.logout_rounded, size: 18, color: Colors.redAccent),
-            label: Text(
-              'logout'.tr(languageCode),
-              style: GoogleFonts.outfit(
-                fontSize: 15,
-                color: Colors.redAccent,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(color: Colors.red.shade300, width: 1.2),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              backgroundColor: Colors.white,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
   Widget _buildGuestProfileView(
     BuildContext context,
