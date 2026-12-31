@@ -1255,7 +1255,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                   note: root.note,
                   isRoot: true,
                   bubbleColor: Colors.white,
-                  footer: buildItemActions(root),
+                  footer: replies.isEmpty ? buildItemActions(root) : null,
                 ),
               ),
             ],
@@ -1312,7 +1312,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                             bubbleColor: reply.isFarmer
                                 ? const Color(0xFFF2F8F3)
                                 : const Color(0xFFF1F6FD),
-                            footer: buildItemActions(reply),
+                            footer: isLast ? buildItemActions(reply) : null,
                           ),
                         ),
                       ],

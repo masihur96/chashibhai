@@ -215,14 +215,30 @@ List<Bid> _sampleBids() {
   ];
 }
 
+class _FakeFarmerAuthProvider extends AuthProvider {
+  @override
+  UserRole get userRole => UserRole.farmer;
+
+  @override
+  AppUser? get currentUser => AppUser(
+        id: 'f1',
+        name: 'Karim kaka',
+        phone: '01700000000',
+        role: UserRole.farmer,
+      );
+}
+
 Widget _wrapScreen({
   required Product product,
   required _FakeBuyerRepository fakeRepo,
+  AuthProvider? authProvider,
 }) {
   fakeRepo.productToReturn = product;
   return MultiProvider(
     providers: [
-      ChangeNotifierProvider(create: (_) => AuthProvider()),
+      ChangeNotifierProvider<AuthProvider>(
+        create: (_) => authProvider ?? AuthProvider(),
+      ),
       ChangeNotifierProvider(
         create: (_) => ProductProvider(
           buyerRepository: fakeRepo,
@@ -394,7 +410,11 @@ void main() {
         ..bidsToReturn = _sampleBids();
 
       await tester.pumpWidget(
-        _wrapScreen(product: _makeProduct(TradeType.negotiation), fakeRepo: repo),
+        _wrapScreen(
+          product: _makeProduct(TradeType.negotiation),
+          fakeRepo: repo,
+          authProvider: _FakeFarmerAuthProvider(),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -444,6 +464,68 @@ void main() {
       expect(find.text('Arch Anaya Rohman'), findsOneWidget);
       expect(find.text('Auction Bids & Comments'), findsOneWidget);
       expect(find.text('Rahim Traders'), findsOneWidget);
+    });
+
+    testWidgets('shows Accept and Decline only on last conversation entry', (tester) async {
+      final multiTurnNeg = Negotiation(
+        id: 'neg_multi_farmer',
+        productId: 'p1',
+        buyerId: 'b1',
+        farmerId: 'f1',
+        buyerName: 'Arch Anaya Rohman',
+        farmerName: 'Karim kaka',
+        offerPrice: 30,
+        status: NegotiationStatus.countered,
+        offers: [
+          NegotiationOffer(
+            id: 'off_1',
+            negotiationId: 'neg_multi_farmer',
+            senderId: 'b1',
+            senderName: 'Arch Anaya Rohman',
+            senderRole: 'buyer',
+            amount: 30,
+            note: 'First buyer offer',
+            createdAt: DateTime(2026, 12, 11, 10, 0),
+          ),
+          NegotiationOffer(
+            id: 'off_2',
+            negotiationId: 'neg_multi_farmer',
+            senderId: 'f1',
+            senderName: 'Karim kaka',
+            senderRole: 'farmer',
+            amount: 38,
+            note: 'Farmer counter',
+            createdAt: DateTime(2026, 12, 11, 11, 0),
+          ),
+          NegotiationOffer(
+            id: 'off_3',
+            negotiationId: 'neg_multi_farmer',
+            senderId: 'b1',
+            senderName: 'Arch Anaya Rohman',
+            senderRole: 'buyer',
+            amount: 34,
+            note: 'Latest buyer offer',
+            createdAt: DateTime(2026, 12, 11, 12, 0),
+          ),
+        ],
+      );
+
+      final repo = _FakeBuyerRepository()
+        ..negotiationsToReturn = [multiTurnNeg];
+
+      await tester.pumpWidget(
+        _wrapScreen(
+          product: _makeProduct(TradeType.negotiation),
+          fakeRepo: repo,
+          authProvider: _FakeFarmerAuthProvider(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Even though there are 2 buyer offers (off_1 and off_3),
+      // Accept and Decline must appear only once — on the last conversation entry.
+      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text('Decline'), findsOneWidget);
     });
   });
 }
