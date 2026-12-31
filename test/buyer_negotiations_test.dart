@@ -17,6 +17,7 @@ import 'package:chashibhai/features/buyer/presentation/views/negotiations_list_s
 import 'package:chashibhai/features/buyer/presentation/views/product_details.dart';
 import 'package:chashibhai/features/farmer/domain/repositories/farmer_repository.dart';
 import 'package:chashibhai/features/wallet/presentation/state/order_provider.dart';
+import 'package:chashibhai/features/wallet/presentation/views/deposit_screen.dart';
 import 'package:chashibhai/features/wallet/presentation/views/wallet_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +153,7 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
   String? lastOfferNote;
   String? lastAcceptedId;
   String? lastRejectedId;
+  Exception? acceptErrorToThrow;
 
   final List<Negotiation> mockList = [
     Negotiation(
@@ -287,6 +289,9 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
   }) async {
     lastAcceptedId = negotiationId;
     lastToken = token;
+    if (acceptErrorToThrow != null) {
+      throw acceptErrorToThrow!;
+    }
     final current = mockList.firstWhere(
       (n) => n.id == negotiationId,
       orElse: () => mockList.first,
@@ -326,6 +331,26 @@ class TestNegotiationsMockRepository extends Fake implements BuyerRepository {
 }
 
 class _FakeFarmerRepo extends Fake implements FarmerRepository {}
+
+class _FakeFarmerAuthProvider extends AuthProvider {
+  @override
+  bool get isAuthenticated => true;
+
+  @override
+  UserRole get userRole => UserRole.farmer;
+
+  @override
+  String? get token => 'test_token';
+
+  @override
+  AppUser? get currentUser => AppUser(
+    id: 'f1',
+    name: 'Farmer Abdul',
+    phone: '8801407070312',
+    role: UserRole.farmer,
+    walletBalance: 0.0,
+  );
+}
 
 class _FakeBuyerAuthProvider extends AuthProvider {
   final double balance;
@@ -1118,6 +1143,94 @@ void main() {
       expect(find.text('Accept'), findsOneWidget);
       expect(find.text('Decline'), findsOneWidget);
       expect(find.text('Counter Offer'), findsNothing);
+    });
+
+    testWidgets('ProductDetailsScreen redirects farmer to DepositScreen on insufficient balance when accepting', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = TestNegotiationsMockRepository()
+        ..acceptErrorToThrow = Exception('Insufficient wallet balance')
+        ..mockList.clear()
+        ..mockList.add(
+          Negotiation(
+            id: 'neg_farmer_insuff',
+            productId: 'p3',
+            buyerId: 'buyer_1',
+            farmerId: 'f1',
+            buyerName: 'Masihur Rahman',
+            farmerName: 'Farmer Abdul',
+            offerPrice: 60,
+            quantity: 10,
+            status: NegotiationStatus.pending,
+            offers: [
+              NegotiationOffer(
+                id: 'off_1',
+                negotiationId: 'neg_farmer_insuff',
+                senderId: 'buyer_1',
+                senderRole: 'buyer',
+                senderName: 'Masihur Rahman',
+                amount: 60,
+                quantity: 10,
+                note: 'Can buy 10kg at 60',
+                createdAt: DateTime(2026, 12, 20, 10, 0),
+              ),
+            ],
+          ),
+        );
+
+      final farmerAuth = _FakeFarmerAuthProvider();
+      final negotiationProvider = NegotiationProvider(buyerRepository: repo);
+      final product = Product(
+        id: 'p3',
+        farmerId: 'f1',
+        farmerName: 'Farmer Abdul',
+        productName: 'Vine Ripened Tomatoes',
+        imageUrl: '',
+        quantity: 150,
+        minimumPrice: 70,
+        tradeType: TradeType.negotiation,
+        startTime: DateTime(2026, 12, 10),
+        endTime: DateTime(2026, 12, 23),
+        category: 'vegetables',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: farmerAuth),
+            ChangeNotifierProvider<DemandProvider>(
+              create: (_) => DemandProvider(buyerRepository: repo),
+            ),
+            ChangeNotifierProvider<ProductProvider>(
+              create: (_) => ProductProvider(
+                farmerRepository: _FakeFarmerRepo(),
+                buyerRepository: repo,
+              ),
+            ),
+            ChangeNotifierProvider<ReviewProvider>(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider<NegotiationProvider>.value(
+              value: negotiationProvider,
+            ),
+            ChangeNotifierProvider<OrderProvider>(create: (_) => OrderProvider()),
+          ],
+          child: MaterialApp(home: ProductDetailsScreen(product: product)),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Accept'));
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Accept Negotiation?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Accept'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DepositScreen), findsOneWidget);
     });
   });
 }

@@ -2626,17 +2626,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
             ),
           ),
         );
-      } else {
+      } else if (!isBuyer && isInsufficientBalanceError) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              !isBuyer && isInsufficientBalanceError && neg.buyerId.isNotEmpty
+              neg.buyerId.isNotEmpty
                   ? 'Buyer has insufficient wallet balance. Notification sent to buyer.'
                   : errorMsg,
             ),
-            backgroundColor: (!isBuyer && isInsufficientBalanceError)
-                ? Colors.orange.shade800
-                : Colors.red.shade700,
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DepositScreen(
+              initialAmount: neg.totalAmount > 0 ? neg.totalAmount : null,
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg),
+            backgroundColor: Colors.red.shade700,
           ),
         );
       }
