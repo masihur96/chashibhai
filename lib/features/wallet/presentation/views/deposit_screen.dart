@@ -23,6 +23,9 @@ class _PaymentMethodOption {
   final String refHint;
   final String refHelper;
   final String noteHint;
+  final String accountTitle;
+  final String accountNumber;
+  final String? accountHolder;
   final List<String> steps;
 
   const _PaymentMethodOption({
@@ -37,6 +40,9 @@ class _PaymentMethodOption {
     required this.refHint,
     required this.refHelper,
     required this.noteHint,
+    required this.accountTitle,
+    required this.accountNumber,
+    this.accountHolder,
     required this.steps,
   });
 }
@@ -66,8 +72,10 @@ class _DepositScreenState extends State<DepositScreen> {
       refHint: 'e.g., TRX987654321',
       refHelper: 'Copy the TrxID from your bKash SMS or in-app receipt.',
       noteHint: 'e.g., Deposit via bKash',
+      accountTitle: 'bKash Number',
+      accountNumber: '01740719204',
       steps: [
-        'Open your bKash app and choose Send Money or Payment.',
+        'Open your bKash app and choose Send Money or Payment to 01740719204.',
         'Transfer the exact deposit amount and note the TrxID.',
         'Enter the TrxID below to verify and credit your wallet.',
       ],
@@ -84,8 +92,10 @@ class _DepositScreenState extends State<DepositScreen> {
       refHint: 'e.g., 72AB34CD56',
       refHelper: 'Copy the TxnID from your Nagad confirmation screen or SMS.',
       noteHint: 'e.g., Deposit via Nagad',
+      accountTitle: 'Nagad Number',
+      accountNumber: '01740719204',
       steps: [
-        'Open your Nagad app and select Send Money or Merchant Pay.',
+        'Open your Nagad app and select Send Money or Merchant Pay to 01740719204.',
         'Complete the transfer and save the confirmation TxnID.',
         'Enter the TxnID below to submit your deposit request.',
       ],
@@ -102,8 +112,11 @@ class _DepositScreenState extends State<DepositScreen> {
       refHint: 'e.g., NPSB20261227001',
       refHelper: 'Use the transfer reference, NPSB tracking, or deposit slip ID.',
       noteHint: 'e.g., Deposit via Bank Transfer',
+      accountTitle: 'City Bank',
+      accountNumber: '2304650333001',
+      accountHolder: 'MD. MASIHUR RAHMAN',
       steps: [
-        'Transfer via NPSB, BEFTN, RTGS, or branch deposit.',
+        'Transfer to City Bank A/C 2304650333001 (MD. MASIHUR RAHMAN) via NPSB, BEFTN, RTGS, or branch deposit.',
         'Keep the bank receipt or online tracking reference ID.',
         'Enter the reference ID below for quick verification.',
       ],
@@ -986,6 +999,99 @@ class _DepositScreenState extends State<DepositScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: option.accentColor.withValues(alpha: 0.28),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        option.accountTitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: option.accentColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SelectableText(
+                        option.accountNumber,
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.4,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      if (option.accountHolder != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          option.accountHolder!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: option.accountNumber));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Copied ${option.accountNumber}'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: option.accentColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 14,
+                          color: option.accentColor,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Copy',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: option.accentColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           ...List.generate(option.steps.length, (i) {
