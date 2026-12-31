@@ -833,7 +833,7 @@ void main() {
       expect(find.text('Confirm Supplier & Place Order'), findsOneWidget);
     });
 
-    testWidgets('ProductDetailsScreen hides Negotiate and shows Counter Offer when negotiation already started',
+    testWidgets('ProductDetailsScreen hides Negotiate and Counter Offer when negotiation already started',
         (tester) async {
       final auth = _FakeAuthProvider()
         ..setTestUser(
@@ -881,7 +881,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Negotiate'), findsNothing);
-      expect(find.text('Counter Offer'), findsWidgets);
+      expect(find.text('Counter Offer'), findsNothing);
     });
   });
 }

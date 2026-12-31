@@ -1982,7 +1982,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   note: root.note,
                   isRoot: true,
                   bubbleColor: const Color(0xFFF8FAFC),
-                  footer: buildItemActions(root),
+                  footer: replies.isEmpty ? buildItemActions(root) : null,
                 ),
               ),
             ],
@@ -2049,7 +2049,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                             bubbleColor: reply.isFarmer
                                 ? const Color(0xFFF3FAF4)
                                 : const Color(0xFFF3F7FE),
-                            footer: buildItemActions(reply),
+                            footer: isLast ? buildItemActions(reply) : null,
                           ),
                         ),
                       ],
@@ -2753,6 +2753,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         activeNegotiation != null &&
         activeNegotiation.status == NegotiationStatus.accepted;
 
+    final showNegotiationButton =
+        _product.tradeType != TradeType.auction && !canCounterExisting;
+    final showBidButton = _product.tradeType != TradeType.negotiation;
+
+    if (!showNegotiationButton && !showBidButton) {
+      return const SizedBox.shrink();
+    }
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -2767,24 +2775,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       ),
       child: Row(
         children: [
-          if (_product.tradeType != TradeType.auction)
+          if (showNegotiationButton)
             Expanded(
-              child: canCounterExisting
-                  ? ElevatedButton.icon(
-                      onPressed: () =>
-                          _showCounterOfferSheet(context, activeNegotiation),
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text(
-                        'Counter Offer',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(0, 50),
-                        backgroundColor: const Color(0xFF1565C0),
-                        foregroundColor: Colors.white,
-                      ),
-                    )
-                  : isAcceptedExisting
+              child: isAcceptedExisting
                   ? OutlinedButton.icon(
                       onPressed: () {
                         Navigator.push(
@@ -2814,8 +2807,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                       child: const Text('Negotiate'),
                     ),
             ),
-          if (_product.tradeType == TradeType.both) const SizedBox(width: 16),
-          if (_product.tradeType != TradeType.negotiation)
+          if (showNegotiationButton && showBidButton) const SizedBox(width: 16),
+          if (showBidButton)
             Expanded(
               flex: 2,
               child: ElevatedButton(

@@ -976,8 +976,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Counter Offer'));
-      await tester.tap(find.text('Counter Offer'));
+      expect(find.text('Counter Offer'), findsNothing);
+      await tester.ensureVisible(find.text('Reply'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(find.text('Submit Counter Offer'), findsOneWidget);
@@ -998,6 +999,125 @@ void main() {
         mockRepository.lastOfferNote,
         'Best price I can do is 44.50 BDT.',
       );
+    });
+
+    testWidgets('ProductDetailsScreen shows Accept and Decline only on last conversation entry', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final multiTurnRepo = TestNegotiationsMockRepository();
+      multiTurnRepo.mockList
+        ..clear()
+        ..add(
+        Negotiation(
+          id: 'neg_multi_01',
+          productId: 'p3',
+          buyerId: 'buyer_1',
+          farmerId: 'f1',
+          buyerName: 'Masihur Rahman',
+          farmerName: 'Farmer Abdul',
+          offerPrice: 60,
+          quantity: 100,
+          status: NegotiationStatus.countered,
+          offers: [
+            NegotiationOffer(
+              id: 'off_1',
+              negotiationId: 'neg_multi_01',
+              senderId: 'buyer_1',
+              senderRole: 'buyer',
+              senderName: 'Masihur Rahman',
+              amount: 60,
+              quantity: 100,
+              note: 'Initial buyer offer',
+              createdAt: DateTime(2026, 12, 20, 10, 0),
+            ),
+            NegotiationOffer(
+              id: 'off_2',
+              negotiationId: 'neg_multi_01',
+              senderId: 'f1',
+              senderRole: 'farmer',
+              senderName: 'Farmer Abdul',
+              amount: 75,
+              quantity: 100,
+              note: 'First farmer counter',
+              createdAt: DateTime(2026, 12, 20, 11, 0),
+            ),
+            NegotiationOffer(
+              id: 'off_3',
+              negotiationId: 'neg_multi_01',
+              senderId: 'buyer_1',
+              senderRole: 'buyer',
+              senderName: 'Masihur Rahman',
+              amount: 68,
+              quantity: 100,
+              note: 'Second buyer counter',
+              createdAt: DateTime(2026, 12, 20, 12, 0),
+            ),
+            NegotiationOffer(
+              id: 'off_4',
+              negotiationId: 'neg_multi_01',
+              senderId: 'f1',
+              senderRole: 'farmer',
+              senderName: 'Farmer Abdul',
+              amount: 72,
+              quantity: 100,
+              note: 'Last farmer counter',
+              createdAt: DateTime(2026, 12, 20, 13, 0),
+            ),
+          ],
+        ),
+      );
+
+      final authProvider = _FakeBuyerAuthProvider();
+      final negotiationProvider = NegotiationProvider(
+        buyerRepository: multiTurnRepo,
+      );
+      final product = Product(
+        id: 'p3',
+        farmerId: 'f1',
+        farmerName: 'Farmer Abdul',
+        productName: 'Vine Ripened Tomatoes',
+        imageUrl: '',
+        quantity: 150,
+        minimumPrice: 70,
+        tradeType: TradeType.negotiation,
+        startTime: DateTime(2026, 12, 10),
+        endTime: DateTime(2026, 12, 23),
+        category: 'vegetables',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<DemandProvider>(
+              create: (_) => DemandProvider(buyerRepository: multiTurnRepo),
+            ),
+            ChangeNotifierProvider<ProductProvider>(
+              create: (_) => ProductProvider(
+                farmerRepository: _FakeFarmerRepo(),
+                buyerRepository: multiTurnRepo,
+              ),
+            ),
+            ChangeNotifierProvider<ReviewProvider>(create: (_) => ReviewProvider()),
+            ChangeNotifierProvider<NegotiationProvider>.value(
+              value: negotiationProvider,
+            ),
+            ChangeNotifierProvider<OrderProvider>(create: (_) => OrderProvider()),
+          ],
+          child: MaterialApp(home: ProductDetailsScreen(product: product)),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Even though there are 2 farmer offers (off_2 and off_4),
+      // Accept and Decline must appear only once — on the last conversation entry.
+      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text('Decline'), findsOneWidget);
+      expect(find.text('Counter Offer'), findsNothing);
     });
   });
 }
