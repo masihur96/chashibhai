@@ -467,6 +467,10 @@ void main() {
     });
 
     testWidgets('shows Accept and Decline only on last conversation entry', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final multiTurnNeg = Negotiation(
         id: 'neg_multi_farmer',
         productId: 'p1',
@@ -522,10 +526,80 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Replies are collapsed by default; tapping the thread conversation expands them.
+      expect(find.text('View 2 replies'), findsOneWidget);
+      expect(find.text('Accept'), findsNothing);
+
+      await tester.ensureVisible(find.text('View 2 replies'));
+      await tester.tap(find.text('View 2 replies'));
+      await tester.pumpAndSettle();
+
       // Even though there are 2 buyer offers (off_1 and off_3),
       // Accept and Decline must appear only once — on the last conversation entry.
       expect(find.text('Accept'), findsOneWidget);
       expect(find.text('Decline'), findsOneWidget);
+      expect(find.text('Unit Price'), findsNWidgets(3));
+      expect(find.text('Quantity'), findsNWidgets(3));
+      expect(find.text('Total Amount'), findsNWidgets(3));
+      expect(find.text('View Details'), findsOneWidget);
+    });
+
+    testWidgets('shows accepted quantity and total amount in top thread tile', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final acceptedNeg = Negotiation(
+        id: 'neg_accepted_farmer',
+        productId: 'p1',
+        buyerId: 'b1',
+        farmerId: 'f1',
+        buyerName: 'Arch Anaya Rohman',
+        farmerName: 'Karim kaka',
+        offerPrice: 30,
+        quantity: 20,
+        status: NegotiationStatus.accepted,
+        offers: [
+          NegotiationOffer(
+            id: 'off_1',
+            negotiationId: 'neg_accepted_farmer',
+            senderId: 'b1',
+            senderName: 'Arch Anaya Rohman',
+            senderRole: 'buyer',
+            amount: 30,
+            quantity: 20,
+            note: 'Initial offer',
+            createdAt: DateTime(2026, 12, 11, 10, 0),
+          ),
+          NegotiationOffer(
+            id: 'off_2',
+            negotiationId: 'neg_accepted_farmer',
+            senderId: 'f1',
+            senderName: 'Karim kaka',
+            senderRole: 'farmer',
+            amount: 35,
+            quantity: 25,
+            note: 'Final agreed offer',
+            createdAt: DateTime(2026, 12, 11, 11, 0),
+          ),
+        ],
+      );
+
+      final repo = _FakeBuyerRepository()
+        ..negotiationsToReturn = [acceptedNeg];
+
+      await tester.pumpWidget(
+        _wrapScreen(
+          product: _makeProduct(TradeType.negotiation),
+          fakeRepo: repo,
+          authProvider: _FakeFarmerAuthProvider(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Accepted Deal'), findsOneWidget);
+      expect(find.text('25 KG'), findsOneWidget);
+      expect(find.text('৳875'), findsOneWidget);
     });
   });
 }
