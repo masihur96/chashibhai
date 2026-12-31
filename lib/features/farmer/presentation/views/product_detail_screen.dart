@@ -561,7 +561,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           ],
 
           // ── Product Meta & ID Card ───────────────────────────────────────
-          _buildMetaInfoCard(product),
+          // _buildMetaInfoCard(product),
         ],
       ),
     );
@@ -2443,60 +2443,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     );
   }
 
-  Widget _buildMetaInfoCard(Product product) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.tag_rounded, size: 18, color: Colors.grey.shade500),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Listing Reference ID',
-                  style: GoogleFonts.outfit(
-                    fontSize: 10,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                Text(
-                  product.id,
-                  style: GoogleFonts.outfit(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            color: AppColors.primary,
-            tooltip: 'Copy ID',
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: product.id));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Product ID copied to clipboard'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
+
 
   // ─── Bottom Action Bar ───────────────────────────────────────────────────────
 
