@@ -563,8 +563,7 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _buildEndpointPill(),
-            const SizedBox(height: 14),
+
             if (error != null && negotiation == null)
               _buildErrorCard(error)
             else if (isLoading && negotiation == null)
@@ -664,47 +663,7 @@ class _NegotiationDetailsScreenState extends State<NegotiationDetailsScreen> {
     );
   }
 
-  Widget _buildEndpointPill() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2E7D32),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: const Text(
-              'GET',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 10,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '/api/v1/negotiations/${widget.negotiationId}',
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+
 
   Widget _buildOverviewCard(Negotiation neg) {
     final statusColor = _statusColor(neg.status);
