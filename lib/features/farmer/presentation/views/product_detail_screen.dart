@@ -455,16 +455,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                       icon: tradeInfo.icon,
                     ),
                     const Spacer(),
-                    if (product.grade != null &&
-                        product.grade!.trim().isNotEmpty) ...[
-                      _buildBadge(
-                        label: 'Grade ${product.grade!.trim()}',
-                        bg: const Color(0xFFE8F5E9),
-                        fg: AppColors.primaryDark,
-                        icon: Icons.verified_outlined,
-                      ),
-                      const SizedBox(width: 6),
-                    ],
                     if (product.category.isNotEmpty)
                       _buildCategoryChip(product.category),
                   ],
