@@ -511,6 +511,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           ),
         ),
         const SizedBox(height: 16),
+        ListingMetricsChartCard(
+          startTime: _product.startTime,
+          endTime: _product.endTime,
+          currentQuantity: _product.quantity,
+          unit: _product.unit,
+          timelineTitle: 'Listing Timeline',
+          quantityLabel: 'Current Stock',
+          statusLabel: _product.quantity > 0 ? 'In Stock' : 'Out of Stock',
+          isExpired: _product.status.toLowerCase() == 'expired',
+        ),
+        const SizedBox(height: 16),
         const Divider(),
         const SizedBox(height: 16),
         Text(
@@ -521,17 +532,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         Text(
           'Fresh ${_product.productName} (${_product.quantity.toStringAsFixed(0)} ${_product.unit}) listed under ${_product.category.isNotEmpty ? _product.category : 'General'} for direct B2B farm-to-buyer trade.',
           style: TextStyle(color: Colors.grey[700], height: 1.5),
-        ),
-        const SizedBox(height: 16),
-        ListingMetricsChartCard(
-          startTime: _product.startTime,
-          endTime: _product.endTime,
-          currentQuantity: _product.quantity,
-          unit: _product.unit,
-          timelineTitle: 'Listing Timeline',
-          quantityLabel: 'Current Quantity',
-          statusLabel: _product.quantity > 0 ? 'In Stock' : 'Out of Stock',
-          isExpired: _product.status.toLowerCase() == 'expired',
         ),
       ],
     );
