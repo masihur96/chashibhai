@@ -33,8 +33,13 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
   late final TextEditingController _callingPriceController;
   late final TextEditingController _locationController;
   late final TextEditingController _imageUrlController;
+  late final TextEditingController _customGradeController;
+  late final TextEditingController _gradeDescriptionController;
 
   String _imageUrl = '';
+  String _grade = '';
+  bool _isCustomGrade = false;
+  final List<String> _gradeOptions = ['', 'A', 'B', 'C', 'custom'];
   List<String> _selectedBuyerIds = [];
   bool _isInit = false;
   late DateTime _expiryDate;
@@ -83,6 +88,22 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
     );
     _imageUrl = existing?.imageUrl ?? '';
     _imageUrlController = TextEditingController(text: _imageUrl);
+    _customGradeController = TextEditingController();
+    _gradeDescriptionController = TextEditingController(
+      text: existing?.gradeDescription ?? '',
+    );
+    final existingGrade = existing?.grade?.trim() ?? '';
+    if (existingGrade.isEmpty) {
+      _grade = '';
+      _isCustomGrade = false;
+    } else if (_gradeOptions.contains(existingGrade)) {
+      _grade = existingGrade;
+      _isCustomGrade = false;
+    } else {
+      _grade = 'custom';
+      _isCustomGrade = true;
+      _customGradeController.text = existingGrade;
+    }
     _imageSourceType = _imageUrl.isNotEmpty ? 'uploaded' : 'none';
     _tradeType = existing?.tradeType ?? TradeType.both;
     _expiryDate = existing?.expiryTime ?? _defaultExpiryDate();
@@ -98,6 +119,8 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
     _callingPriceController.dispose();
     _locationController.dispose();
     _imageUrlController.dispose();
+    _customGradeController.dispose();
+    _gradeDescriptionController.dispose();
     super.dispose();
   }
 
@@ -444,6 +467,10 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
 
       final qty = double.tryParse(_quantityController.text.trim()) ?? 0;
       final price = double.tryParse(_callingPriceController.text.trim()) ?? 0;
+      final finalGrade = _isCustomGrade
+          ? _customGradeController.text.trim()
+          : _grade.trim();
+      final finalGradeDescription = _gradeDescriptionController.text.trim();
 
       if (_isEditMode) {
         setState(() => _submissionStatus = 'Saving changes...');
@@ -457,6 +484,9 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
           imageUrl: effectiveImageUrl.isNotEmpty
               ? effectiveImageUrl
               : widget.existingDemand!.imageUrl,
+          grade: finalGrade.isNotEmpty ? finalGrade : null,
+          gradeDescription:
+              finalGradeDescription.isNotEmpty ? finalGradeDescription : null,
         );
         final updated = await demandProvider.updateDemand(
           demandId: widget.existingDemand!.id,
@@ -484,6 +514,9 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
         expiryTime: _expiryDate,
         tradeType: _tradeType.name.toLowerCase(),
         imageUrl: effectiveImageUrl,
+        grade: finalGrade.isNotEmpty ? finalGrade : null,
+        gradeDescription:
+            finalGradeDescription.isNotEmpty ? finalGradeDescription : null,
       );
 
       final demand = await demandProvider.createDemand(
@@ -844,6 +877,63 @@ class _PostDemandScreenState extends State<PostDemandScreen> {
                   prefixIcon: Icon(Icons.location_on_outlined),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _grade,
+                      decoration: const InputDecoration(
+                        labelText: 'Grade (Optional)',
+                        prefixIcon: Icon(Icons.verified_outlined),
+                      ),
+                      items: _gradeOptions.map((g) {
+                        final label = g.isEmpty
+                            ? 'Not specified'
+                            : (g == 'custom' ? 'Custom...' : 'Grade $g');
+                        return DropdownMenuItem<String>(
+                          value: g,
+                          child: Text(label),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _grade = val;
+                            _isCustomGrade = val == 'custom';
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  if (_isCustomGrade) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: TextFormField(
+                        controller: _customGradeController,
+                        decoration: const InputDecoration(
+                          labelText: 'Custom Grade',
+                          hintText: 'e.g., A+',
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _gradeDescriptionController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Grade Description (Optional)',
+                  hintText:
+                      'e.g., Premium quality, uniform grain size, <12% moisture',
+                  prefixIcon: Icon(Icons.description_outlined),
+                ),
               ),
               const SizedBox(height: 24),
               Text(

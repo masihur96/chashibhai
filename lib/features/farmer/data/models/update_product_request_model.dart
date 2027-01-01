@@ -5,6 +5,8 @@ class UpdateProductRequestModel {
   final double minimumPrice;
   final String tradeType;
   final String category;
+  final String? grade;
+  final String? gradeDescription;
   final String status;
   final DateTime startTime;
   final DateTime endTime;
@@ -18,6 +20,8 @@ class UpdateProductRequestModel {
     required this.minimumPrice,
     this.tradeType = 'both',
     required this.category,
+    this.grade,
+    this.gradeDescription,
     this.status = 'active',
     required this.startTime,
     required this.endTime,
@@ -49,6 +53,11 @@ class UpdateProductRequestModel {
       'tradeType': tradeType,
       'trade_type': tradeType,
       'category': category,
+      if (grade != null && grade!.trim().isNotEmpty) 'grade': grade!.trim(),
+      if (gradeDescription != null && gradeDescription!.trim().isNotEmpty) ...{
+        'gradeDescription': gradeDescription!.trim(),
+        'grade_description': gradeDescription!.trim(),
+      },
       'status': status,
       'startTime': startTimeIso,
       'start_time': startTimeIso,
@@ -81,6 +90,9 @@ class UpdateProductRequestModel {
       minimumPrice: ((json['minimumPrice'] ?? json['minimum_price']) as num?)?.toDouble() ?? 0.0,
       tradeType: (json['tradeType'] ?? json['trade_type'] ?? 'both').toString(),
       category: (json['category'] ?? '').toString(),
+      grade: json['grade']?.toString(),
+      gradeDescription:
+          (json['gradeDescription'] ?? json['grade_description'])?.toString(),
       status: (json['status'] ?? 'active').toString(),
       startTime: DateTime.tryParse(
             (json['startTime'] ?? json['start_time'])?.toString() ?? '',

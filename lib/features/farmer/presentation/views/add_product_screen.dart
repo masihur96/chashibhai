@@ -28,11 +28,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
   late final TextEditingController _quantityController;
   late final TextEditingController _priceController;
   late final TextEditingController _customCategoryController;
+  late final TextEditingController _customGradeController;
+  late final TextEditingController _gradeDescriptionController;
 
   String _unit = 'KG';
   TradeType _tradeType = TradeType.both;
   String _category = 'rice';
   bool _isCustomCategory = false;
+  String _grade = '';
+  bool _isCustomGrade = false;
 
   late DateTime _startTime;
   late DateTime _endTime;
@@ -56,6 +60,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
     'custom',
   ];
 
+  final List<String> _gradeOptions = [
+    '',
+    'A',
+    'B',
+    'C',
+    'custom',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -63,6 +75,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _quantityController = TextEditingController();
     _priceController = TextEditingController();
     _customCategoryController = TextEditingController();
+    _customGradeController = TextEditingController();
+    _gradeDescriptionController = TextEditingController();
 
     final now = DateTime.now();
     _startTime = DateTime(now.year, now.month, now.day, now.hour, 0);
@@ -75,6 +89,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _quantityController.dispose();
     _priceController.dispose();
     _customCategoryController.dispose();
+    _customGradeController.dispose();
+    _gradeDescriptionController.dispose();
     super.dispose();
   }
 
@@ -659,6 +675,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
         effectiveImageUrls = [_imageUrl];
       }
 
+      final finalGrade = _isCustomGrade
+          ? _customGradeController.text.trim()
+          : _grade.trim();
+      final finalGradeDescription = _gradeDescriptionController.text.trim();
+
       final request = CreateProductRequestModel(
         productName: _nameController.text.trim(),
         quantity: double.tryParse(_quantityController.text.trim()) ?? 0,
@@ -666,6 +687,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         minimumPrice: double.tryParse(_priceController.text.trim()) ?? 0,
         tradeType: _getTradeTypeString(_tradeType),
         category: finalCategory.isNotEmpty ? finalCategory : 'rice',
+        grade: finalGrade.isNotEmpty ? finalGrade : null,
+        gradeDescription:
+            finalGradeDescription.isNotEmpty ? finalGradeDescription : null,
         startTime: _startTime,
         endTime: _endTime,
         imageUrl: effectiveImageUrl,
@@ -727,6 +751,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
             label: 'List Offline',
             textColor: Colors.white,
             onPressed: () {
+              final finalGrade = _isCustomGrade
+                  ? _customGradeController.text.trim()
+                  : _grade.trim();
+              final finalGradeDescription =
+                  _gradeDescriptionController.text.trim();
+
               final offlineProduct = Product(
                 id: 'p_${DateTime.now().millisecondsSinceEpoch}',
                 farmerId: context.read<AuthProvider>().currentUser?.id ?? 'f1',
@@ -745,6 +775,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 startTime: _startTime,
                 endTime: _endTime,
                 category: finalCategory.isNotEmpty ? finalCategory : 'rice',
+                grade: finalGrade.isNotEmpty ? finalGrade : null,
+                gradeDescription: finalGradeDescription.isNotEmpty
+                    ? finalGradeDescription
+                    : null,
                 status: 'active',
               );
               context.read<ProductProvider>().addProduct(offlineProduct);
@@ -910,6 +944,72 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         .toList(),
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _grade,
+                      decoration: const InputDecoration(
+                        labelText: 'Grade (Optional)',
+                        prefixIcon: Icon(Icons.verified_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(12)),
+                        ),
+                      ),
+                      items: _gradeOptions.map((g) {
+                        final label = g.isEmpty
+                            ? 'Not specified'
+                            : (g == 'custom' ? 'Custom...' : 'Grade $g');
+                        return DropdownMenuItem<String>(
+                          value: g,
+                          child: Text(label),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _grade = val;
+                            _isCustomGrade = val == 'custom';
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  if (_isCustomGrade) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: TextFormField(
+                        controller: _customGradeController,
+                        decoration: const InputDecoration(
+                          labelText: 'Custom Grade',
+                          hintText: 'e.g., A+',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _gradeDescriptionController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Grade Description (Optional)',
+                  hintText:
+                      'e.g., Premium quality, uniform grain size, <12% moisture',
+                  prefixIcon: Icon(Icons.description_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                ),
               ),
               const SizedBox(height: 24),
               Text(

@@ -184,6 +184,8 @@ class Product {
   final DateTime startTime;
   final DateTime endTime;
   final String category;
+  final String? grade;
+  final String? gradeDescription;
   final String status;
   final String? farmerName;
   final String? farmerPhone;
@@ -204,6 +206,8 @@ class Product {
     required this.startTime,
     required this.endTime,
     required this.category,
+    this.grade,
+    this.gradeDescription,
     this.status = 'active',
     this.farmerName,
     this.farmerPhone,
@@ -225,6 +229,8 @@ class Product {
     DateTime? startTime,
     DateTime? endTime,
     String? category,
+    String? grade,
+    String? gradeDescription,
     String? status,
     String? farmerName,
     String? farmerPhone,
@@ -245,6 +251,8 @@ class Product {
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       category: category ?? this.category,
+      grade: grade ?? this.grade,
+      gradeDescription: gradeDescription ?? this.gradeDescription,
       status: status ?? this.status,
       farmerName: farmerName ?? this.farmerName,
       farmerPhone: farmerPhone ?? this.farmerPhone,
@@ -327,6 +335,10 @@ class Product {
       startTime: parseDate(json['startTime'] ?? json['start_time'], DateTime.now()),
       endTime: parseDate(json['endTime'] ?? json['end_time'], DateTime.now().add(const Duration(days: 7))),
       category: (json['category'] ?? '').toString(),
+      grade: parseOptionalString(json['grade']),
+      gradeDescription: parseOptionalString(
+        json['gradeDescription'] ?? json['grade_description'],
+      ),
       status: (json['status'] ?? 'active').toString(),
       farmerName: parseOptionalString(
         farmerMap?['name'] ?? json['farmerName'] ?? json['farmer_name'],
@@ -383,6 +395,11 @@ class Product {
       'tradeType': tradeTypeString,
       'trade_type': tradeTypeString,
       'category': category,
+      if (grade != null && grade!.isNotEmpty) 'grade': grade,
+      if (gradeDescription != null && gradeDescription!.isNotEmpty) ...{
+        'gradeDescription': gradeDescription,
+        'grade_description': gradeDescription,
+      },
       'startTime': startTime.toUtc().toIso8601String(),
       'start_time': startTime.toUtc().toIso8601String(),
       'endTime': endTime.toUtc().toIso8601String(),
@@ -1041,6 +1058,8 @@ class DemandPost {
   final DemandStatus status;
   final TradeType tradeType;
   final String imageUrl;
+  final String? grade;
+  final String? gradeDescription;
   final String? buyerName;
   final String? buyerPhone;
   final String? buyerAvatarUrl;
@@ -1060,6 +1079,8 @@ class DemandPost {
     required this.status,
     required this.tradeType,
     required this.imageUrl,
+    this.grade,
+    this.gradeDescription,
     this.buyerName,
     this.buyerPhone,
     this.buyerAvatarUrl,
@@ -1080,6 +1101,8 @@ class DemandPost {
     DemandStatus? status,
     TradeType? tradeType,
     String? imageUrl,
+    String? grade,
+    String? gradeDescription,
     String? buyerName,
     String? buyerPhone,
     String? buyerAvatarUrl,
@@ -1099,6 +1122,8 @@ class DemandPost {
       status: status ?? this.status,
       tradeType: tradeType ?? this.tradeType,
       imageUrl: imageUrl ?? this.imageUrl,
+      grade: grade ?? this.grade,
+      gradeDescription: gradeDescription ?? this.gradeDescription,
       buyerName: buyerName ?? this.buyerName,
       buyerPhone: buyerPhone ?? this.buyerPhone,
       buyerAvatarUrl: buyerAvatarUrl ?? this.buyerAvatarUrl,
@@ -1161,6 +1186,10 @@ class DemandPost {
       status: parseDemandStatus(json['status']),
       tradeType: parseTradeType(json['tradeType'] ?? json['trade_type']),
       imageUrl: (json['imageUrl'] ?? json['image_url'] ?? '').toString(),
+      grade: parseOptStr(json['grade']),
+      gradeDescription: parseOptStr(
+        json['gradeDescription'] ?? json['grade_description'],
+      ),
       buyerName: parseOptStr(buyerObj?['name'] ?? json['buyerName'] ?? json['buyer_name']),
       buyerPhone: parseOptStr(buyerObj?['phone'] ?? json['buyerPhone'] ?? json['buyer_phone']),
       buyerAvatarUrl: parseOptStr(
@@ -1202,6 +1231,11 @@ class DemandPost {
       'trade_type': tradeType.name,
       'imageUrl': imageUrl,
       'image_url': imageUrl,
+      if (grade != null && grade!.isNotEmpty) 'grade': grade,
+      if (gradeDescription != null && gradeDescription!.isNotEmpty) ...{
+        'gradeDescription': gradeDescription,
+        'grade_description': gradeDescription,
+      },
       if (buyerName != null) 'buyerName': buyerName,
       if (buyerPhone != null) 'buyerPhone': buyerPhone,
       if (buyerAvatarUrl != null) 'buyerAvatarUrl': buyerAvatarUrl,

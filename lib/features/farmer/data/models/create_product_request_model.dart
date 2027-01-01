@@ -5,6 +5,8 @@ class CreateProductRequestModel {
   final double minimumPrice;
   final String tradeType;
   final String category;
+  final String? grade;
+  final String? gradeDescription;
   final DateTime startTime;
   final DateTime endTime;
   final String imageUrl;
@@ -17,6 +19,8 @@ class CreateProductRequestModel {
     required this.minimumPrice,
     this.tradeType = 'both',
     required this.category,
+    this.grade,
+    this.gradeDescription,
     required this.startTime,
     required this.endTime,
     required this.imageUrl,
@@ -47,6 +51,11 @@ class CreateProductRequestModel {
       'tradeType': tradeType,
       'trade_type': tradeType,
       'category': category,
+      if (grade != null && grade!.trim().isNotEmpty) 'grade': grade!.trim(),
+      if (gradeDescription != null && gradeDescription!.trim().isNotEmpty) ...{
+        'gradeDescription': gradeDescription!.trim(),
+        'grade_description': gradeDescription!.trim(),
+      },
       'startTime': startTimeIso,
       'start_time': startTimeIso,
       'endTime': endTimeIso,
@@ -89,6 +98,9 @@ class CreateProductRequestModel {
           0.0,
       tradeType: (json['tradeType'] ?? json['trade_type'] ?? 'both').toString(),
       category: (json['category'] ?? '').toString(),
+      grade: json['grade']?.toString(),
+      gradeDescription:
+          (json['gradeDescription'] ?? json['grade_description'])?.toString(),
       startTime:
           DateTime.tryParse(
             (json['startTime'] ?? json['start_time'])?.toString() ?? '',

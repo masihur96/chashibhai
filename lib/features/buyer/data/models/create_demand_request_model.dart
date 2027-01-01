@@ -6,6 +6,8 @@ class CreateDemandRequestModel {
   final DateTime expiryTime;
   final String tradeType;
   final String imageUrl;
+  final String? grade;
+  final String? gradeDescription;
 
   const CreateDemandRequestModel({
     required this.productName,
@@ -15,6 +17,8 @@ class CreateDemandRequestModel {
     required this.expiryTime,
     this.tradeType = 'both',
     required this.imageUrl,
+    this.grade,
+    this.gradeDescription,
   });
 
   Map<String, dynamic> toJson() {
@@ -34,6 +38,11 @@ class CreateDemandRequestModel {
       'trade_type': tradeType,
       'imageUrl': imageUrl,
       'image_url': imageUrl,
+      if (grade != null && grade!.trim().isNotEmpty) 'grade': grade!.trim(),
+      if (gradeDescription != null && gradeDescription!.trim().isNotEmpty) ...{
+        'gradeDescription': gradeDescription!.trim(),
+        'grade_description': gradeDescription!.trim(),
+      },
     };
   }
 }

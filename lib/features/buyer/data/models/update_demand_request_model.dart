@@ -7,6 +7,8 @@ class UpdateDemandRequestModel {
   final String status;
   final String tradeType;
   final String imageUrl;
+  final String? grade;
+  final String? gradeDescription;
 
   const UpdateDemandRequestModel({
     required this.productName,
@@ -17,6 +19,8 @@ class UpdateDemandRequestModel {
     this.status = 'active',
     this.tradeType = 'both',
     required this.imageUrl,
+    this.grade,
+    this.gradeDescription,
   });
 
   Map<String, dynamic> toJson() {
@@ -37,6 +41,11 @@ class UpdateDemandRequestModel {
       'trade_type': tradeType,
       'imageUrl': imageUrl,
       'image_url': imageUrl,
+      if (grade != null && grade!.trim().isNotEmpty) 'grade': grade!.trim(),
+      if (gradeDescription != null && gradeDescription!.trim().isNotEmpty) ...{
+        'gradeDescription': gradeDescription!.trim(),
+        'grade_description': gradeDescription!.trim(),
+      },
     };
   }
 }
