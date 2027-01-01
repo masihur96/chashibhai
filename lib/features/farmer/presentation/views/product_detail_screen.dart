@@ -570,23 +570,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           _buildQuickStats(product),
           const SizedBox(height: 16),
 
-          // ── Timeline & Quantity Chart Card ──────────────────────────────
-          ListingMetricsChartCard(
-            startTime: product.startTime,
-            endTime: product.endTime,
-            currentQuantity: product.quantity,
-            unit: product.unit,
-            timelineTitle: 'Listing Timeline',
-            quantityLabel: 'Current Stock',
-            statusLabel: product.status.toUpperCase(),
-            isExpired: daysRemaining < 0 ||
-                product.status.toLowerCase() == 'expired',
-          ),
-          const SizedBox(height: 16),
 
-          // ── Trade Terms & Mode Card ──────────────────────────────────────
-          _buildTradeDetailsCard(product, tradeInfo),
-          const SizedBox(height: 16),
+
 
           // ── Dual Mode: Tabbed Auction Bids & Negotiations ────────────────
           if (product.tradeType == TradeType.both) ...[
