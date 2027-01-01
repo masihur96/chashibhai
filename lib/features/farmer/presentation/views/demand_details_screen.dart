@@ -481,7 +481,7 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
@@ -493,7 +493,30 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            if (_demand.grade != null &&
+                _demand.grade!.trim().isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Text(
+                  'Grade ${_demand.grade!.trim()}',
+                  style: GoogleFonts.outfit(
+                    color: AppColors.primaryDark,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
@@ -511,6 +534,18 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
             ),
           ],
         ),
+        if (_demand.gradeDescription != null &&
+            _demand.gradeDescription!.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _demand.gradeDescription!.trim(),
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+        ],
         const SizedBox(height: 6),
         Text(
           '${NumberFormat('#,##0.##').format(_demand.quantity)} KG needed • ${_demand.deliveryLocation}',
@@ -671,76 +706,6 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
           ),
         ),
         const SizedBox(height: 16),
-        if ((_demand.grade != null && _demand.grade!.trim().isNotEmpty) ||
-            (_demand.gradeDescription != null &&
-                _demand.gradeDescription!.trim().isNotEmpty)) ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF6F9F6),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.green.shade100),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.verified_outlined,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Quality & Grade',
-                      style: GoogleFonts.outfit(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (_demand.grade != null &&
-                        _demand.grade!.trim().isNotEmpty) ...[
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5E9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Grade ${_demand.grade!.trim()}',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (_demand.gradeDescription != null &&
-                    _demand.gradeDescription!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _demand.gradeDescription!.trim(),
-                    style: TextStyle(
-                      color: Colors.grey[700],
-                      height: 1.45,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
         const Divider(),
         const SizedBox(height: 12),
         Text(

@@ -300,6 +300,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
@@ -310,6 +311,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                 ),
               ),
             ),
+            if (_product.grade != null &&
+                _product.grade!.trim().isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: const Color(0xFF2E7D32).withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Text(
+                  'Grade ${_product.grade!.trim()}',
+                  style: GoogleFonts.outfit(
+                    color: const Color(0xFF2E7D32),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
@@ -326,6 +351,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
             ),
           ],
         ),
+        if (_product.gradeDescription != null &&
+            _product.gradeDescription!.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _product.gradeDescription!.trim(),
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Text(
           '${_product.quantity} ${_product.unit} available for immediate trade',
@@ -473,72 +510,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           ),
         ),
         const SizedBox(height: 16),
-        if ((_product.grade != null && _product.grade!.trim().isNotEmpty) ||
-            (_product.gradeDescription != null &&
-                _product.gradeDescription!.trim().isNotEmpty)) ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF6F9F6),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.green.shade100),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.verified_outlined,
-                      size: 18,
-                      color: Color(0xFF2E7D32),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Quality & Grade',
-                      style: GoogleFonts.outfit(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (_product.grade != null &&
-                        _product.grade!.trim().isNotEmpty) ...[
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5E9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Grade ${_product.grade!.trim()}',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF2E7D32),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (_product.gradeDescription != null &&
-                    _product.gradeDescription!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _product.gradeDescription!.trim(),
-                    style: TextStyle(color: Colors.grey[700], height: 1.45),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
         const Divider(),
         const SizedBox(height: 16),
         Text(

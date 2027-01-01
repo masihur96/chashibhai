@@ -461,16 +461,45 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 ),
                 const SizedBox(height: 14),
 
-                // Product Name
-                Text(
-                  product.productName,
-                  style: GoogleFonts.outfit(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                    height: 1.25,
-                  ),
+                // Product Name + Grade
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        product.productName,
+                        style: GoogleFonts.outfit(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                    if (product.grade != null &&
+                        product.grade!.trim().isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _buildBadge(
+                        label: 'Grade ${product.grade!.trim()}',
+                        bg: const Color(0xFFE8F5E9),
+                        fg: AppColors.primaryDark,
+                        icon: Icons.verified_outlined,
+                      ),
+                    ],
+                  ],
                 ),
+                if (product.gradeDescription != null &&
+                    product.gradeDescription!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    product.gradeDescription!.trim(),
+                    style: GoogleFonts.outfit(
+                      fontSize: 13.5,
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 const Divider(height: 1, color: Color(0xFFEEEEEE)),
                 const SizedBox(height: 14),
@@ -528,84 +557,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           // ── 4 Quick Stats Grid ───────────────────────────────────────────
           _buildQuickStats(product),
           const SizedBox(height: 16),
-
-          if ((product.grade != null && product.grade!.trim().isNotEmpty) ||
-              (product.gradeDescription != null &&
-                  product.gradeDescription!.trim().isNotEmpty)) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.verified_outlined,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Quality & Grade',
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      if (product.grade != null &&
-                          product.grade!.trim().isNotEmpty) ...[
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F5E9),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Grade ${product.grade!.trim()}',
-                            style: GoogleFonts.outfit(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (product.gradeDescription != null &&
-                      product.gradeDescription!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      product.gradeDescription!.trim(),
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.5,
-                        color: AppColors.textSecondary,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
 
           // ── Timeline & Validity Card ─────────────────────────────────────
           _buildTimelineCard(product, daysRemaining),
