@@ -541,19 +541,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           ),
         ),
         const SizedBox(height: 16),
-        ListingMetricsChartCard(
-          startTime: _product.startTime,
-          endTime: _product.endTime,
-          currentQuantity: _product.quantity,
-          unit: _product.unit,
-          timelineTitle: 'Listing Timeline',
-          quantityLabel: 'Current Stock',
-          statusLabel: _product.quantity > 0 ? 'In Stock' : 'Out of Stock',
-          isExpired: _product.status.toLowerCase() == 'expired',
-        ),
-        const SizedBox(height: 16),
-        const Divider(),
-        const SizedBox(height: 16),
+
         Text(
           'Product Description',
           style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold),
