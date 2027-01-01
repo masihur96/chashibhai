@@ -200,6 +200,63 @@ class _DemandCardState extends State<DemandCard> {
                             ],
                           ),
                           SizedBox(height: widget.compact ? 8 : 10),
+                          if ((demand.grade != null &&
+                                  demand.grade!.trim().isNotEmpty) ||
+                              (demand.gradeDescription != null &&
+                                  demand.gradeDescription!
+                                      .trim()
+                                      .isNotEmpty)) ...[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                if (demand.grade != null &&
+                                    demand.grade!.trim().isNotEmpty) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE8F5E9),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: AppColors.primary.withValues(
+                                          alpha: 0.25,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Grade ${demand.grade!.trim()}',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                  if (demand.gradeDescription != null &&
+                                      demand.gradeDescription!
+                                          .trim()
+                                          .isNotEmpty)
+                                    const SizedBox(width: 8),
+                                ],
+                                if (demand.gradeDescription != null &&
+                                    demand.gradeDescription!.trim().isNotEmpty)
+                                  Expanded(
+                                    child: Text(
+                                      demand.gradeDescription!.trim(),
+                                      maxLines: widget.compact ? 1 : 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            SizedBox(height: widget.compact ? 8 : 10),
+                          ],
 
                           // Buyer & Delivery Location Row
                           if (widget.compact)

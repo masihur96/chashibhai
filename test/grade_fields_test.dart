@@ -1,5 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:chashibhai/core/models/models.dart';
+import 'package:chashibhai/core/presentation/widgets/demand_card.dart';
+import 'package:chashibhai/core/presentation/widgets/product_card.dart';
 import 'package:chashibhai/features/farmer/data/models/create_product_request_model.dart';
 import 'package:chashibhai/features/farmer/data/models/update_product_request_model.dart';
 import 'package:chashibhai/features/buyer/data/models/create_demand_request_model.dart';
@@ -169,6 +173,83 @@ void main() {
       expect(
         demand.toJson()['grade_description'],
         'Premium quality, uniform grain size, <12% moisture',
+      );
+    });
+
+    testWidgets('ProductCard displays grade and gradeDescription', (tester) async {
+      final product = Product(
+        id: 'p1',
+        farmerId: 'f1',
+        productName: 'Boro Rice',
+        imageUrl: '',
+        quantity: 500,
+        unit: 'KG',
+        minimumPrice: 45,
+        tradeType: TradeType.both,
+        startTime: DateTime(2026, 11, 20),
+        endTime: DateTime(2026, 11, 25),
+        category: 'rice',
+        grade: 'A',
+        gradeDescription: 'Premium quality, uniform grain size, <12% moisture',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 200,
+              height: 300,
+              child: ProductCard(
+                product: product,
+                currencyFormat: NumberFormat.currency(symbol: '৳', decimalDigits: 0),
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Grade A'), findsOneWidget);
+      expect(
+        find.text('Premium quality, uniform grain size, <12% moisture'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('DemandCard displays grade and gradeDescription', (tester) async {
+      final demand = DemandPost(
+        id: 'd1',
+        buyerId: 'b1',
+        productName: 'Boro Rice',
+        quantity: 500,
+        callingPrice: 45,
+        deliveryLocation: 'Dhaka',
+        expiryTime: DateTime.now().add(const Duration(days: 5)),
+        status: DemandStatus.active,
+        tradeType: TradeType.both,
+        imageUrl: '',
+        grade: 'A',
+        gradeDescription: 'Premium quality, uniform grain size, <12% moisture',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DemandCard(
+                demand: demand,
+                currencyFormat: NumberFormat.currency(symbol: '৳', decimalDigits: 0),
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Grade A'), findsOneWidget);
+      expect(
+        find.text('Premium quality, uniform grain size, <12% moisture'),
+        findsOneWidget,
       );
     });
   });

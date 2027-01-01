@@ -1752,17 +1752,48 @@ class _MarketplaceProductCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (product.category.isNotEmpty)
-                    Text(
-                      product.category.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
-                        letterSpacing: 0.4,
-                      ),
+                  if (product.category.isNotEmpty ||
+                      (product.grade != null &&
+                          product.grade!.trim().isNotEmpty))
+                    Row(
+                      children: [
+                        if (product.category.isNotEmpty)
+                          Expanded(
+                            child: Text(
+                              product.category.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textSecondary,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        if (product.grade != null &&
+                            product.grade!.trim().isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE8F5E9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Grade ${product.grade!.trim()}',
+                              style: GoogleFonts.outfit(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   const SizedBox(height: 2),
                   Text(
@@ -1775,6 +1806,19 @@ class _MarketplaceProductCard extends StatelessWidget {
                       color: AppColors.textPrimary,
                     ),
                   ),
+                  if (product.gradeDescription != null &&
+                      product.gradeDescription!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      product.gradeDescription!.trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.outfit(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
