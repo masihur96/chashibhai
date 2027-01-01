@@ -598,9 +598,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           ),
           const SizedBox(height: 16),
 
-          // ── 4 Quick Stats Grid ───────────────────────────────────────────
-          _buildQuickStats(product),
-          const SizedBox(height: 16),
 
 
 
@@ -674,38 +671,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     );
   }
 
-  Widget _buildQuickStats(Product product) {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildMetricTile(
-            icon: Icons.scale_rounded,
-            color: const Color(0xFF2E7D32),
-            label: 'Total Stock',
-            value: '${product.quantity} ${product.unit}',
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _buildMetricTile(
-            icon: Icons.category_outlined,
-            color: const Color(0xFFF57C00),
-            label: 'Category',
-            value: product.category.isNotEmpty ? product.category : 'General',
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _buildMetricTile(
-            icon: Icons.gavel_rounded,
-            color: const Color(0xFF1565C0),
-            label: 'Trade Type',
-            value: _getTradeMeta(product.tradeType).label,
-          ),
-        ),
-      ],
-    );
-  }
 
   Widget _buildMetricTile({
     required IconData icon,
