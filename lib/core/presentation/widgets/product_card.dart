@@ -98,16 +98,7 @@ class ProductCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: ListingCountdownBadge(
-                          endTime: product.endTime,
-                          isExpired:
-                              product.status.toLowerCase() == 'expired',
-                          compact: true,
-                        ),
-                      ),
+
                       Positioned(
                         top: 8,
                         right: 8,
@@ -131,39 +122,7 @@ class ProductCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Positioned(
-                        bottom: 8,
-                        left: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.scale_rounded,
-                                size: 11,
-                                color: Color(0xFF81C784),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '$qtyFormatted ${product.unit}',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+
                     ],
                   ),
                 ),
@@ -285,6 +244,24 @@ class ProductCard extends StatelessWidget {
                                 color: AppColors.primary,
                               ),
                             ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.production_quantity_limits_outlined,
+                                size: 11,
+
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '$qtyFormatted ${product.unit}',
+                                style: GoogleFonts.outfit(
+                                  fontSize: 10.5,
+
+                                ),
+                              ),
+                            ],
                           ),
                           if (product.farmerRating != null &&
                               product.farmerRating! > 0)
