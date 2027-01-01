@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:chashibhai/core/models/models.dart';
 import 'package:chashibhai/core/presentation/widgets/demand_card.dart';
+import 'package:chashibhai/core/presentation/widgets/listing_metrics_chart_card.dart';
 import 'package:chashibhai/core/presentation/widgets/product_card.dart';
 import 'package:chashibhai/features/farmer/data/models/create_product_request_model.dart';
 import 'package:chashibhai/features/farmer/data/models/update_product_request_model.dart';
@@ -251,6 +252,32 @@ void main() {
         find.text('Premium quality, uniform grain size, <12% moisture'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('ListingMetricsChartCard renders timeline and quantity charts', (tester) async {
+      final now = DateTime.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ListingMetricsChartCard(
+                startTime: now.subtract(const Duration(days: 2)),
+                endTime: now.add(const Duration(days: 3)),
+                currentQuantity: 500,
+                unit: 'KG',
+                timelineTitle: 'Listing Timeline',
+                quantityLabel: 'Current Quantity',
+                statusLabel: 'In Stock',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Listing Timeline'), findsOneWidget);
+      expect(find.text('Current Quantity'), findsOneWidget);
+      expect(find.text('500 KG'), findsAtLeastNWidgets(1));
+      expect(find.text('In Stock'), findsOneWidget);
     });
   });
 }

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/app_shimmer.dart';
+import '../../../../core/presentation/widgets/listing_metrics_chart_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
@@ -558,8 +559,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           _buildQuickStats(product),
           const SizedBox(height: 16),
 
-          // ── Timeline & Validity Card ─────────────────────────────────────
-          _buildTimelineCard(product, daysRemaining),
+          // ── Timeline & Quantity Chart Card ──────────────────────────────
+          ListingMetricsChartCard(
+            startTime: product.startTime,
+            endTime: product.endTime,
+            currentQuantity: product.quantity,
+            unit: product.unit,
+            timelineTitle: 'Listing Timeline',
+            quantityLabel: 'Current Stock',
+            statusLabel: product.status.toUpperCase(),
+            isExpired: daysRemaining < 0 ||
+                product.status.toLowerCase() == 'expired',
+          ),
           const SizedBox(height: 16),
 
           // ── Trade Terms & Mode Card ──────────────────────────────────────
@@ -720,124 +731,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildTimelineCard(Product product, int daysRemaining) {
-    final dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
-    final isExpired = daysRemaining < 0;
-    final isEndingSoon = daysRemaining >= 0 && daysRemaining <= 2;
-
-    final Color statusColor = isExpired
-        ? AppColors.error
-        : (isEndingSoon ? const Color(0xFFE65100) : AppColors.success);
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.schedule_rounded, color: statusColor, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Listing Timeline',
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  isExpired
-                      ? 'Expired'
-                      : (daysRemaining == 0
-                          ? 'Ends today'
-                          : '$daysRemaining days left'),
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: statusColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          _buildTimelineRow(
-            label: 'Start Time',
-            dateTimeStr: dateFmt.format(product.startTime),
-            icon: Icons.play_circle_outline_rounded,
-            color: Colors.blueGrey,
-          ),
-          const SizedBox(height: 12),
-          _buildTimelineRow(
-            label: 'End / Expiry Time',
-            dateTimeStr: dateFmt.format(product.endTime),
-            icon: Icons.stop_circle_outlined,
-            color: statusColor,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTimelineRow({
-    required String label,
-    required String dateTimeStr,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: GoogleFonts.outfit(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const Spacer(),
-        Text(
-          dateTimeStr,
-          style: GoogleFonts.outfit(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ],
     );
   }
 

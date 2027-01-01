@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/listing_metrics_chart_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 import '../../../../core/utils/auth_guard.dart';
@@ -520,6 +521,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         Text(
           'Fresh ${_product.productName} (${_product.quantity.toStringAsFixed(0)} ${_product.unit}) listed under ${_product.category.isNotEmpty ? _product.category : 'General'} for direct B2B farm-to-buyer trade.',
           style: TextStyle(color: Colors.grey[700], height: 1.5),
+        ),
+        const SizedBox(height: 16),
+        ListingMetricsChartCard(
+          startTime: _product.startTime,
+          endTime: _product.endTime,
+          currentQuantity: _product.quantity,
+          unit: _product.unit,
+          timelineTitle: 'Listing Timeline',
+          quantityLabel: 'Current Quantity',
+          statusLabel: _product.quantity > 0 ? 'In Stock' : 'Out of Stock',
+          isExpired: _product.status.toLowerCase() == 'expired',
         ),
       ],
     );

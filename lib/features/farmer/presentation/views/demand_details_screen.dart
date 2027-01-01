@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/app_shimmer.dart';
+import '../../../../core/presentation/widgets/listing_metrics_chart_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -716,6 +717,17 @@ class _DemandDetailsScreenState extends State<DemandDetailsScreen>
         Text(
           'Buyer is requesting ${NumberFormat('#,##0.##').format(_demand.quantity)} KG of ${_demand.productName} delivered to ${_demand.deliveryLocation} at a target price of ${unitFormat.format(_demand.callingPrice)}/KG. Payments are escrow-protected upon offer acceptance.',
           style: TextStyle(color: Colors.grey[700], height: 1.5, fontSize: 13.5),
+        ),
+        const SizedBox(height: 16),
+        ListingMetricsChartCard(
+          startTime: _demand.createdAt ?? DateTime.now(),
+          endTime: _demand.expiryTime,
+          currentQuantity: _demand.quantity,
+          unit: 'KG',
+          timelineTitle: 'Demand Timeline',
+          quantityLabel: 'Required Quantity',
+          statusLabel: _demand.status.name.toUpperCase(),
+          isExpired: _demand.status == DemandStatus.expired,
         ),
       ],
     );
