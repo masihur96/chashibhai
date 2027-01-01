@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/app_shimmer.dart';
+import '../../../../core/presentation/widgets/listing_countdown_badge.dart';
 import '../../../../core/presentation/widgets/listing_metrics_chart_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -327,6 +328,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                     ],
                   ),
                 ),
+              ),
+            ),
+
+            // Live countdown badge on product image
+            Positioned(
+              bottom: 18,
+              left: 18,
+              child: ListingCountdownBadge(
+                endTime: product.endTime,
+                isExpired: product.status.toLowerCase() == 'expired',
               ),
             ),
 

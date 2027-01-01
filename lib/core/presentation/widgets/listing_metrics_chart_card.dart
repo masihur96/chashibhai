@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,10 +6,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../theme/app_colors.dart';
+import 'listing_countdown_badge.dart';
 
-/// Professional chart card visualizing a listing's timeline progress
+/// Professional chart card visualizing a listing's live countdown timeline
 /// (start -> current -> end) and current available/requested quantity.
-class ListingMetricsChartCard extends StatelessWidget {
+class ListingMetricsChartCard extends StatefulWidget {
   final DateTime startTime;
   final DateTime endTime;
   final double currentQuantity;
@@ -31,43 +33,81 @@ class ListingMetricsChartCard extends StatelessWidget {
   });
 
   @override
+  State<ListingMetricsChartCard> createState() =>
+      _ListingMetricsChartCardState();
+}
+
+class _ListingMetricsChartCardState extends State<ListingMetricsChartCard> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant ListingMetricsChartCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.endTime != widget.endTime ||
+        oldWidget.isExpired != widget.isExpired) {
+      _timer?.cancel();
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
+    if (widget.isExpired ||
+        widget.endTime.difference(DateTime.now()).isNegative) {
+      return;
+    }
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (widget.endTime.difference(DateTime.now()).isNegative) {
+        _timer?.cancel();
+      }
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final totalDuration = endTime.difference(startTime);
-    final elapsedDuration = now.difference(startTime);
+    final totalDuration = widget.endTime.difference(widget.startTime);
+    final elapsedDuration = now.difference(widget.startTime);
 
     double progress;
     if (totalDuration.inSeconds <= 0) {
-      progress = now.isAfter(endTime) ? 1.0 : 0.0;
+      progress = now.isAfter(widget.endTime) ? 1.0 : 0.0;
     } else {
       progress = (elapsedDuration.inSeconds / totalDuration.inSeconds)
           .clamp(0.0, 1.0);
     }
 
-    final remaining = endTime.difference(now);
-    final expired = isExpired || remaining.isNegative;
+    final remaining = widget.endTime.difference(now);
+    final expired = widget.isExpired || remaining.isNegative;
     final endingSoon = !expired && remaining.inHours <= 48;
 
     final Color accentColor = expired
         ? AppColors.error
         : (endingSoon ? const Color(0xFFE65100) : AppColors.primary);
 
-    final String remainingText;
-    if (expired) {
-      remainingText = 'Expired';
-    } else if (remaining.inDays >= 1) {
-      final hrs = remaining.inHours % 24;
-      remainingText = '${remaining.inDays}d ${hrs}h left';
-    } else if (remaining.inHours >= 1) {
-      final mins = remaining.inMinutes % 60;
-      remainingText = '${remaining.inHours}h ${mins}m left';
-    } else {
-      remainingText = '${math.max(0, remaining.inMinutes)}m left';
-    }
+    final String countdownLabel = formatListingCountdown(
+      widget.endTime,
+      isExpired: widget.isExpired,
+    );
+    final String remainingText =
+        expired ? 'Expired' : '$countdownLabel left';
 
     final dateFmt = DateFormat('dd MMM, hh:mm a');
-    final qtyFormatted = NumberFormat('#,##0.##').format(currentQuantity);
-    final double stockRatio = currentQuantity > 0 ? 1.0 : 0.0;
+    final qtyFormatted = NumberFormat('#,##0.##').format(widget.currentQuantity);
+    final double stockRatio = widget.currentQuantity > 0 ? 1.0 : 0.0;
 
     return Container(
       width: double.infinity,
@@ -105,7 +145,7 @@ class ListingMetricsChartCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  timelineTitle,
+                  widget.timelineTitle,
                   style: GoogleFonts.outfit(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -151,7 +191,7 @@ class ListingMetricsChartCard extends StatelessWidget {
             children: [
               _TimelineEndpoint(
                 label: 'Start',
-                value: dateFmt.format(startTime),
+                value: dateFmt.format(widget.startTime),
                 alignEnd: false,
               ),
               Container(
@@ -172,7 +212,7 @@ class ListingMetricsChartCard extends StatelessWidget {
               ),
               _TimelineEndpoint(
                 label: 'End',
-                value: dateFmt.format(endTime),
+                value: dateFmt.format(widget.endTime),
                 alignEnd: true,
               ),
             ],
@@ -182,7 +222,132 @@ class ListingMetricsChartCard extends StatelessWidget {
           Divider(height: 1, color: Colors.grey.shade200),
           const SizedBox(height: 18),
 
-
+          // ── Section 2: Current Quantity Chart ─────────────────────────────
+          Row(
+            children: [
+              SizedBox(
+                width: 82,
+                height: 82,
+                child: CustomPaint(
+                  painter: _QuantityRingPainter(
+                    ratio: stockRatio,
+                    color: widget.currentQuantity > 0
+                        ? AppColors.primary
+                        : Colors.grey.shade400,
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          qtyFormatted,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.outfit(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          widget.unit,
+                          style: GoogleFonts.outfit(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.quantityLabel,
+                            style: GoogleFonts.outfit(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            widget.statusLabel,
+                            style: GoogleFonts.outfit(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '$qtyFormatted ${widget.unit}',
+                      style: GoogleFonts.outfit(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: stockRatio,
+                        minHeight: 8,
+                        backgroundColor: Colors.grey.shade200,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          widget.currentQuantity > 0
+                              ? AppColors.primary
+                              : Colors.grey.shade400,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '0 ${widget.unit}',
+                          style: GoogleFonts.outfit(
+                            fontSize: 10,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '$qtyFormatted ${widget.unit}',
+                          style: GoogleFonts.outfit(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

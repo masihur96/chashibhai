@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/models/models.dart';
 import '../../theme/app_colors.dart';
+import './listing_countdown_badge.dart';
 import './product_image_view.dart';
 
 class ProductCard extends StatelessWidget {
@@ -95,6 +96,16 @@ class ProductCard extends StatelessWidget {
                               stops: const [0.0, 0.5, 1.0],
                             ),
                           ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: ListingCountdownBadge(
+                          endTime: product.endTime,
+                          isExpired:
+                              product.status.toLowerCase() == 'expired',
+                          compact: true,
                         ),
                       ),
                       Positioned(

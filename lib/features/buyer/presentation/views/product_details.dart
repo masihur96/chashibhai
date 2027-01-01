@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/models.dart';
+import '../../../../core/presentation/widgets/listing_countdown_badge.dart';
 import '../../../../core/presentation/widgets/listing_metrics_chart_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/presentation/widgets/reviews_list_sheet.dart';
@@ -284,12 +285,25 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         ),
       ),
       flexibleSpace: FlexibleSpaceBar(
-        background: Hero(
-          tag: _product.id,
-          child: ProductImageView(
-            imageUrl: _product.imageUrl,
-            fit: BoxFit.cover,
-          ),
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            Hero(
+              tag: _product.id,
+              child: ProductImageView(
+                imageUrl: _product.imageUrl,
+                fit: BoxFit.cover,
+              ),
+            ),
+            Positioned(
+              bottom: 14,
+              right: 14,
+              child: ListingCountdownBadge(
+                endTime: _product.endTime,
+                isExpired: _product.status.toLowerCase() == 'expired',
+              ),
+            ),
+          ],
         ),
       ),
     );
