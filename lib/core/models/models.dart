@@ -6,7 +6,7 @@ enum NegotiationStatus { pending, accepted, rejected, countered }
 
 enum DemandStatus { active, expired, fulfilled }
 
-enum OrderStatus { pending, dispatched, delivered, cancelled }
+enum OrderStatus { confirmed, dispatched, delivered, cancelled }
 
 enum TransactionType {
   deposit,
@@ -1675,7 +1675,7 @@ class Order {
         return EscrowPaymentStatus.released;
       case OrderStatus.cancelled:
         return EscrowPaymentStatus.refunded;
-      case OrderStatus.pending:
+      case OrderStatus.confirmed:
       case OrderStatus.dispatched:
         return EscrowPaymentStatus.locked;
     }
@@ -1707,7 +1707,7 @@ class Order {
       return DateTime.tryParse(val.toString());
     }
 
-    final rawStatusStr = (json['status'] ?? 'pending').toString().trim();
+    final rawStatusStr = (json['status'] ?? 'confirmed').toString().trim();
     final lowerStatus = rawStatusStr.toLowerCase();
     OrderStatus parsedStatus;
     if (lowerStatus == 'dispatched' ||
@@ -1721,7 +1721,7 @@ class Order {
         lowerStatus == 'rejected') {
       parsedStatus = OrderStatus.cancelled;
     } else {
-      parsedStatus = OrderStatus.pending;
+      parsedStatus = OrderStatus.confirmed;
     }
 
     final productMap = json['product'] is Map

@@ -129,6 +129,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       if (!mounted) return;
       final orderProvider = context.read<OrderProvider>();
       final authProvider = context.read<AuthProvider>();
+      orderProvider.fetchOrderById(orderId: widget.order.id, token: token).ignore();
       orderProvider
           .fetchWalletBalance(token: token, authProvider: authProvider)
           .ignore();
@@ -327,7 +328,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                           : null,
                     ),
                     if (
-                        (order.status == OrderStatus.pending ||
+                        (order.status == OrderStatus.confirmed ||
                             order.status == OrderStatus.dispatched)) ...[
                       const SizedBox(height: 22),
                       _sectionTitle('Order Actions'),
@@ -338,6 +339,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         isActionLoading,
                         isSellerOrFarmer: isSeller ||
                             currentUser?.role == UserRole.farmer,
+                        isAdmin: currentUser?.role == UserRole.admin,
+                        isUnauthenticated: currentUser == null,
                       ),
                     ],
                     if (order.status == OrderStatus.delivered &&
@@ -578,32 +581,26 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Widget _buildStatusPill(Order order) {
-    final lower = order.rawStatus.toLowerCase();
     Color color;
     IconData icon;
 
-    if (lower == 'confirmed') {
-      color = const Color(0xFF00897B);
-      icon = Icons.verified_outlined;
-    } else {
-      switch (order.status) {
-        case OrderStatus.pending:
-          color = AppColors.warning;
-          icon = Icons.schedule_rounded;
-          break;
-        case OrderStatus.dispatched:
-          color = AppColors.info;
-          icon = Icons.local_shipping_outlined;
-          break;
-        case OrderStatus.delivered:
-          color = AppColors.success;
-          icon = Icons.check_circle_outline_rounded;
-          break;
-        case OrderStatus.cancelled:
-          color = AppColors.error;
-          icon = Icons.cancel_outlined;
-          break;
-      }
+    switch (order.status) {
+      case OrderStatus.confirmed:
+        color = const Color(0xFF00897B);
+        icon = Icons.verified_outlined;
+        break;
+      case OrderStatus.dispatched:
+        color = AppColors.info;
+        icon = Icons.local_shipping_outlined;
+        break;
+      case OrderStatus.delivered:
+        color = AppColors.success;
+        icon = Icons.check_circle_outline_rounded;
+        break;
+      case OrderStatus.cancelled:
+        color = AppColors.error;
+        icon = Icons.cancel_outlined;
+        break;
     }
 
     return Container(
@@ -858,20 +855,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Widget _buildOrderTimeline(BuildContext context, Order order) {
-    final lowerRaw = order.rawStatus.toLowerCase();
     final steps = [
-      {'title': 'Order Confirmed', 'key': 'confirmed'},
-      {'title': 'Order Placed', 'key': 'placed'},
+      {'title': 'Confirmed (Placed)', 'key': 'confirmed'},
       {'title': 'Dispatched', 'key': 'dispatched'},
       {'title': 'Delivered', 'key': 'delivered'},
     ];
 
     int currentIndex;
     if (order.status == OrderStatus.delivered) {
-      currentIndex = 3;
-    } else if (order.status == OrderStatus.dispatched) {
       currentIndex = 2;
-    } else if (lowerRaw == 'pending' || lowerRaw == 'placed') {
+    } else if (order.status == OrderStatus.dispatched) {
       currentIndex = 1;
     } else {
       currentIndex = 0;
@@ -931,8 +924,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(
-                          order.status == OrderStatus.pending
-                              ? 'Ready for dispatch by farmer.'
+                          order.status == OrderStatus.confirmed
+                              ? 'Escrow locked. Ready for dispatch by farmer.'
                               : order.status == OrderStatus.dispatched
                                   ? 'On the way to the delivery destination.'
                                   : 'Successfully delivered and completed.',
@@ -1022,17 +1015,23 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     Order order,
     bool isActionLoading, {
     bool isSellerOrFarmer = false,
+    bool isAdmin = false,
+    bool isUnauthenticated = false,
   }) {
     final orderProvider = context.read<OrderProvider>();
-    final actorUserId = context.read<AuthProvider>().currentUser?.id;
-    final lowerRawStatus = order.rawStatus.toLowerCase();
-    final canPlace = isSellerOrFarmer &&
-        order.status == OrderStatus.pending &&
-        lowerRawStatus != 'pending' &&
-        lowerRawStatus != 'placed';
-    final canDispatch =
-        order.status == OrderStatus.pending && lowerRawStatus == 'pending';
-    final canDeliver = order.status == OrderStatus.dispatched;
+    final authProvider = context.read<AuthProvider>();
+    final actorUserId = authProvider.currentUser?.id;
+    final canDispatch = order.status == OrderStatus.confirmed &&
+        (isSellerOrFarmer || isUnauthenticated);
+    final canDeliver = order.status == OrderStatus.dispatched &&
+        (isSellerOrFarmer || isAdmin || isUnauthenticated);
+    final canCancel = order.status == OrderStatus.confirmed &&
+        (!isSellerOrFarmer || isAdmin || isUnauthenticated);
+    final canReject = order.status == OrderStatus.confirmed &&
+        (isSellerOrFarmer || isAdmin);
+    final canDispute = (order.status == OrderStatus.confirmed ||
+            order.status == OrderStatus.dispatched) &&
+        order.rawStatus.toLowerCase() != 'disputed';
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1044,51 +1043,6 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (canPlace) ...[
-            ElevatedButton.icon(
-              onPressed: isActionLoading
-                  ? null
-                  : () => _confirmAndRunAction(
-                        title: 'Mark Order as Placed',
-                        message:
-                            'Confirm placing this order? This will update the order status to pending so it can be dispatched.',
-                        confirmLabel: 'Placed',
-                        confirmColor: AppColors.primary,
-                        successMessage:
-                            'Order marked as placed (pending).',
-                        action: (token) => orderProvider.placeOrder(
-                          orderId: order.id,
-                          token: token,
-                        ),
-                      ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: isActionLoading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.inventory_2_outlined),
-              label: Text(
-                isActionLoading ? 'Processing...' : 'Placed',
-                style: GoogleFonts.outfit(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
           if (canDispatch)
             ElevatedButton.icon(
               onPressed: isActionLoading
@@ -1103,6 +1057,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         action: (token) => orderProvider.dispatchOrder(
                           orderId: order.id,
                           token: token,
+                          authProvider: authProvider,
                         ),
                       ),
               style: ElevatedButton.styleFrom(
@@ -1146,6 +1101,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                           orderId: order.id,
                           actorUserId: actorUserId,
                           token: token,
+                          authProvider: authProvider,
                         ),
                       ),
               style: ElevatedButton.styleFrom(
@@ -1174,7 +1130,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 ),
               ),
             ),
-          if (!canPlace && !canDispatch && !canDeliver) ...[
+          if (!canDispatch && !canDeliver) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
@@ -1194,7 +1150,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Order status is "${order.rawStatus}". Dispatch is only available when status is "pending".',
+                      order.status == OrderStatus.confirmed
+                          ? 'Order is confirmed with escrow locked. Waiting for farmer dispatch.'
+                          : 'Order is dispatched and in transit. Waiting for delivery confirmation.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: Color(0xFF00695C),
@@ -1206,143 +1164,194 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: isActionLoading
-                ? null
-                : () async {
-                    final reasonController = TextEditingController();
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (dlgCtx) => AlertDialog(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        title: Text(
-                          'Open Order Dispute',
-                          style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
-                        ),
-                        content: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Opening a dispute keeps the escrow payment locked until our admin team reviews and resolves the issue.',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: reasonController,
-                              maxLines: 3,
-                              decoration: InputDecoration(
-                                labelText: 'Dispute Reason',
-                                hintText:
-                                    'Describe quality, quantity, or delivery issue...',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
+          if (canDispute) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: isActionLoading
+                  ? null
+                  : () async {
+                      final reasonController = TextEditingController();
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (dlgCtx) => AlertDialog(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          title: Text(
+                            'Open Order Dispute',
+                            style:
+                                GoogleFonts.outfit(fontWeight: FontWeight.bold),
+                          ),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Opening a dispute keeps the escrow payment locked until our admin team reviews and resolves the issue.',
+                                style: TextStyle(fontSize: 13),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: reasonController,
+                                maxLines: 3,
+                                decoration: InputDecoration(
+                                  labelText: 'Dispute Reason',
+                                  hintText:
+                                      'Describe quality, quantity, or delivery issue...',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
                               ),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dlgCtx, false),
+                              child: const Text('Cancel'),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.orange.shade800,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(dlgCtx, true),
+                              child: const Text('Submit Dispute'),
                             ),
                           ],
                         ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(dlgCtx, false),
-                            child: const Text('Cancel'),
-                          ),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.orange.shade800,
-                              foregroundColor: Colors.white,
+                      );
+                      if (confirmed != true || !mounted) return;
+                      final token = await _resolveToken();
+                      if (!mounted) return;
+                      try {
+                        await orderProvider.disputeOrder(
+                          orderId: order.id,
+                          reason: reasonController.text.trim(),
+                          actorUserId: actorUserId,
+                          token: token,
+                        );
+                        if (!mounted) return;
+                        orderProvider
+                            .fetchOrderById(orderId: order.id, token: token)
+                            .ignore();
+                        orderProvider
+                            .fetchWalletBalance(
+                                token: token, authProvider: authProvider)
+                            .ignore();
+                        orderProvider.fetchEscrows(token: token).ignore();
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Dispute opened. Escrow funds are safely held pending review.',
                             ),
-                            onPressed: () => Navigator.pop(dlgCtx, true),
-                            child: const Text('Submit Dispute'),
+                            backgroundColor: Colors.orange,
                           ),
-                        ],
-                      ),
-                    );
-                    if (confirmed != true || !mounted) return;
-                    final token = await _resolveToken();
-                    if (!mounted) return;
-                    try {
-                      await orderProvider.disputeOrder(
-                        orderId: order.id,
-                        reason: reasonController.text.trim(),
-                        actorUserId: actorUserId,
-                        token: token,
-                      );
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(this.context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Dispute opened. Escrow funds are safely held pending review.',
+                        );
+                      } catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              e.toString().replaceFirst('Exception: ', ''),
+                            ),
+                            backgroundColor: AppColors.error,
                           ),
-                          backgroundColor: Colors.orange,
+                        );
+                      }
+                    },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.orange.shade800,
+                side: BorderSide(color: Colors.orange.shade400),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.report_problem_outlined, size: 19),
+              label: Text(
+                'Open Dispute',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
+                ),
+              ),
+            ),
+          ],
+          if (canReject) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: isActionLoading
+                  ? null
+                  : () => _confirmAndRunAction(
+                        title: 'Reject Order',
+                        message:
+                            'Are you sure you want to reject this order? Buyer escrow funds will be refunded.',
+                        confirmLabel: 'Reject Order',
+                        confirmColor: AppColors.error,
+                        successMessage: 'Order rejected.',
+                        action: (token) => orderProvider.rejectOrder(
+                          orderId: order.id,
+                          actorUserId: actorUserId,
+                          token: token,
+                          authProvider: authProvider,
                         ),
-                      );
-                    } catch (e) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(this.context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            e.toString().replaceFirst('Exception: ', ''),
-                          ),
-                          backgroundColor: AppColors.error,
-                        ),
-                      );
-                    }
-                  },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.orange.shade800,
-              side: BorderSide(color: Colors.orange.shade400),
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            icon: const Icon(Icons.report_problem_outlined, size: 19),
-            label: Text(
-              'Open Dispute',
-              style: GoogleFonts.outfit(
-                fontWeight: FontWeight.w600,
-                fontSize: 14.5,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: isActionLoading
-                ? null
-                : () => _confirmAndRunAction(
-                      title: 'Cancel Order',
-                      message:
-                          'Are you sure you want to cancel this order? This action cannot be undone.',
-                      confirmLabel: 'Cancel Order',
-                      confirmColor: AppColors.error,
-                      successMessage: 'Order cancelled.',
-                      action: (token) => orderProvider.cancelOrder(
-                        orderId: order.id,
-                        actorUserId: actorUserId,
-                        token: token,
                       ),
-                    ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.error,
-              side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.block_outlined, size: 19),
+              label: Text(
+                'Reject Order',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
+                ),
               ),
             ),
-            icon: const Icon(Icons.cancel_outlined, size: 19),
-            label: Text(
-              'Cancel Order',
-              style: GoogleFonts.outfit(
-                fontWeight: FontWeight.w600,
-                fontSize: 14.5,
+          ],
+          if (canCancel) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: isActionLoading
+                  ? null
+                  : () => _confirmAndRunAction(
+                        title: 'Cancel Order',
+                        message:
+                            'Are you sure you want to cancel this order? This action cannot be undone.',
+                        confirmLabel: 'Cancel Order',
+                        confirmColor: AppColors.error,
+                        successMessage: 'Order cancelled.',
+                        action: (token) => orderProvider.cancelOrder(
+                          orderId: order.id,
+                          actorUserId: actorUserId,
+                          token: token,
+                          authProvider: authProvider,
+                        ),
+                      ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.cancel_outlined, size: 19),
+              label: Text(
+                'Cancel Order',
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

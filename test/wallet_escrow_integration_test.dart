@@ -99,33 +99,51 @@ class _FakeWalletRepository implements WalletRepository {
       );
 
   @override
-  Future<Order> placeOrder({required String orderId, String? token}) async {
+  Future<Order> dispatchOrder({required String orderId, String? token}) async {
     final idx = orders.indexWhere((o) => o.id == orderId);
     final updated = (idx != -1 ? orders[idx] : orders.first).copyWith(
-      status: OrderStatus.pending,
-      rawStatus: 'pending',
+      status: OrderStatus.dispatched,
+      rawStatus: 'dispatched',
     );
     if (idx != -1) orders[idx] = updated;
     return updated;
   }
 
   @override
-  Future<Order> dispatchOrder({required String orderId, String? token}) async =>
-      orders.firstWhere((o) => o.id == orderId).copyWith(status: OrderStatus.dispatched);
+  Future<Order> deliverOrder({required String orderId, String? token}) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? orders[idx] : orders.first).copyWith(
+      status: OrderStatus.delivered,
+      rawStatus: 'delivered',
+      escrowStatus: 'RELEASED',
+    );
+    if (idx != -1) orders[idx] = updated;
+    return updated;
+  }
 
   @override
-  Future<Order> deliverOrder({required String orderId, String? token}) async =>
-      orders.firstWhere((o) => o.id == orderId).copyWith(
-            status: OrderStatus.delivered,
-            escrowStatus: 'RELEASED',
-          );
+  Future<Order> cancelOrder({required String orderId, String? token}) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? orders[idx] : orders.first).copyWith(
+      status: OrderStatus.cancelled,
+      rawStatus: 'cancelled',
+      escrowStatus: 'REFUNDED',
+    );
+    if (idx != -1) orders[idx] = updated;
+    return updated;
+  }
 
   @override
-  Future<Order> cancelOrder({required String orderId, String? token}) async =>
-      orders.firstWhere((o) => o.id == orderId).copyWith(
-            status: OrderStatus.cancelled,
-            escrowStatus: 'REFUNDED',
-          );
+  Future<Order> rejectOrder({required String orderId, String? token}) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    final updated = (idx != -1 ? orders[idx] : orders.first).copyWith(
+      status: OrderStatus.cancelled,
+      rawStatus: 'rejected',
+      escrowStatus: 'REFUNDED',
+    );
+    if (idx != -1) orders[idx] = updated;
+    return updated;
+  }
 }
 
 class _FakeBuyerRepository implements BuyerRepository {
@@ -533,7 +551,7 @@ void main() {
         quantity: 100,
         commission: 500,
         totalAmount: 10000,
-        status: OrderStatus.pending,
+        status: OrderStatus.confirmed,
         escrowStatus: 'LOCKED',
         escrowAmount: 10000,
         transactionReference: 'ESC-123',
@@ -598,7 +616,7 @@ void main() {
             quantity: 100,
             commission: 500,
             totalAmount: 10000,
-            status: OrderStatus.pending,
+            status: OrderStatus.confirmed,
             escrowStatus: 'LOCKED',
             product: OrderProductInfo(
               id: 'p1',
@@ -664,7 +682,7 @@ void main() {
       expect(find.text('Your payment has been refunded.'), findsOneWidget);
     });
 
-    testWidgets('OrderDetailsScreen shows Order Placed timeline and Placed button for Farmer/Seller',
+    testWidgets('OrderDetailsScreen shows Confirmed (Placed) timeline and Mark as Dispatched for Farmer/Seller',
         (tester) async {
       final auth = _FakeAuthProvider()
         ..setTestUser(
@@ -684,7 +702,7 @@ void main() {
         quantity: 50,
         commission: 250,
         totalAmount: 5000,
-        status: OrderStatus.pending,
+        status: OrderStatus.confirmed,
         rawStatus: 'confirmed',
         escrowStatus: 'LOCKED',
       );
@@ -699,22 +717,24 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Order Confirmed'), findsOneWidget);
-      expect(find.text('Order Placed'), findsOneWidget);
-      expect(find.text('Placed'), findsOneWidget);
+      expect(find.text('Confirmed (Placed)'), findsOneWidget);
+      expect(find.text('Dispatched'), findsOneWidget);
+      expect(find.text('Delivered'), findsOneWidget);
+      expect(find.text('Placed'), findsNothing);
+      expect(find.text('Mark as Dispatched'), findsOneWidget);
+      expect(find.text('Reject Order'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Placed'));
+      await tester.ensureVisible(find.text('Mark as Dispatched'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Placed'));
+      await tester.tap(find.text('Mark as Dispatched'));
       await tester.pumpAndSettle();
 
       // Confirm dialog
-      expect(find.text('Mark Order as Placed'), findsOneWidget);
-      await tester.tap(find.text('Placed').last);
+      await tester.tap(find.text('Mark Dispatched'));
       await tester.pumpAndSettle();
 
-      expect(repo.orders.first.rawStatus, 'pending');
-      expect(find.text('Mark as Dispatched'), findsOneWidget);
+      expect(repo.orders.first.rawStatus, 'dispatched');
+      expect(find.text('Mark as Delivered'), findsOneWidget);
     });
   });
 

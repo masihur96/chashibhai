@@ -62,7 +62,7 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                 final order = orders[index];
                 BadgeVariant variant;
                 switch (order.status) {
-                  case OrderStatus.pending:
+                  case OrderStatus.confirmed:
                   case OrderStatus.dispatched:
                     variant = BadgeVariant.info;
                     break;
@@ -108,7 +108,7 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                                         ),
                                       ),
                                       StatusBadge(
-                                        label: order.status.name.toUpperCase(),
+                                        label: order.displayStatus.toUpperCase(),
                                         variant: variant,
                                       ),
                                     ],

@@ -89,17 +89,6 @@ class WalletRepositoryImpl implements WalletRepository {
   }
 
   @override
-  Future<Order> placeOrder({
-    required String orderId,
-    String? token,
-  }) async {
-    return await remoteDataSource.placeOrder(
-      orderId: orderId,
-      token: token,
-    );
-  }
-
-  @override
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
@@ -127,6 +116,17 @@ class WalletRepositoryImpl implements WalletRepository {
     String? token,
   }) async {
     return await remoteDataSource.cancelOrder(
+      orderId: orderId,
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> rejectOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await remoteDataSource.rejectOrder(
       orderId: orderId,
       token: token,
     );

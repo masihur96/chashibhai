@@ -48,11 +48,6 @@ abstract class WalletRemoteDataSource {
     String? token,
   });
 
-  Future<Order> placeOrder({
-    required String orderId,
-    String? token,
-  });
-
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
@@ -64,6 +59,11 @@ abstract class WalletRemoteDataSource {
   });
 
   Future<Order> cancelOrder({
+    required String orderId,
+    String? token,
+  });
+
+  Future<Order> rejectOrder({
     required String orderId,
     String? token,
   });
@@ -356,47 +356,6 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
   }
 
   @override
-  Future<Order> placeOrder({
-    required String orderId,
-    String? token,
-  }) async {
-    try {
-      return await _patchOrderAction(
-        endpoint: ApiPath.placeOrder(orderId),
-        orderId: orderId,
-        fallbackStatus: OrderStatus.pending,
-        fallbackRawStatus: 'pending',
-        defaultErrorMessage: 'Failed to mark order as placed',
-        token: token,
-      );
-    } catch (_) {
-      // Backend does not expose PATCH /orders/{id}/place or PATCH /orders/{id};
-      // fetch the current order via GET /orders/{id} and mark it pending locally
-      // so the farmer can proceed to PATCH /orders/{id}/dispatch.
-      try {
-        final existing = await getOrderById(orderId: orderId, token: token);
-        return existing.copyWith(
-          status: OrderStatus.pending,
-          rawStatus: 'pending',
-          updatedAt: DateTime.now(),
-        );
-      } catch (_) {
-        return Order(
-          id: orderId,
-          buyerId: '',
-          farmerId: '',
-          finalPrice: 0,
-          quantity: 0,
-          commission: 0,
-          status: OrderStatus.pending,
-          rawStatus: 'pending',
-          updatedAt: DateTime.now(),
-        );
-      }
-    }
-  }
-
-  @override
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
@@ -416,44 +375,14 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
     required String orderId,
     String? token,
   }) async {
-    try {
-      return await _patchOrderAction(
-        endpoint: ApiPath.deliverOrder(orderId),
-        orderId: orderId,
-        fallbackStatus: OrderStatus.delivered,
-        fallbackRawStatus: 'delivered',
-        defaultErrorMessage: 'Failed to mark order as delivered',
-        token: token,
-      );
-    } catch (_) {
-      final resolvedToken = await _resolveOrderToken(token);
-      final decoded = await _sendRequest(
-        method: 'POST',
-        endpoint: ApiPath.confirmOrderDelivery(orderId),
-        token: resolvedToken,
-        acceptHeader: '*/*',
-        defaultErrorMessage: 'Failed to confirm order delivery',
-      );
-      final map = _extractMap(decoded, keys: const ['data', 'order', 'result']);
-      if (map != null &&
-          (map.containsKey('id') ||
-              map.containsKey('_id') ||
-              map.containsKey('status'))) {
-        final parsed = Order.fromJson(map);
-        return parsed.id.isEmpty ? parsed.copyWith(id: orderId) : parsed;
-      }
-      return Order(
-        id: orderId,
-        buyerId: '',
-        farmerId: '',
-        finalPrice: 0,
-        quantity: 0,
-        commission: 0,
-        status: OrderStatus.delivered,
-        rawStatus: 'delivered',
-        updatedAt: DateTime.now(),
-      );
-    }
+    return await _patchOrderAction(
+      endpoint: ApiPath.deliverOrder(orderId),
+      orderId: orderId,
+      fallbackStatus: OrderStatus.delivered,
+      fallbackRawStatus: 'delivered',
+      defaultErrorMessage: 'Failed to mark order as delivered',
+      token: token,
+    );
   }
 
   @override
@@ -467,6 +396,21 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
       fallbackStatus: OrderStatus.cancelled,
       fallbackRawStatus: 'cancelled',
       defaultErrorMessage: 'Failed to cancel order',
+      token: token,
+    );
+  }
+
+  @override
+  Future<Order> rejectOrder({
+    required String orderId,
+    String? token,
+  }) async {
+    return await _patchOrderAction(
+      endpoint: ApiPath.rejectOrder(orderId),
+      orderId: orderId,
+      fallbackStatus: OrderStatus.cancelled,
+      fallbackRawStatus: 'rejected',
+      defaultErrorMessage: 'Failed to reject order',
       token: token,
     );
   }
@@ -503,7 +447,7 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
       finalPrice: 0,
       quantity: 0,
       commission: 0,
-      status: OrderStatus.pending,
+      status: OrderStatus.confirmed,
       rawStatus: 'disputed',
       escrowStatus: 'DISPUTED',
       updatedAt: DateTime.now(),
@@ -666,10 +610,22 @@ class WalletRemoteDataSourceImpl implements WalletRemoteDataSource {
       String errorMessage =
           '$defaultErrorMessage (Status code ${httpResponse.statusCode})';
       if (decodedJson is Map<String, dynamic>) {
-        errorMessage = decodedJson['message']?.toString() ??
-            decodedJson['error']?.toString() ??
-            decodedJson['detail']?.toString() ??
-            errorMessage;
+        final rawMsg = decodedJson['message'];
+        if (rawMsg is List) {
+          final joined = rawMsg
+              .map((e) => e.toString().trim())
+              .where((s) => s.isNotEmpty)
+              .join(', ');
+          if (joined.isNotEmpty) {
+            errorMessage = joined;
+          }
+        } else if (rawMsg != null && rawMsg.toString().trim().isNotEmpty) {
+          errorMessage = rawMsg.toString().trim();
+        } else {
+          errorMessage = decodedJson['error']?.toString() ??
+              decodedJson['detail']?.toString() ??
+              errorMessage;
+        }
       } else if (responseBody.isNotEmpty) {
         errorMessage = responseBody;
       }

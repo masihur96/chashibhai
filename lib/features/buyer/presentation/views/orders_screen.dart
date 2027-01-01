@@ -32,7 +32,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   static const Map<String, String> _statusFilters = {
     'all': 'All',
-    'pending': 'Pending',
+    'confirmed': 'Confirmed',
     'dispatched': 'Dispatched',
     'delivered': 'Delivered',
     'cancelled': 'Cancelled',
@@ -644,7 +644,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final activeCount = orders
         .where(
           (o) =>
-              o.status == OrderStatus.pending ||
+              o.status == OrderStatus.confirmed ||
               o.status == OrderStatus.dispatched,
         )
         .length;
@@ -1321,32 +1321,26 @@ class _OrderStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lower = order.rawStatus.toLowerCase();
     Color color;
     IconData icon;
 
-    if (lower == 'confirmed') {
-      color = const Color(0xFF00897B);
-      icon = Icons.verified_outlined;
-    } else {
-      switch (order.status) {
-        case OrderStatus.pending:
-          color = AppColors.warning;
-          icon = Icons.schedule_rounded;
-          break;
-        case OrderStatus.dispatched:
-          color = AppColors.info;
-          icon = Icons.local_shipping_outlined;
-          break;
-        case OrderStatus.delivered:
-          color = AppColors.success;
-          icon = Icons.check_circle_outline_rounded;
-          break;
-        case OrderStatus.cancelled:
-          color = AppColors.error;
-          icon = Icons.cancel_outlined;
-          break;
-      }
+    switch (order.status) {
+      case OrderStatus.confirmed:
+        color = const Color(0xFF00897B);
+        icon = Icons.verified_outlined;
+        break;
+      case OrderStatus.dispatched:
+        color = AppColors.info;
+        icon = Icons.local_shipping_outlined;
+        break;
+      case OrderStatus.delivered:
+        color = AppColors.success;
+        icon = Icons.check_circle_outline_rounded;
+        break;
+      case OrderStatus.cancelled:
+        color = AppColors.error;
+        icon = Icons.cancel_outlined;
+        break;
     }
 
     return Container(
@@ -1410,7 +1404,7 @@ class _MiniOrderProgress extends StatelessWidget {
 
     final int stepIndex;
     switch (order.status) {
-      case OrderStatus.pending:
+      case OrderStatus.confirmed:
         stepIndex = 0;
         break;
       case OrderStatus.dispatched:
@@ -1424,9 +1418,7 @@ class _MiniOrderProgress extends StatelessWidget {
         break;
     }
 
-    final firstStepLabel =
-        order.rawStatus.toLowerCase() == 'confirmed' ? 'Confirmed' : 'Placed';
-    final labels = [firstStepLabel, 'Dispatched', 'Delivered'];
+    final labels = ['Confirmed', 'Dispatched', 'Delivered'];
 
     return Row(
       children: List.generate(labels.length, (i) {

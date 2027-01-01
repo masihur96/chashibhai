@@ -41,11 +41,6 @@ abstract class WalletRepository {
     String? token,
   });
 
-  Future<Order> placeOrder({
-    required String orderId,
-    String? token,
-  });
-
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
@@ -60,6 +55,12 @@ abstract class WalletRepository {
     required String orderId,
     String? token,
   });
+
+  Future<Order> rejectOrder({
+    required String orderId,
+    String? token,
+  }) async =>
+      throw UnimplementedError();
 
   Future<Order> disputeOrder({
     required String orderId,

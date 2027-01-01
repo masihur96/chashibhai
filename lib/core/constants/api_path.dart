@@ -131,14 +131,10 @@ class ApiPath {
   }
   static String orderById(String id) =>
       '$orders/${Uri.encodeComponent(id)}';
-  static String placeOrder(String id) =>
-      '$orders/${Uri.encodeComponent(id)}/place';
   static String dispatchOrder(String id) =>
       '$orders/${Uri.encodeComponent(id)}/dispatch';
   static String deliverOrder(String id) =>
       '$orders/${Uri.encodeComponent(id)}/deliver';
-  static String confirmOrderDelivery(String id) =>
-      '$orders/${Uri.encodeComponent(id)}/confirm-delivery';
   static String cancelOrder(String id) =>
       '$orders/${Uri.encodeComponent(id)}/cancel';
   static String rejectOrder(String id) =>

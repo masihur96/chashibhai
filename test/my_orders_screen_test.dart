@@ -343,10 +343,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Shalgom'), findsOneWidget);
 
-    // Tap filter chip for Delivered
-    await tester.tap(find.widgetWithText(FilterChip, 'Delivered'));
+    // Tap filter chip for Confirmed
+    await tester.tap(find.widgetWithText(FilterChip, 'Confirmed'));
     await tester.pumpAndSettle();
-    expect(fakeRepo.lastStatus, 'delivered');
+    expect(fakeRepo.lastStatus, 'confirmed');
 
     // Reset filters back to All
     await tester.tap(find.text('Reset Filters'));
@@ -359,7 +359,7 @@ void main() {
     expect(fakeRepo.lastOrderDetailId, '1d5fd2d6-d439-44f8-abe7-2a94b7ae0ae4');
     expect(find.text('Order Timeline'), findsOneWidget);
     expect(find.text('Participants'), findsOneWidget);
-    expect(find.text('Order Confirmed'), findsOneWidget);
+    expect(find.text('Confirmed (Placed)'), findsOneWidget);
   });
 
   test('WalletRemoteDataSourceImpl order detail & PATCH action cURLs',
@@ -444,6 +444,40 @@ void main() {
       'https://chashibhai-backend-production.up.railway.app/api/v1/orders/dfdfs/cancel',
     );
     expect(cancelled.status, OrderStatus.cancelled);
+
+    // 5. PATCH reject
+    client
+      ..nextStatusCode = 200
+      ..nextResponseBody = jsonEncode({
+        'success': true,
+        'data': {'id': 'rej_1', 'status': 'rejected'},
+      });
+    final rejected =
+        await ds.rejectOrder(orderId: 'rej_1', token: 'jwt_tok');
+    expect(client.lastMethod, 'PATCH');
+    expect(
+      client.lastUri.toString(),
+      'https://chashibhai-backend-production.up.railway.app/api/v1/orders/rej_1/reject',
+    );
+    expect(rejected.status, OrderStatus.cancelled);
+    expect(rejected.rawStatus, 'rejected');
+
+    // 6. 400/404 validation error message is surfaced cleanly (not swallowed)
+    client
+      ..nextStatusCode = 400
+      ..nextResponseBody = jsonEncode({
+        'statusCode': 400,
+        'message': ['Order must be dispatched before delivery'],
+        'error': 'Bad Request',
+      });
+    expect(
+      () => ds.deliverOrder(orderId: 'bad_ord', token: 'jwt_tok'),
+      throwsA(
+        predicate<Exception>(
+          (e) => e.toString().contains('Order must be dispatched before delivery'),
+        ),
+      ),
+    );
   });
 
   testWidgets('OrderDetailsScreen dispatches, delivers, and cancels orders',

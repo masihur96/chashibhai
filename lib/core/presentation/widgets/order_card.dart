@@ -24,7 +24,7 @@ class OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     BadgeVariant variant;
     switch (order.status) {
-      case OrderStatus.pending:
+      case OrderStatus.confirmed:
       case OrderStatus.dispatched:
         variant = BadgeVariant.info;
         break;
@@ -54,7 +54,7 @@ class OrderCard extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
                   ),
                   StatusBadge(
-                    label: order.status.toString().split('.').last.toUpperCase(),
+                    label: order.displayStatus.toUpperCase(),
                     variant: variant,
                   ),
                 ],

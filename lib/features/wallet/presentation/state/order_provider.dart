@@ -241,39 +241,11 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
-  /// Marks an order as placed (status -> pending) via PATCH /api/v1/orders/{id}/place
-  Future<Order> placeOrder({
-    required String orderId,
-    String? token,
-  }) async {
-    final updated = await _performOrderAction(
-      orderId: orderId,
-      action: () => _walletRepository.placeOrder(
-        orderId: orderId,
-        token: token,
-      ),
-    );
-    if (updated.farmerId.isNotEmpty) {
-      final itemLabel = updated.product?.productName ?? 'your product';
-      final amountValue = updated.totalAmount ?? updated.finalPrice;
-      NotificationService()
-          .sendPushNotification(
-            title: 'New Order Placed 🛒',
-            body:
-                'Order for $itemLabel (৳${amountValue.toStringAsFixed(0)}) has been placed.',
-            userId: updated.farmerId,
-            data: {'type': 'order', 'orderId': updated.id},
-            authToken: token,
-          )
-          .ignore();
-    }
-    return updated;
-  }
-
   /// Marks an order as dispatched via PATCH /api/v1/orders/{id}/dispatch
   Future<Order> dispatchOrder({
     required String orderId,
     String? token,
+    AuthProvider? authProvider,
   }) async {
     final updated = await _performOrderAction(
       orderId: orderId,
@@ -282,6 +254,7 @@ class OrderProvider extends ChangeNotifier {
         token: token,
       ),
     );
+    fetchWalletBalance(token: token, authProvider: authProvider).ignore();
     if (updated.buyerId.isNotEmpty) {
       final itemLabel = updated.product?.productName ?? 'your order';
       NotificationService()
@@ -334,6 +307,7 @@ class OrderProvider extends ChangeNotifier {
     String? actorUserId,
     String? recipientUserId,
     String? token,
+    AuthProvider? authProvider,
   }) async {
     final updated = await _performOrderAction(
       orderId: orderId,
@@ -342,6 +316,7 @@ class OrderProvider extends ChangeNotifier {
         token: token,
       ),
     );
+    fetchWalletBalance(token: token, authProvider: authProvider).ignore();
     final targets = _resolveOrderCounterparties(
       updated,
       actorUserId: actorUserId,
@@ -369,6 +344,7 @@ class OrderProvider extends ChangeNotifier {
     String? actorUserId,
     String? recipientUserId,
     String? token,
+    AuthProvider? authProvider,
   }) async {
     final updated = await _performOrderAction(
       orderId: orderId,
@@ -377,6 +353,7 @@ class OrderProvider extends ChangeNotifier {
         token: token,
       ),
     );
+    fetchWalletBalance(token: token, authProvider: authProvider).ignore();
     final targets = _resolveOrderCounterparties(
       updated,
       actorUserId: actorUserId,
@@ -389,6 +366,43 @@ class OrderProvider extends ChangeNotifier {
           .sendPushNotification(
             title: 'Order Cancelled ❌',
             body: 'Order for $itemLabel was cancelled.',
+            userId: targetUserId,
+            data: {'type': 'order', 'orderId': updated.id},
+            authToken: token,
+          )
+          .ignore();
+    }
+    return updated;
+  }
+
+  /// Rejects an order via PATCH /api/v1/orders/{id}/reject
+  Future<Order> rejectOrder({
+    required String orderId,
+    String? actorUserId,
+    String? recipientUserId,
+    String? token,
+    AuthProvider? authProvider,
+  }) async {
+    final updated = await _performOrderAction(
+      orderId: orderId,
+      action: () => _walletRepository.rejectOrder(
+        orderId: orderId,
+        token: token,
+      ),
+    );
+    fetchWalletBalance(token: token, authProvider: authProvider).ignore();
+    final targets = _resolveOrderCounterparties(
+      updated,
+      actorUserId: actorUserId,
+      recipientUserId: recipientUserId,
+      defaultToFarmer: false,
+    );
+    final itemLabel = updated.product?.productName ?? 'the order';
+    for (final targetUserId in targets) {
+      NotificationService()
+          .sendPushNotification(
+            title: 'Order Rejected ❌',
+            body: 'Order for $itemLabel was rejected.',
             userId: targetUserId,
             data: {'type': 'order', 'orderId': updated.id},
             authToken: token,

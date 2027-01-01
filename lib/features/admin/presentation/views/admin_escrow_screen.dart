@@ -33,7 +33,7 @@ class _AdminEscrowScreenState extends State<AdminEscrowScreen> {
     final escrowOrders = orders
         .where(
           (o) =>
-              o.status == OrderStatus.pending ||
+              o.status == OrderStatus.confirmed ||
               o.status == OrderStatus.dispatched,
         )
         .toList();
@@ -124,7 +124,7 @@ class _AdminEscrowScreenState extends State<AdminEscrowScreen> {
               icon: Icons.shield_outlined,
               title: 'No Active Escrow Contracts',
               subtitle:
-                  'Escrow contracts appear here when pending or dispatched orders are active.',
+                  'Escrow contracts appear here when confirmed or dispatched orders are active.',
             )
           else
             ListView.separated(

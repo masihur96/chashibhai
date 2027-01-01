@@ -98,7 +98,7 @@ class NotificationNavigationHelper {
             finalPrice: 0,
             quantity: 0,
             commission: 0,
-            status: OrderStatus.pending,
+            status: OrderStatus.confirmed,
           );
       await _pushPage(
         context: context,
