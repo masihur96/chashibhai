@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/presentation/widgets/app_shimmer.dart';
 import '../../../../core/presentation/widgets/listing_countdown_badge.dart';
-import '../../../../core/presentation/widgets/listing_metrics_chart_card.dart';
 import '../../../../core/presentation/widgets/product_image_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/auth_guard.dart';
@@ -730,73 +729,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     );
   }
 
-  Widget _buildTradeDetailsCard(Product product, _TradeMeta tradeInfo) {
-    String description;
-    switch (product.tradeType) {
-      case TradeType.auction:
-        description =
-            'Buyers place competitive bids on your stock. You can monitor bids in real-time and finalize with the highest eligible bidder.';
-        break;
-      case TradeType.negotiation:
-        description =
-            'Buyers can submit private price offers. You have full discretion to accept, counter, or decline each offer individually.';
-        break;
-      case TradeType.both:
-        description =
-            'Hybrid mode: Open for public competitive bidding and direct private counter-offers simultaneously to maximize deal value.';
-        break;
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: tradeInfo.fg.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(tradeInfo.icon, color: tradeInfo.fg, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Trading Terms & Conditions',
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            description,
-            style: GoogleFonts.outfit(
-              fontSize: 13,
-              color: Colors.grey.shade700,
-              height: 1.45,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ─── Dual-Mode TabBar (Auction Bids & Negotiations) ────────────────────────
 
