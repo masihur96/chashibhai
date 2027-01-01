@@ -16,6 +16,7 @@ import './features/account/presentation/views/about_screen.dart';
 import './features/account/presentation/views/profile_screen.dart';
 import './features/account/presentation/views/settings_screen.dart';
 import './features/account/presentation/views/support_screen.dart';
+import './features/account/presentation/views/terms_and_conditions_screen.dart';
 import './features/admin/presentation/providers/admin_dashboard_provider.dart';
 import './features/admin/presentation/providers/admin_user_provider.dart';
 import './features/admin/presentation/providers/admin_wallet_provider.dart';
@@ -736,6 +737,20 @@ class _RoleWrapperState extends State<RoleWrapper> {
                         context,
                         MaterialPageRoute(
                           builder: (context) => const AboutScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildDrawerItem(
+                    icon: Icons.gavel_outlined,
+                    title: 'Terms & Conditions',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              const TermsAndConditionsScreen(),
                         ),
                       );
                     },

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../features/account/presentation/state/app_state_provider.dart';
 import '../../features/account/presentation/views/profile_screen.dart';
 import '../../features/account/presentation/views/settings_screen.dart';
+import '../../features/account/presentation/views/terms_and_conditions_screen.dart';
 import '../../features/admin/presentation/views/analytics_screen.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/widgets/auth_dialog.dart';
@@ -399,6 +400,19 @@ class AppDrawer extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.gavel_outlined),
+                  title: const Text('Terms & Conditions'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TermsAndConditionsScreen(),
+                      ),
                     );
                   },
                 ),
