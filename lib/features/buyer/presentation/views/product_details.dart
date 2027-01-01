@@ -379,9 +379,25 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           ),
         ],
         const SizedBox(height: 8),
-        Text(
-          '${_product.quantity} ${_product.unit} available for immediate trade',
-          style: TextStyle(color: Colors.grey[600], fontSize: 16),
+        Row(
+          children: [
+            const Icon(
+              Icons.scale_rounded,
+              size: 16,
+              color: Color(0xFF2E7D32),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Total Stock: ${NumberFormat('#,##0.##').format(_product.quantity)} ${_product.unit} • available for immediate trade',
+                style: TextStyle(
+                  color: Colors.grey[700],
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         Container(
